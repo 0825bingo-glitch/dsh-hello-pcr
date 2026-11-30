@@ -1,0 +1,8 @@
+/* Resource Han Rounded CN (Cyano Hao), SIL OFL 1.1. Subset for board UI text. */
+@font-face {
+  font-family: 'Ameth Dialog Rounded';
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url(./DialogRound.woff2) format('woff2');
+}

@@ -1,0 +1,16 @@
+# build output
+dist/
+staging/
+node_modules/
+
+# logs / temp
+_t.log
+*.log
+
+# archives (released via GitHub Releases, never committed)
+*.zip
+
+# OS cruft
+.DS_Store
+Thumbs.db
+desktop.ini

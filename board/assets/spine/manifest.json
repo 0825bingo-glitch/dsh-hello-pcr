@@ -1,0 +1,4768 @@
+{
+ "classes": [
+  "0",
+  "1",
+  "10",
+  "2",
+  "21",
+  "22",
+  "23",
+  "24",
+  "25",
+  "26",
+  "27",
+  "28",
+  "29",
+  "3",
+  "31",
+  "32",
+  "33",
+  "34",
+  "35",
+  "36",
+  "37",
+  "38",
+  "39",
+  "4",
+  "40",
+  "41",
+  "42",
+  "43",
+  "44",
+  "46",
+  "47",
+  "48",
+  "5",
+  "50",
+  "52",
+  "53",
+  "54",
+  "55",
+  "6",
+  "7",
+  "8",
+  "9"
+ ],
+ "units": [
+  {
+   "id": "100101",
+   "name": "ヒヨリ",
+   "type": "1",
+   "skel": "100111",
+   "files": {
+    "cysp": "unit/100101_BATTLE.cysp",
+    "atlas": "unit/100111.atlas",
+    "png": "unit/100111.png"
+   },
+   "ok": true
+  },
+  {
+   "id": "100201",
+   "name": "ユイ",
+   "type": "7",
+   "skel": "100211",
+   "files": {
+    "cysp": "unit/100201_BATTLE.cysp",
+    "atlas": "unit/100211.atlas",
+    "png": "unit/100211.png"
+   },
+   "ok": true
+  },
+  {
+   "id": "100301",
+   "name": "レイ",
+   "type": "4",
+   "skel": "100311",
+   "files": {
+    "cysp": "unit/100301_BATTLE.cysp",
+    "atlas": "unit/100311.atlas",
+    "png": "unit/100311.png"
+   },
+   "ok": true
+  },
+  {
+   "id": "100401",
+   "name": "ミソギ",
+   "type": "1",
+   "skel": "100411",
+   "files": {
+    "cysp": "unit/100401_BATTLE.cysp",
+    "atlas": "unit/100411.atlas",
+    "png": "unit/100411.png"
+   },
+   "ok": true
+  },
+  {
+   "id": "100501",
+   "name": "マツリ",
+   "type": "2",
+   "skel": "100511",
+   "files": {
+    "cysp": "unit/100501_BATTLE.cysp",
+    "atlas": "unit/100511.atlas",
+    "png": "unit/100511.png"
+   },
+   "ok": true
+  },
+  {
+   "id": "100601",
+   "name": "アカリ",
+   "type": "6",
+   "skel": "100611",
+   "files": {
+    "cysp": "unit/100601_BATTLE.cysp",
+    "atlas": "unit/100611.atlas",
+    "png": "unit/100611.png"
+   },
+   "ok": true
+  },
+  {
+   "id": "100701",
+   "name": "ミヤコ",
+   "type": "3",
+   "skel": "100711",
+   "files": {
+    "cysp": "unit/100701_BATTLE.cysp",
+    "atlas": "unit/100711.atlas",
+    "png": "unit/100711.png"
+   },
+   "ok": true
+  },
+  {
+   "id": "100801",
+   "name": "ユキ",
+   "type": "21",
+   "skel": "100811",
+   "files": {
+    "cysp": "unit/100801_BATTLE.cysp",
+    "atlas": "unit/100811.atlas",
+    "png": "unit/100811.png"
+   },
+   "ok": true
+  },
+  {
+   "id": "100901",
+   "name": "アンナ",
+   "type": "5",
+   "skel": "100911",
+   "files": {
+    "cysp": "unit/100901_BATTLE.cysp",
+    "atlas": "unit/100911.atlas",
+    "png": "unit/100911.png"
+   },
+   "ok": true
+  },
+  {
+   "id": "101001",
+   "name": "マホ",
+   "type": "7",
+   "skel": "101011",
+   "files": {
+    "cysp": "unit/101001_BATTLE.cysp",
+    "atlas": "unit/101011.atlas",
+    "png": "unit/101011.png"
+   },
+   "ok": true
+  },
+  {
+   "id": "101101",
+   "name": "リノ",
+   "type": "8",
+   "skel": "101111",
+   "files": {
+    "cysp": "unit/101101_BATTLE.cysp",
+    "atlas": "unit/101111.atlas",
+    "png": "unit/101111.png"
+   },
+   "ok": true
+  },
+  {
+   "id": "101201",
+   "name": "ハツネ",
+   "type": "7",
+   "skel": "101211",
+   "files": {
+    "cysp": "unit/101201_BATTLE.cysp",
+    "atlas": "unit/101211.atlas",
+    "png": "unit/101211.png"
+   },
+   "ok": true
+  },
+  {
+   "id": "101301",
+   "name": "ナナカ",
+   "type": "7",
+   "skel": "101311",
+   "files": {
+    "cysp": "unit/101301_BATTLE.cysp",
+    "atlas": "unit/101311.atlas",
+    "png": "unit/101311.png"
+   },
+   "ok": true
+  },
+  {
+   "id": "101401",
+   "name": "カスミ",
+   "type": "21",
+   "skel": "101411",
+   "files": {
+    "cysp": "unit/101401_BATTLE.cysp",
+    "atlas": "unit/101411.atlas",
+    "png": "unit/101411.png"
+   },
+   "ok": true
+  },
+  {
+   "id": "101501",
+   "name": "ミサト",
+   "type": "9",
+   "skel": "101511",
+   "files": {
+    "cysp": "unit/101501_BATTLE.cysp",
+    "atlas": "unit/101511.atlas",
+    "png": "unit/101511.png"
+   },
+   "ok": true
+  },
+  {
+   "id": "101601",
+   "name": "スズナ",
+   "type": "8",
+   "skel": "101611",
+   "files": {
+    "cysp": "unit/101601_BATTLE.cysp",
+    "atlas": "unit/101611.atlas",
+    "png": "unit/101611.png"
+   },
+   "ok": true
+  },
+  {
+   "id": "101701",
+   "name": "カオリ",
+   "type": "1",
+   "skel": "101711",
+   "files": {
+    "cysp": "unit/101701_BATTLE.cysp",
+    "atlas": "unit/101711.atlas",
+    "png": "unit/101711.png"
+   },
+   "ok": true
+  },
+  {
+   "id": "101801",
+   "name": "イオ",
+   "type": "5",
+   "skel": "101811",
+   "files": {
+    "cysp": "unit/101801_BATTLE.cysp",
+    "atlas": "unit/101811.atlas",
+    "png": "unit/101811.png"
+   },
+   "ok": true
+  },
+  {
+   "id": "102001",
+   "name": "ミミ",
+   "type": "5",
+   "skel": "102011",
+   "files": {
+    "cysp": "unit/102001_BATTLE.cysp",
+    "atlas": "unit/102011.atlas",
+    "png": "unit/102011.png"
+   },
+   "ok": true
+  },
+  {
+   "id": "102101",
+   "name": "クルミ",
+   "type": "3",
+   "skel": "102111",
+   "files": {
+    "cysp": "unit/102101_BATTLE.cysp",
+    "atlas": "unit/102111.atlas",
+    "png": "unit/102111.png"
+   },
+   "ok": true
+  },
+  {
+   "id": "102201",
+   "name": "ヨリ",
+   "type": "6",
+   "skel": "102211",
+   "files": {
+    "cysp": "unit/102201_BATTLE.cysp",
+    "atlas": "unit/102211.atlas",
+    "png": "unit/102211.png"
+   },
+   "ok": true
+  },
+  {
+   "id": "102301",
+   "name": "アヤネ",
+   "type": "3",
+   "skel": "102311",
+   "files": {
+    "cysp": "unit/102301_BATTLE.cysp",
+    "atlas": "unit/102311.atlas",
+    "png": "unit/102311.png"
+   },
+   "ok": true
+  },
+  {
+   "id": "102501",
+   "name": "スズメ",
+   "type": "7",
+   "skel": "102511",
+   "files": {
+    "cysp": "unit/102501_BATTLE.cysp",
+    "atlas": "unit/102511.atlas",
+    "png": "unit/102511.png"
+   },
+   "ok": true
+  },
+  {
+   "id": "102601",
+   "name": "リン",
+   "type": "6",
+   "skel": "102611",
+   "files": {
+    "cysp": "unit/102601_BATTLE.cysp",
+    "atlas": "unit/102611.atlas",
+    "png": "unit/102611.png"
+   },
+   "ok": true
+  },
+  {
+   "id": "102701",
+   "name": "エリコ",
+   "type": "3",
+   "skel": "102711",
+   "files": {
+    "cysp": "unit/102701_BATTLE.cysp",
+    "atlas": "unit/102711.atlas",
+    "png": "unit/102711.png"
+   },
+   "ok": true
+  },
+  {
+   "id": "102801",
+   "name": "サレン",
+   "type": "4",
+   "skel": "102811",
+   "files": {
+    "cysp": "unit/102801_BATTLE.cysp",
+    "atlas": "unit/102811.atlas",
+    "png": "unit/102811.png"
+   },
+   "ok": true
+  },
+  {
+   "id": "102901",
+   "name": "ノゾミ",
+   "type": "4",
+   "skel": "102911",
+   "files": {
+    "cysp": "unit/102901_BATTLE.cysp",
+    "atlas": "unit/102911.atlas",
+    "png": "unit/102911.png"
+   },
+   "ok": true
+  },
+  {
+   "id": "103001",
+   "name": "ニノン",
+   "type": "5",
+   "skel": "103011",
+   "files": {
+    "cysp": "unit/103001_BATTLE.cysp",
+    "atlas": "unit/103011.atlas",
+    "png": "unit/103011.png"
+   },
+   "ok": true
+  },
+  {
+   "id": "103101",
+   "name": "シノブ",
+   "type": "5",
+   "skel": "103111",
+   "files": {
+    "cysp": "unit/103101_BATTLE.cysp",
+    "atlas": "unit/103111.atlas",
+    "png": "unit/103111.png"
+   },
+   "ok": true
+  },
+  {
+   "id": "103201",
+   "name": "アキノ",
+   "type": "5",
+   "skel": "103211",
+   "files": {
+    "cysp": "unit/103201_BATTLE.cysp",
+    "atlas": "unit/103211.atlas",
+    "png": "unit/103211.png"
+   },
+   "ok": true
+  },
+  {
+   "id": "103301",
+   "name": "マヒル",
+   "type": "6",
+   "skel": "103311",
+   "files": {
+    "cysp": "unit/103301_BATTLE.cysp",
+    "atlas": "unit/103311.atlas",
+    "png": "unit/103311.png"
+   },
+   "ok": true
+  },
+  {
+   "id": "103401",
+   "name": "ユカリ",
+   "type": "5",
+   "skel": "103411",
+   "files": {
+    "cysp": "unit/103401_BATTLE.cysp",
+    "atlas": "unit/103411.atlas",
+    "png": "unit/103411.png"
+   },
+   "ok": true
+  },
+  {
+   "id": "103601",
+   "name": "キョウカ",
+   "type": "7",
+   "skel": "103611",
+   "files": {
+    "cysp": "unit/103601_BATTLE.cysp",
+    "atlas": "unit/103611.atlas",
+    "png": "unit/103611.png"
+   },
+   "ok": true
+  },
+  {
+   "id": "103701",
+   "name": "トモ",
+   "type": "4",
+   "skel": "103711",
+   "files": {
+    "cysp": "unit/103701_BATTLE.cysp",
+    "atlas": "unit/103711.atlas",
+    "png": "unit/103711.png"
+   },
+   "ok": true
+  },
+  {
+   "id": "103801",
+   "name": "シオリ",
+   "type": "8",
+   "skel": "103811",
+   "files": {
+    "cysp": "unit/103801_BATTLE.cysp",
+    "atlas": "unit/103811.atlas",
+    "png": "unit/103811.png"
+   },
+   "ok": true
+  },
+  {
+   "id": "104001",
+   "name": "アオイ",
+   "type": "8",
+   "skel": "104011",
+   "files": {
+    "cysp": "unit/104001_BATTLE.cysp",
+    "atlas": "unit/104011.atlas",
+    "png": "unit/104011.png"
+   },
+   "ok": true
+  },
+  {
+   "id": "104201",
+   "name": "チカ",
+   "type": "7",
+   "skel": "104211",
+   "files": {
+    "cysp": "unit/104201_BATTLE.cysp",
+    "atlas": "unit/104211.atlas",
+    "png": "unit/104211.png"
+   },
+   "ok": true
+  },
+  {
+   "id": "104301",
+   "name": "マコト",
+   "type": "5",
+   "skel": "104311",
+   "files": {
+    "cysp": "unit/104301_BATTLE.cysp",
+    "atlas": "unit/104311.atlas",
+    "png": "unit/104311.png"
+   },
+   "ok": true
+  },
+  {
+   "id": "104401",
+   "name": "イリヤ",
+   "type": "3",
+   "skel": "104411",
+   "files": {
+    "cysp": "unit/104401_BATTLE.cysp",
+    "atlas": "unit/104411.atlas",
+    "png": "unit/104411.png"
+   },
+   "ok": true
+  },
+  {
+   "id": "104501",
+   "name": "クウカ",
+   "type": "2",
+   "skel": "104511",
+   "files": {
+    "cysp": "unit/104501_BATTLE.cysp",
+    "atlas": "unit/104511.atlas",
+    "png": "unit/104511.png"
+   },
+   "ok": true
+  },
+  {
+   "id": "104601",
+   "name": "タマキ",
+   "type": "2",
+   "skel": "104611",
+   "files": {
+    "cysp": "unit/104601_BATTLE.cysp",
+    "atlas": "unit/104611.atlas",
+    "png": "unit/104611.png"
+   },
+   "ok": true
+  },
+  {
+   "id": "104701",
+   "name": "ジュン",
+   "type": "5",
+   "skel": "104711",
+   "files": {
+    "cysp": "unit/104701_BATTLE.cysp",
+    "atlas": "unit/104711.atlas",
+    "png": "unit/104711.png"
+   },
+   "ok": true
+  },
+  {
+   "id": "104801",
+   "name": "ミフユ",
+   "type": "6",
+   "skel": "104811",
+   "files": {
+    "cysp": "unit/104801_BATTLE.cysp",
+    "atlas": "unit/104811.atlas",
+    "png": "unit/104811.png"
+   },
+   "ok": true
+  },
+  {
+   "id": "104901",
+   "name": "シズル",
+   "type": "5",
+   "skel": "104911",
+   "files": {
+    "cysp": "unit/104901_BATTLE.cysp",
+    "atlas": "unit/104911.atlas",
+    "png": "unit/104911.png"
+   },
+   "ok": true
+  },
+  {
+   "id": "105001",
+   "name": "ミサキ",
+   "type": "7",
+   "skel": "105011",
+   "files": {
+    "cysp": "unit/105001_BATTLE.cysp",
+    "atlas": "unit/105011.atlas",
+    "png": "unit/105011.png"
+   },
+   "ok": true
+  },
+  {
+   "id": "105101",
+   "name": "ミツキ",
+   "type": "5",
+   "skel": "105111",
+   "files": {
+    "cysp": "unit/105101_BATTLE.cysp",
+    "atlas": "unit/105111.atlas",
+    "png": "unit/105111.png"
+   },
+   "ok": true
+  },
+  {
+   "id": "105201",
+   "name": "リマ",
+   "type": "4",
+   "skel": "105211",
+   "files": {
+    "cysp": "unit/105201_BATTLE.cysp",
+    "atlas": "unit/105211.atlas",
+    "png": "unit/105211.png"
+   },
+   "ok": true
+  },
+  {
+   "id": "105301",
+   "name": "モニカ",
+   "type": "4",
+   "skel": "105311",
+   "files": {
+    "cysp": "unit/105301_BATTLE.cysp",
+    "atlas": "unit/105311.atlas",
+    "png": "unit/105311.png"
+   },
+   "ok": true
+  },
+  {
+   "id": "105401",
+   "name": "ツムギ",
+   "type": "1",
+   "skel": "105411",
+   "files": {
+    "cysp": "unit/105401_BATTLE.cysp",
+    "atlas": "unit/105411.atlas",
+    "png": "unit/105411.png"
+   },
+   "ok": true
+  },
+  {
+   "id": "105501",
+   "name": "アユミ",
+   "type": "48",
+   "skel": "105511",
+   "files": {
+    "cysp": "unit/105501_BATTLE.cysp",
+    "atlas": "unit/105511.atlas",
+    "png": "unit/105511.png"
+   },
+   "ok": true
+  },
+  {
+   "id": "105601",
+   "name": "ルカ",
+   "type": "4",
+   "skel": "105611",
+   "files": {
+    "cysp": "unit/105601_BATTLE.cysp",
+    "atlas": "unit/105611.atlas",
+    "png": "unit/105611.png"
+   },
+   "ok": true
+  },
+  {
+   "id": "105701",
+   "name": "ジータ",
+   "type": "4",
+   "skel": "105711",
+   "files": {
+    "cysp": "unit/105701_BATTLE.cysp",
+    "atlas": "unit/105711.atlas",
+    "png": "unit/105711.png"
+   },
+   "ok": true
+  },
+  {
+   "id": "105801",
+   "name": "ペコリーヌ",
+   "type": "5",
+   "skel": "105811",
+   "files": {
+    "cysp": "unit/105801_BATTLE.cysp",
+    "atlas": "unit/105811.atlas",
+    "png": "unit/105811.png"
+   },
+   "ok": true
+  },
+  {
+   "id": "105901",
+   "name": "コッコロ",
+   "type": "6",
+   "skel": "105911",
+   "files": {
+    "cysp": "unit/105901_BATTLE.cysp",
+    "atlas": "unit/105911.atlas",
+    "png": "unit/105911.png"
+   },
+   "ok": true
+  },
+  {
+   "id": "106001",
+   "name": "キャル",
+   "type": "7",
+   "skel": "106011",
+   "files": {
+    "cysp": "unit/106001_BATTLE.cysp",
+    "atlas": "unit/106011.atlas",
+    "png": "unit/106011.png"
+   },
+   "ok": true
+  },
+  {
+   "id": "106101",
+   "name": "ムイミ",
+   "type": "2",
+   "skel": "106111",
+   "files": {
+    "cysp": "unit/106101_BATTLE.cysp",
+    "atlas": "unit/106111.atlas",
+    "png": "unit/106111.png"
+   },
+   "ok": true
+  },
+  {
+   "id": "106301",
+   "name": "アリサ",
+   "type": "8",
+   "skel": "106311",
+   "files": {
+    "cysp": "unit/106301_BATTLE.cysp",
+    "atlas": "unit/106311.atlas",
+    "png": "unit/106311.png"
+   },
+   "ok": true
+  },
+  {
+   "id": "106401",
+   "name": "シェフィ",
+   "type": "4",
+   "skel": "106411",
+   "files": {
+    "cysp": "unit/106401_BATTLE.cysp",
+    "atlas": "unit/106411.atlas",
+    "png": "unit/106411.png"
+   },
+   "ok": true
+  },
+  {
+   "id": "106501",
+   "name": "カヤ",
+   "type": "1",
+   "skel": "106511",
+   "files": {
+    "cysp": "unit/106501_BATTLE.cysp",
+    "atlas": "unit/106511.atlas",
+    "png": "unit/106511.png"
+   },
+   "ok": true
+  },
+  {
+   "id": "106601",
+   "name": "イノリ",
+   "type": "3",
+   "skel": "106611",
+   "files": {
+    "cysp": "unit/106601_BATTLE.cysp",
+    "atlas": "unit/106611.atlas",
+    "png": "unit/106611.png"
+   },
+   "ok": true
+  },
+  {
+   "id": "106701",
+   "name": "ホマレ",
+   "type": "21",
+   "skel": "106711",
+   "files": {
+    "cysp": "unit/106701_BATTLE.cysp",
+    "atlas": "unit/106711.atlas",
+    "png": "unit/106711.png"
+   },
+   "ok": true
+  },
+  {
+   "id": "106801",
+   "name": "ラビリスタ",
+   "type": "4",
+   "skel": "106811",
+   "files": {
+    "cysp": "unit/106801_BATTLE.cysp",
+    "atlas": "unit/106811.atlas",
+    "png": "unit/106811.png"
+   },
+   "ok": true
+  },
+  {
+   "id": "106901",
+   "name": "カイザーインサイト",
+   "type": "0",
+   "skel": "106911",
+   "files": {
+    "cysp": "unit/106901_BATTLE.cysp",
+    "atlas": "unit/106911.atlas",
+    "png": "unit/106911.png"
+   },
+   "ok": true
+  },
+  {
+   "id": "107001",
+   "name": "ネネカ",
+   "type": "0",
+   "skel": "107011",
+   "files": {
+    "cysp": "unit/107001_BATTLE.cysp",
+    "atlas": "unit/107011.atlas",
+    "png": "unit/107011.png"
+   },
+   "ok": true
+  },
+  {
+   "id": "107101",
+   "name": "クリスティーナ",
+   "type": "10",
+   "skel": "107111",
+   "files": {
+    "cysp": "unit/107101_BATTLE.cysp",
+    "atlas": "unit/107111.atlas",
+    "png": "unit/107111.png"
+   },
+   "ok": true
+  },
+  {
+   "id": "107501",
+   "name": "ペコリーヌ（サマー）",
+   "type": "5",
+   "skel": "107511",
+   "files": {
+    "cysp": "unit/107501_BATTLE.cysp",
+    "atlas": "unit/107511.atlas",
+    "png": "unit/107511.png"
+   },
+   "ok": true
+  },
+  {
+   "id": "107601",
+   "name": "コッコロ（サマー）",
+   "type": "6",
+   "skel": "107611",
+   "files": {
+    "cysp": "unit/107601_BATTLE.cysp",
+    "atlas": "unit/107611.atlas",
+    "png": "unit/107611.png"
+   },
+   "ok": true
+  },
+  {
+   "id": "107701",
+   "name": "スズメ（サマー）",
+   "type": "7",
+   "skel": "107711",
+   "files": {
+    "cysp": "unit/107701_BATTLE.cysp",
+    "atlas": "unit/107711.atlas",
+    "png": "unit/107711.png"
+   },
+   "ok": true
+  },
+  {
+   "id": "107801",
+   "name": "キャル（サマー）",
+   "type": "7",
+   "skel": "107811",
+   "files": {
+    "cysp": "unit/107801_BATTLE.cysp",
+    "atlas": "unit/107811.atlas",
+    "png": "unit/107811.png"
+   },
+   "ok": true
+  },
+  {
+   "id": "107901",
+   "name": "タマキ（サマー）",
+   "type": "2",
+   "skel": "107911",
+   "files": {
+    "cysp": "unit/107901_BATTLE.cysp",
+    "atlas": "unit/107911.atlas",
+    "png": "unit/107911.png"
+   },
+   "ok": true
+  },
+  {
+   "id": "108001",
+   "name": "ミフユ（サマー）",
+   "type": "6",
+   "skel": "108011",
+   "files": {
+    "cysp": "unit/108001_BATTLE.cysp",
+    "atlas": "unit/108011.atlas",
+    "png": "unit/108011.png"
+   },
+   "ok": true
+  },
+  {
+   "id": "108101",
+   "name": "シノブ（ハロウィン）",
+   "type": "3",
+   "skel": "108111",
+   "files": {
+    "cysp": "unit/108101_BATTLE.cysp",
+    "atlas": "unit/108111.atlas",
+    "png": "unit/108111.png"
+   },
+   "ok": true
+  },
+  {
+   "id": "108201",
+   "name": "ミヤコ（ハロウィン）",
+   "type": "1",
+   "skel": "108211",
+   "files": {
+    "cysp": "unit/108201_BATTLE.cysp",
+    "atlas": "unit/108211.atlas",
+    "png": "unit/108211.png"
+   },
+   "ok": true
+  },
+  {
+   "id": "108301",
+   "name": "ミサキ（ハロウィン）",
+   "type": "7",
+   "skel": "108311",
+   "files": {
+    "cysp": "unit/108301_BATTLE.cysp",
+    "atlas": "unit/108311.atlas",
+    "png": "unit/108311.png"
+   },
+   "ok": true
+  },
+  {
+   "id": "108401",
+   "name": "チカ（クリスマス）",
+   "type": "7",
+   "skel": "108411",
+   "files": {
+    "cysp": "unit/108401_BATTLE.cysp",
+    "atlas": "unit/108411.atlas",
+    "png": "unit/108411.png"
+   },
+   "ok": true
+  },
+  {
+   "id": "108501",
+   "name": "クルミ（クリスマス）",
+   "type": "3",
+   "skel": "108511",
+   "files": {
+    "cysp": "unit/108501_BATTLE.cysp",
+    "atlas": "unit/108511.atlas",
+    "png": "unit/108511.png"
+   },
+   "ok": true
+  },
+  {
+   "id": "108601",
+   "name": "アヤネ（クリスマス）",
+   "type": "3",
+   "skel": "108611",
+   "files": {
+    "cysp": "unit/108601_BATTLE.cysp",
+    "atlas": "unit/108611.atlas",
+    "png": "unit/108611.png"
+   },
+   "ok": true
+  },
+  {
+   "id": "108701",
+   "name": "ヒヨリ（ニューイヤー）",
+   "type": "1",
+   "skel": "108711",
+   "files": {
+    "cysp": "unit/108701_BATTLE.cysp",
+    "atlas": "unit/108711.atlas",
+    "png": "unit/108711.png"
+   },
+   "ok": true
+  },
+  {
+   "id": "108801",
+   "name": "ユイ（ニューイヤー）",
+   "type": "21",
+   "skel": "108811",
+   "files": {
+    "cysp": "unit/108801_BATTLE.cysp",
+    "atlas": "unit/108811.atlas",
+    "png": "unit/108811.png"
+   },
+   "ok": true
+  },
+  {
+   "id": "108901",
+   "name": "レイ（ニューイヤー）",
+   "type": "22",
+   "skel": "108911",
+   "files": {
+    "cysp": "unit/108901_BATTLE.cysp",
+    "atlas": "unit/108911.atlas",
+    "png": "unit/108911.png"
+   },
+   "ok": true
+  },
+  {
+   "id": "109001",
+   "name": "エリコ（バレンタイン）",
+   "type": "3",
+   "skel": "109011",
+   "files": {
+    "cysp": "unit/109001_BATTLE.cysp",
+    "atlas": "unit/109011.atlas",
+    "png": "unit/109011.png"
+   },
+   "ok": true
+  },
+  {
+   "id": "109101",
+   "name": "シズル（バレンタイン）",
+   "type": "5",
+   "skel": "109111",
+   "files": {
+    "cysp": "unit/109101_BATTLE.cysp",
+    "atlas": "unit/109111.atlas",
+    "png": "unit/109111.png"
+   },
+   "ok": true
+  },
+  {
+   "id": "109201",
+   "name": "アン",
+   "type": "23",
+   "skel": "109211",
+   "files": {
+    "cysp": "unit/109201_BATTLE.cysp",
+    "atlas": "unit/109211.atlas",
+    "png": "unit/109211.png"
+   },
+   "ok": true
+  },
+  {
+   "id": "109301",
+   "name": "ルゥ",
+   "type": "23",
+   "skel": "109311",
+   "files": {
+    "cysp": "unit/109301_BATTLE.cysp",
+    "atlas": "unit/109311.atlas",
+    "png": "unit/109311.png"
+   },
+   "ok": true
+  },
+  {
+   "id": "109401",
+   "name": "グレア",
+   "type": "1",
+   "skel": "109411",
+   "files": {
+    "cysp": "unit/109401_BATTLE.cysp",
+    "atlas": "unit/109411.atlas",
+    "png": "unit/109411.png"
+   },
+   "ok": true
+  },
+  {
+   "id": "109501",
+   "name": "クウカ（オーエド）",
+   "type": "2",
+   "skel": "109511",
+   "files": {
+    "cysp": "unit/109501_BATTLE.cysp",
+    "atlas": "unit/109511.atlas",
+    "png": "unit/109511.png"
+   },
+   "ok": true
+  },
+  {
+   "id": "109601",
+   "name": "ニノン（オーエド）",
+   "type": "2",
+   "skel": "109611",
+   "files": {
+    "cysp": "unit/109601_BATTLE.cysp",
+    "atlas": "unit/109611.atlas",
+    "png": "unit/109611.png"
+   },
+   "ok": true
+  },
+  {
+   "id": "109701",
+   "name": "レム",
+   "type": "24",
+   "skel": "109711",
+   "files": {
+    "cysp": "unit/109701_BATTLE.cysp",
+    "atlas": "unit/109711.atlas",
+    "png": "unit/109711.png"
+   },
+   "ok": true
+  },
+  {
+   "id": "109801",
+   "name": "ラム",
+   "type": "24",
+   "skel": "109811",
+   "files": {
+    "cysp": "unit/109801_BATTLE.cysp",
+    "atlas": "unit/109811.atlas",
+    "png": "unit/109811.png"
+   },
+   "ok": true
+  },
+  {
+   "id": "109901",
+   "name": "エミリア",
+   "type": "23",
+   "skel": "109911",
+   "files": {
+    "cysp": "unit/109901_BATTLE.cysp",
+    "atlas": "unit/109911.atlas",
+    "png": "unit/109911.png"
+   },
+   "ok": true
+  },
+  {
+   "id": "110001",
+   "name": "スズナ（サマー）",
+   "type": "8",
+   "skel": "110011",
+   "files": {
+    "cysp": "unit/110001_BATTLE.cysp",
+    "atlas": "unit/110011.atlas",
+    "png": "unit/110011.png"
+   },
+   "ok": true
+  },
+  {
+   "id": "110101",
+   "name": "イオ（サマー）",
+   "type": "5",
+   "skel": "110111",
+   "files": {
+    "cysp": "unit/110101_BATTLE.cysp",
+    "atlas": "unit/110111.atlas",
+    "png": "unit/110111.png"
+   },
+   "ok": true
+  },
+  {
+   "id": "110201",
+   "name": "ミサキ（サマー）",
+   "type": "7",
+   "skel": "110211",
+   "files": {
+    "cysp": "unit/110201_BATTLE.cysp",
+    "atlas": "unit/110211.atlas",
+    "png": "unit/110211.png"
+   },
+   "ok": true
+  },
+  {
+   "id": "110301",
+   "name": "サレン（サマー）",
+   "type": "4",
+   "skel": "110311",
+   "files": {
+    "cysp": "unit/110301_BATTLE.cysp",
+    "atlas": "unit/110311.atlas",
+    "png": "unit/110311.png"
+   },
+   "ok": true
+  },
+  {
+   "id": "110401",
+   "name": "マコト（サマー）",
+   "type": "5",
+   "skel": "110411",
+   "files": {
+    "cysp": "unit/110401_BATTLE.cysp",
+    "atlas": "unit/110411.atlas",
+    "png": "unit/110411.png"
+   },
+   "ok": true
+  },
+  {
+   "id": "110501",
+   "name": "カオリ（サマー）",
+   "type": "1",
+   "skel": "110511",
+   "files": {
+    "cysp": "unit/110501_BATTLE.cysp",
+    "atlas": "unit/110511.atlas",
+    "png": "unit/110511.png"
+   },
+   "ok": true
+  },
+  {
+   "id": "110601",
+   "name": "マホ（サマー）",
+   "type": "7",
+   "skel": "110611",
+   "files": {
+    "cysp": "unit/110601_BATTLE.cysp",
+    "atlas": "unit/110611.atlas",
+    "png": "unit/110611.png"
+   },
+   "ok": true
+  },
+  {
+   "id": "110701",
+   "name": "アオイ（編入生）",
+   "type": "8",
+   "skel": "110711",
+   "files": {
+    "cysp": "unit/110701_BATTLE.cysp",
+    "atlas": "unit/110711.atlas",
+    "png": "unit/110711.png"
+   },
+   "ok": true
+  },
+  {
+   "id": "110801",
+   "name": "クロエ",
+   "type": "2",
+   "skel": "110811",
+   "files": {
+    "cysp": "unit/110801_BATTLE.cysp",
+    "atlas": "unit/110811.atlas",
+    "png": "unit/110811.png"
+   },
+   "ok": true
+  },
+  {
+   "id": "110901",
+   "name": "チエル",
+   "type": "1",
+   "skel": "110911",
+   "files": {
+    "cysp": "unit/110901_BATTLE.cysp",
+    "atlas": "unit/110911.atlas",
+    "png": "unit/110911.png"
+   },
+   "ok": true
+  },
+  {
+   "id": "111001",
+   "name": "ユニ",
+   "type": "26",
+   "skel": "111011",
+   "files": {
+    "cysp": "unit/111001_BATTLE.cysp",
+    "atlas": "unit/111011.atlas",
+    "png": "unit/111011.png"
+   },
+   "ok": true
+  },
+  {
+   "id": "111101",
+   "name": "キョウカ（ハロウィン）",
+   "type": "7",
+   "skel": "111111",
+   "files": {
+    "cysp": "unit/111101_BATTLE.cysp",
+    "atlas": "unit/111111.atlas",
+    "png": "unit/111111.png"
+   },
+   "ok": true
+  },
+  {
+   "id": "111201",
+   "name": "ミソギ（ハロウィン）",
+   "type": "1",
+   "skel": "111211",
+   "files": {
+    "cysp": "unit/111201_BATTLE.cysp",
+    "atlas": "unit/111211.atlas",
+    "png": "unit/111211.png"
+   },
+   "ok": true
+  },
+  {
+   "id": "111301",
+   "name": "ミミ（ハロウィン）",
+   "type": "5",
+   "skel": "111311",
+   "files": {
+    "cysp": "unit/111301_BATTLE.cysp",
+    "atlas": "unit/111311.atlas",
+    "png": "unit/111311.png"
+   },
+   "ok": true
+  },
+  {
+   "id": "111401",
+   "name": "ルナ",
+   "type": "25",
+   "skel": "111411",
+   "files": {
+    "cysp": "unit/111401_BATTLE.cysp",
+    "atlas": "unit/111411.atlas",
+    "png": "unit/111411.png"
+   },
+   "ok": true
+  },
+  {
+   "id": "111501",
+   "name": "クリスティーナ（クリスマス）",
+   "type": "10",
+   "skel": "111511",
+   "files": {
+    "cysp": "unit/111501_BATTLE.cysp",
+    "atlas": "unit/111511.atlas",
+    "png": "unit/111511.png"
+   },
+   "ok": true
+  },
+  {
+   "id": "111601",
+   "name": "ノゾミ（クリスマス）",
+   "type": "4",
+   "skel": "111611",
+   "files": {
+    "cysp": "unit/111601_BATTLE.cysp",
+    "atlas": "unit/111611.atlas",
+    "png": "unit/111611.png"
+   },
+   "ok": true
+  },
+  {
+   "id": "111701",
+   "name": "イリヤ（クリスマス）",
+   "type": "3",
+   "skel": "111711",
+   "files": {
+    "cysp": "unit/111701_BATTLE.cysp",
+    "atlas": "unit/111711.atlas",
+    "png": "unit/111711.png"
+   },
+   "ok": true
+  },
+  {
+   "id": "111801",
+   "name": "ペコリーヌ（ニューイヤー）",
+   "type": "22",
+   "skel": "111811",
+   "files": {
+    "cysp": "unit/111801_BATTLE.cysp",
+    "atlas": "unit/111811.atlas",
+    "png": "unit/111811.png"
+   },
+   "ok": true
+  },
+  {
+   "id": "111901",
+   "name": "コッコロ（ニューイヤー）",
+   "type": "23",
+   "skel": "111911",
+   "files": {
+    "cysp": "unit/111901_BATTLE.cysp",
+    "atlas": "unit/111911.atlas",
+    "png": "unit/111911.png"
+   },
+   "ok": true
+  },
+  {
+   "id": "112001",
+   "name": "キャル（ニューイヤー）",
+   "type": "21",
+   "skel": "112011",
+   "files": {
+    "cysp": "unit/112001_BATTLE.cysp",
+    "atlas": "unit/112011.atlas",
+    "png": "unit/112011.png"
+   },
+   "ok": true
+  },
+  {
+   "id": "112101",
+   "name": "スズメ（ニューイヤー）",
+   "type": "21",
+   "skel": "112111",
+   "files": {
+    "cysp": "unit/112101_BATTLE.cysp",
+    "atlas": "unit/112111.atlas",
+    "png": "unit/112111.png"
+   },
+   "ok": true
+  },
+  {
+   "id": "112201",
+   "name": "カスミ（マジカル）",
+   "type": "7",
+   "skel": "112211",
+   "files": {
+    "cysp": "unit/112201_BATTLE.cysp",
+    "atlas": "unit/112211.atlas",
+    "png": "unit/112211.png"
+   },
+   "ok": true
+  },
+  {
+   "id": "112301",
+   "name": "シオリ（マジカル）",
+   "type": "8",
+   "skel": "112311",
+   "files": {
+    "cysp": "unit/112301_BATTLE.cysp",
+    "atlas": "unit/112311.atlas",
+    "png": "unit/112311.png"
+   },
+   "ok": true
+  },
+  {
+   "id": "112401",
+   "name": "ウヅキ（デレマス）",
+   "type": "4",
+   "skel": "112411",
+   "files": {
+    "cysp": "unit/112401_BATTLE.cysp",
+    "atlas": "unit/112411.atlas",
+    "png": "unit/112411.png"
+   },
+   "ok": true
+  },
+  {
+   "id": "112501",
+   "name": "リン（デレマス）",
+   "type": "4",
+   "skel": "112511",
+   "files": {
+    "cysp": "unit/112501_BATTLE.cysp",
+    "atlas": "unit/112511.atlas",
+    "png": "unit/112511.png"
+   },
+   "ok": true
+  },
+  {
+   "id": "112601",
+   "name": "ミオ（デレマス）",
+   "type": "7",
+   "skel": "112611",
+   "files": {
+    "cysp": "unit/112601_BATTLE.cysp",
+    "atlas": "unit/112611.atlas",
+    "png": "unit/112611.png"
+   },
+   "ok": true
+  },
+  {
+   "id": "112701",
+   "name": "リン（レンジャー）",
+   "type": "6",
+   "skel": "112711",
+   "files": {
+    "cysp": "unit/112701_BATTLE.cysp",
+    "atlas": "unit/112711.atlas",
+    "png": "unit/112711.png"
+   },
+   "ok": true
+  },
+  {
+   "id": "112801",
+   "name": "マヒル（レンジャー）",
+   "type": "6",
+   "skel": "112811",
+   "files": {
+    "cysp": "unit/112801_BATTLE.cysp",
+    "atlas": "unit/112811.atlas",
+    "png": "unit/112811.png"
+   },
+   "ok": true
+  },
+  {
+   "id": "112901",
+   "name": "リノ（ワンダー）",
+   "type": "8",
+   "skel": "112911",
+   "files": {
+    "cysp": "unit/112901_BATTLE.cysp",
+    "atlas": "unit/112911.atlas",
+    "png": "unit/112911.png"
+   },
+   "ok": true
+  },
+  {
+   "id": "113001",
+   "name": "アユミ（ワンダー）",
+   "type": "6",
+   "skel": "113011",
+   "files": {
+    "cysp": "unit/113001_BATTLE.cysp",
+    "atlas": "unit/113011.atlas",
+    "png": "unit/113011.png"
+   },
+   "ok": true
+  },
+  {
+   "id": "113101",
+   "name": "ルカ（サマー）",
+   "type": "27",
+   "skel": "113111",
+   "files": {
+    "cysp": "unit/113101_BATTLE.cysp",
+    "atlas": "unit/113111.atlas",
+    "png": "unit/113111.png"
+   },
+   "ok": true
+  },
+  {
+   "id": "113201",
+   "name": "アンナ（サマー）",
+   "type": "28",
+   "skel": "113211",
+   "files": {
+    "cysp": "unit/113201_BATTLE.cysp",
+    "atlas": "unit/113211.atlas",
+    "png": "unit/113211.png"
+   },
+   "ok": true
+  },
+  {
+   "id": "113301",
+   "name": "ナナカ（サマー）",
+   "type": "7",
+   "skel": "113311",
+   "files": {
+    "cysp": "unit/113301_BATTLE.cysp",
+    "atlas": "unit/113311.atlas",
+    "png": "unit/113311.png"
+   },
+   "ok": true
+  },
+  {
+   "id": "113401",
+   "name": "ハツネ（サマー）",
+   "type": "29",
+   "skel": "113411",
+   "files": {
+    "cysp": "unit/113401_BATTLE.cysp",
+    "atlas": "unit/113411.atlas",
+    "png": "unit/113411.png"
+   },
+   "ok": true
+  },
+  {
+   "id": "113501",
+   "name": "ミサト（サマー）",
+   "type": "7",
+   "skel": "113511",
+   "files": {
+    "cysp": "unit/113501_BATTLE.cysp",
+    "atlas": "unit/113511.atlas",
+    "png": "unit/113511.png"
+   },
+   "ok": true
+  },
+  {
+   "id": "113601",
+   "name": "ジュン（サマー）",
+   "type": "5",
+   "skel": "113611",
+   "files": {
+    "cysp": "unit/113601_BATTLE.cysp",
+    "atlas": "unit/113611.atlas",
+    "png": "unit/113611.png"
+   },
+   "ok": true
+  },
+  {
+   "id": "113701",
+   "name": "アカリ（エンジェル）",
+   "type": "7",
+   "skel": "113711",
+   "files": {
+    "cysp": "unit/113701_BATTLE.cysp",
+    "atlas": "unit/113711.atlas",
+    "png": "unit/113711.png"
+   },
+   "ok": true
+  },
+  {
+   "id": "113801",
+   "name": "ヨリ（エンジェル）",
+   "type": "6",
+   "skel": "113811",
+   "files": {
+    "cysp": "unit/113801_BATTLE.cysp",
+    "atlas": "unit/113811.atlas",
+    "png": "unit/113811.png"
+   },
+   "ok": true
+  },
+  {
+   "id": "113901",
+   "name": "ツムギ（ハロウィン）",
+   "type": "2",
+   "skel": "113911",
+   "files": {
+    "cysp": "unit/113901_BATTLE.cysp",
+    "atlas": "unit/113911.atlas",
+    "png": "unit/113911.png"
+   },
+   "ok": true
+  },
+  {
+   "id": "114001",
+   "name": "レイ（ハロウィン）",
+   "type": "4",
+   "skel": "114011",
+   "files": {
+    "cysp": "unit/114001_BATTLE.cysp",
+    "atlas": "unit/114011.atlas",
+    "png": "unit/114011.png"
+   },
+   "ok": true
+  },
+  {
+   "id": "114101",
+   "name": "マツリ（ハロウィン）",
+   "type": "1",
+   "skel": "114111",
+   "files": {
+    "cysp": "unit/114101_BATTLE.cysp",
+    "atlas": "unit/114111.atlas",
+    "png": "unit/114111.png"
+   },
+   "ok": true
+  },
+  {
+   "id": "114201",
+   "name": "モニカ（マジカル）",
+   "type": "4",
+   "skel": "114211",
+   "files": {
+    "cysp": "unit/114201_BATTLE.cysp",
+    "atlas": "unit/114211.atlas",
+    "png": "unit/114211.png"
+   },
+   "ok": true
+  },
+  {
+   "id": "114301",
+   "name": "トモ（マジカル）",
+   "type": "4",
+   "skel": "114311",
+   "files": {
+    "cysp": "unit/114301_BATTLE.cysp",
+    "atlas": "unit/114311.atlas",
+    "png": "unit/114311.png"
+   },
+   "ok": true
+  },
+  {
+   "id": "114401",
+   "name": "アキノ（クリスマス）",
+   "type": "5",
+   "skel": "114411",
+   "files": {
+    "cysp": "unit/114401_BATTLE.cysp",
+    "atlas": "unit/114411.atlas",
+    "png": "unit/114411.png"
+   },
+   "ok": true
+  },
+  {
+   "id": "114501",
+   "name": "サレン（クリスマス）",
+   "type": "4",
+   "skel": "114511",
+   "files": {
+    "cysp": "unit/114501_BATTLE.cysp",
+    "atlas": "unit/114511.atlas",
+    "png": "unit/114511.png"
+   },
+   "ok": true
+  },
+  {
+   "id": "114601",
+   "name": "ユカリ（クリスマス）",
+   "type": "5",
+   "skel": "114611",
+   "files": {
+    "cysp": "unit/114601_BATTLE.cysp",
+    "atlas": "unit/114611.atlas",
+    "png": "unit/114611.png"
+   },
+   "ok": true
+  },
+  {
+   "id": "114701",
+   "name": "ムイミ（ニューイヤー）",
+   "type": "31",
+   "skel": "114711",
+   "files": {
+    "cysp": "unit/114701_BATTLE.cysp",
+    "atlas": "unit/114711.atlas",
+    "png": "unit/114711.png"
+   },
+   "ok": true
+  },
+  {
+   "id": "115001",
+   "name": "ネネカ（ニューイヤー）",
+   "type": "21",
+   "skel": "115011",
+   "files": {
+    "cysp": "unit/115001_BATTLE.cysp",
+    "atlas": "unit/115011.atlas",
+    "png": "unit/115011.png"
+   },
+   "ok": true
+  },
+  {
+   "id": "115501",
+   "name": "コッコロ（儀装束）",
+   "type": "2",
+   "skel": "115511",
+   "files": {
+    "cysp": "unit/115501_BATTLE.cysp",
+    "atlas": "unit/115511.atlas",
+    "png": "unit/115511.png"
+   },
+   "ok": true
+  },
+  {
+   "id": "115601",
+   "name": "ユイ（儀装束）",
+   "type": "7",
+   "skel": "115611",
+   "files": {
+    "cysp": "unit/115601_BATTLE.cysp",
+    "atlas": "unit/115611.atlas",
+    "png": "unit/115611.png"
+   },
+   "ok": true
+  },
+  {
+   "id": "115701",
+   "name": "カスミ（サマー）",
+   "type": "7",
+   "skel": "115711",
+   "files": {
+    "cysp": "unit/115701_BATTLE.cysp",
+    "atlas": "unit/115711.atlas",
+    "png": "unit/115711.png"
+   },
+   "ok": true
+  },
+  {
+   "id": "115801",
+   "name": "リマ（シンデレラ）",
+   "type": "4",
+   "skel": "115811",
+   "files": {
+    "cysp": "unit/115801_BATTLE.cysp",
+    "atlas": "unit/115811.atlas",
+    "png": "unit/115811.png"
+   },
+   "ok": true
+  },
+  {
+   "id": "115901",
+   "name": "マコト（シンデレラ）",
+   "type": "5",
+   "skel": "115911",
+   "files": {
+    "cysp": "unit/115901_BATTLE.cysp",
+    "atlas": "unit/115911.atlas",
+    "png": "unit/115911.png"
+   },
+   "ok": true
+  },
+  {
+   "id": "116001",
+   "name": "マホ（シンデレラ）",
+   "type": "7",
+   "skel": "116011",
+   "files": {
+    "cysp": "unit/116001_BATTLE.cysp",
+    "atlas": "unit/116011.atlas",
+    "png": "unit/116011.png"
+   },
+   "ok": true
+  },
+  {
+   "id": "116201",
+   "name": "クロエ（聖学祭）",
+   "type": "2",
+   "skel": "116211",
+   "files": {
+    "cysp": "unit/116201_BATTLE.cysp",
+    "atlas": "unit/116211.atlas",
+    "png": "unit/116211.png"
+   },
+   "ok": true
+  },
+  {
+   "id": "116301",
+   "name": "チエル（聖学祭）",
+   "type": "32",
+   "skel": "116311",
+   "files": {
+    "cysp": "unit/116301_BATTLE.cysp",
+    "atlas": "unit/116311.atlas",
+    "png": "unit/116311.png"
+   },
+   "ok": true
+  },
+  {
+   "id": "116401",
+   "name": "ユニ（聖学祭）",
+   "type": "39",
+   "skel": "116411",
+   "files": {
+    "cysp": "unit/116401_BATTLE.cysp",
+    "atlas": "unit/116411.atlas",
+    "png": "unit/116411.png"
+   },
+   "ok": true
+  },
+  {
+   "id": "116501",
+   "name": "イノリ（タイムトラベル）",
+   "type": "3",
+   "skel": "116511",
+   "files": {
+    "cysp": "unit/116501_BATTLE.cysp",
+    "atlas": "unit/116511.atlas",
+    "png": "unit/116511.png"
+   },
+   "ok": true
+  },
+  {
+   "id": "116601",
+   "name": "カヤ（タイムトラベル）",
+   "type": "1",
+   "skel": "116611",
+   "files": {
+    "cysp": "unit/116601_BATTLE.cysp",
+    "atlas": "unit/116611.atlas",
+    "png": "unit/116611.png"
+   },
+   "ok": true
+  },
+  {
+   "id": "116701",
+   "name": "アオイ（作業服）",
+   "type": "33",
+   "skel": "116711",
+   "files": {
+    "cysp": "unit/116701_BATTLE.cysp",
+    "atlas": "unit/116711.atlas",
+    "png": "unit/116711.png"
+   },
+   "ok": true
+  },
+  {
+   "id": "116801",
+   "name": "タマキ（作業服）",
+   "type": "2",
+   "skel": "116811",
+   "files": {
+    "cysp": "unit/116801_BATTLE.cysp",
+    "atlas": "unit/116811.atlas",
+    "png": "unit/116811.png"
+   },
+   "ok": true
+  },
+  {
+   "id": "116901",
+   "name": "ミフユ（作業服）",
+   "type": "6",
+   "skel": "116911",
+   "files": {
+    "cysp": "unit/116901_BATTLE.cysp",
+    "atlas": "unit/116911.atlas",
+    "png": "unit/116911.png"
+   },
+   "ok": true
+  },
+  {
+   "id": "117001",
+   "name": "エリコ（サマー）",
+   "type": "3",
+   "skel": "117011",
+   "files": {
+    "cysp": "unit/117001_BATTLE.cysp",
+    "atlas": "unit/117011.atlas",
+    "png": "unit/117011.png"
+   },
+   "ok": true
+  },
+  {
+   "id": "117101",
+   "name": "シズル（サマー）",
+   "type": "5",
+   "skel": "117111",
+   "files": {
+    "cysp": "unit/117101_BATTLE.cysp",
+    "atlas": "unit/117111.atlas",
+    "png": "unit/117111.png"
+   },
+   "ok": true
+  },
+  {
+   "id": "117201",
+   "name": "ノゾミ（サマー）",
+   "type": "4",
+   "skel": "117211",
+   "files": {
+    "cysp": "unit/117201_BATTLE.cysp",
+    "atlas": "unit/117211.atlas",
+    "png": "unit/117211.png"
+   },
+   "ok": true
+  },
+  {
+   "id": "117301",
+   "name": "チカ（サマー）",
+   "type": "7",
+   "skel": "117311",
+   "files": {
+    "cysp": "unit/117301_BATTLE.cysp",
+    "atlas": "unit/117311.atlas",
+    "png": "unit/117311.png"
+   },
+   "ok": true
+  },
+  {
+   "id": "117401",
+   "name": "ツムギ（サマー）",
+   "type": "1",
+   "skel": "117411",
+   "files": {
+    "cysp": "unit/117401_BATTLE.cysp",
+    "atlas": "unit/117411.atlas",
+    "png": "unit/117411.png"
+   },
+   "ok": true
+  },
+  {
+   "id": "117501",
+   "name": "ミツキ（オーエド）",
+   "type": "5",
+   "skel": "117511",
+   "files": {
+    "cysp": "unit/117501_BATTLE.cysp",
+    "atlas": "unit/117511.atlas",
+    "png": "unit/117511.png"
+   },
+   "ok": true
+  },
+  {
+   "id": "117601",
+   "name": "ユキ（オーエド）",
+   "type": "7",
+   "skel": "117611",
+   "files": {
+    "cysp": "unit/117601_BATTLE.cysp",
+    "atlas": "unit/117611.atlas",
+    "png": "unit/117611.png"
+   },
+   "ok": true
+  },
+  {
+   "id": "117701",
+   "name": "カオリ（ハロウィン）",
+   "type": "1",
+   "skel": "117711",
+   "files": {
+    "cysp": "unit/117701_BATTLE.cysp",
+    "atlas": "unit/117711.atlas",
+    "png": "unit/117711.png"
+   },
+   "ok": true
+  },
+  {
+   "id": "117801",
+   "name": "ニノン（ハロウィン）",
+   "type": "36",
+   "skel": "117811",
+   "files": {
+    "cysp": "unit/117801_BATTLE.cysp",
+    "atlas": "unit/117811.atlas",
+    "png": "unit/117811.png"
+   },
+   "ok": true
+  },
+  {
+   "id": "117901",
+   "name": "スズナ（ハロウィン）",
+   "type": "8",
+   "skel": "117911",
+   "files": {
+    "cysp": "unit/117901_BATTLE.cysp",
+    "atlas": "unit/117911.atlas",
+    "png": "unit/117911.png"
+   },
+   "ok": true
+  },
+  {
+   "id": "118001",
+   "name": "クレジッタ",
+   "type": "35",
+   "skel": "118011",
+   "files": {
+    "cysp": "unit/118001_BATTLE.cysp",
+    "atlas": "unit/118011.atlas",
+    "png": "unit/118011.png"
+   },
+   "ok": true
+  },
+  {
+   "id": "118101",
+   "name": "ランファ",
+   "type": "21",
+   "skel": "118111",
+   "files": {
+    "cysp": "unit/118101_BATTLE.cysp",
+    "atlas": "unit/118111.atlas",
+    "png": "unit/118111.png"
+   },
+   "ok": true
+  },
+  {
+   "id": "118201",
+   "name": "ミソラ",
+   "type": "0",
+   "skel": "118211",
+   "files": {
+    "cysp": "unit/118201_BATTLE.cysp",
+    "atlas": "unit/118211.atlas",
+    "png": "unit/118211.png"
+   },
+   "ok": true
+  },
+  {
+   "id": "118301",
+   "name": "ハツネ（ハツネ&シオリ）",
+   "type": "0",
+   "skel": "118311",
+   "files": {
+    "cysp": null,
+    "atlas": null,
+    "png": null
+   }
+  },
+  {
+   "id": "118401",
+   "name": "シオリ（ハツネ&シオリ）",
+   "type": "0",
+   "skel": "118411",
+   "files": {
+    "cysp": null,
+    "atlas": null,
+    "png": null
+   }
+  },
+  {
+   "id": "118501",
+   "name": "カリン",
+   "type": "37",
+   "skel": "118511",
+   "files": {
+    "cysp": "unit/118501_BATTLE.cysp",
+    "atlas": "unit/118511.atlas",
+    "png": "unit/118511.png"
+   },
+   "ok": true
+  },
+  {
+   "id": "118601",
+   "name": "ネビア",
+   "type": "0",
+   "skel": "118611",
+   "files": {
+    "cysp": "unit/118601_BATTLE.cysp",
+    "atlas": "unit/118611.atlas",
+    "png": "unit/118611.png"
+   },
+   "ok": true
+  },
+  {
+   "id": "119001",
+   "name": "イオ（ノワール）",
+   "type": "7",
+   "skel": "119011",
+   "files": {
+    "cysp": "unit/119001_BATTLE.cysp",
+    "atlas": "unit/119011.atlas",
+    "png": "unit/119011.png"
+   },
+   "ok": true
+  },
+  {
+   "id": "119101",
+   "name": "クウカ（ノワール）",
+   "type": "26",
+   "skel": "119111",
+   "files": {
+    "cysp": "unit/119101_BATTLE.cysp",
+    "atlas": "unit/119111.atlas",
+    "png": "unit/119111.png"
+   },
+   "ok": true
+  },
+  {
+   "id": "119201",
+   "name": "マヒル（クリスマス）",
+   "type": "6",
+   "skel": "119211",
+   "files": {
+    "cysp": "unit/119201_BATTLE.cysp",
+    "atlas": "unit/119211.atlas",
+    "png": "unit/119211.png"
+   },
+   "ok": true
+  },
+  {
+   "id": "119301",
+   "name": "リノ（クリスマス）",
+   "type": "8",
+   "skel": "119311",
+   "files": {
+    "cysp": "unit/119301_BATTLE.cysp",
+    "atlas": "unit/119311.atlas",
+    "png": "unit/119311.png"
+   },
+   "ok": true
+  },
+  {
+   "id": "119401",
+   "name": "ペコリーヌ",
+   "type": "0",
+   "skel": "119411",
+   "files": {
+    "cysp": null,
+    "atlas": null,
+    "png": null
+   }
+  },
+  {
+   "id": "119501",
+   "name": "コッコロ",
+   "type": "6",
+   "skel": "119511",
+   "files": {
+    "cysp": null,
+    "atlas": null,
+    "png": null
+   }
+  },
+  {
+   "id": "119601",
+   "name": "キャル",
+   "type": "7",
+   "skel": "119611",
+   "files": {
+    "cysp": null,
+    "atlas": null,
+    "png": null
+   }
+  },
+  {
+   "id": "119701",
+   "name": "シェフィ",
+   "type": "4",
+   "skel": "119711",
+   "files": {
+    "cysp": null,
+    "atlas": null,
+    "png": null
+   }
+  },
+  {
+   "id": "119901",
+   "name": "ミヤコ（クリスマス）",
+   "type": "1",
+   "skel": "119911",
+   "files": {
+    "cysp": "unit/119901_BATTLE.cysp",
+    "atlas": "unit/119911.atlas",
+    "png": "unit/119911.png"
+   },
+   "ok": true
+  },
+  {
+   "id": "120001",
+   "name": "シズル（ノワール）",
+   "type": "5",
+   "skel": "120011",
+   "files": {
+    "cysp": "unit/120001_BATTLE.cysp",
+    "atlas": "unit/120011.atlas",
+    "png": "unit/120011.png"
+   },
+   "ok": true
+  },
+  {
+   "id": "120101",
+   "name": "イオ（ノワール）",
+   "type": "7",
+   "skel": "120111",
+   "files": {
+    "cysp": null,
+    "atlas": null,
+    "png": null
+   }
+  },
+  {
+   "id": "120201",
+   "name": "クウカ（ノワール）",
+   "type": "26",
+   "skel": "120211",
+   "files": {
+    "cysp": null,
+    "atlas": null,
+    "png": null
+   }
+  },
+  {
+   "id": "120301",
+   "name": "シズル（ノワール）",
+   "type": "7",
+   "skel": "120311",
+   "files": {
+    "cysp": null,
+    "atlas": null,
+    "png": null
+   }
+  },
+  {
+   "id": "120401",
+   "name": "ミミ（リトルリリカル）",
+   "type": "0",
+   "skel": "120411",
+   "files": {
+    "cysp": null,
+    "atlas": null,
+    "png": null
+   }
+  },
+  {
+   "id": "120501",
+   "name": "ミソギ（リトルリリカル）",
+   "type": "0",
+   "skel": "120511",
+   "files": {
+    "cysp": null,
+    "atlas": null,
+    "png": null
+   }
+  },
+  {
+   "id": "120601",
+   "name": "キョウカ（リトルリリカル）",
+   "type": "0",
+   "skel": "120611",
+   "files": {
+    "cysp": null,
+    "atlas": null,
+    "png": null
+   }
+  },
+  {
+   "id": "120701",
+   "name": "シェフィ（ニューイヤー）",
+   "type": "22",
+   "skel": "120711",
+   "files": {
+    "cysp": "unit/120701_BATTLE.cysp",
+    "atlas": "unit/120711.atlas",
+    "png": "unit/120711.png"
+   },
+   "ok": true
+  },
+  {
+   "id": "120801",
+   "name": "ルカ（ニューイヤー）",
+   "type": "22",
+   "skel": "120811",
+   "files": {
+    "cysp": "unit/120801_BATTLE.cysp",
+    "atlas": "unit/120811.atlas",
+    "png": "unit/120811.png"
+   },
+   "ok": true
+  },
+  {
+   "id": "120901",
+   "name": "イリヤ（ニューイヤー）",
+   "type": "38",
+   "skel": "120911",
+   "files": {
+    "cysp": "unit/120901_BATTLE.cysp",
+    "atlas": "unit/120911.atlas",
+    "png": "unit/120911.png"
+   },
+   "ok": true
+  },
+  {
+   "id": "121001",
+   "name": "ペコリーヌ（オーバーロード）",
+   "type": "41",
+   "skel": "121011",
+   "files": {
+    "cysp": "unit/121001_BATTLE.cysp",
+    "atlas": "unit/121011.atlas",
+    "png": "unit/121011.png"
+   },
+   "ok": true
+  },
+  {
+   "id": "121101",
+   "name": "キャル（オーバーロード）",
+   "type": "42",
+   "skel": "121111",
+   "files": {
+    "cysp": "unit/121101_BATTLE.cysp",
+    "atlas": "unit/121111.atlas",
+    "png": "unit/121111.png"
+   },
+   "ok": true
+  },
+  {
+   "id": "121201",
+   "name": "ラビリスタ（オーバーロード）",
+   "type": "40",
+   "skel": "121211",
+   "files": {
+    "cysp": "unit/121201_BATTLE.cysp",
+    "atlas": "unit/121211.atlas",
+    "png": "unit/121211.png"
+   },
+   "ok": true
+  },
+  {
+   "id": "121301",
+   "name": "クルミ（ステージ）",
+   "type": "3",
+   "skel": "121311",
+   "files": {
+    "cysp": "unit/121301_BATTLE.cysp",
+    "atlas": "unit/121311.atlas",
+    "png": "unit/121311.png"
+   },
+   "ok": true
+  },
+  {
+   "id": "121401",
+   "name": "ミサキ（ステージ）",
+   "type": "7",
+   "skel": "121411",
+   "files": {
+    "cysp": "unit/121401_BATTLE.cysp",
+    "atlas": "unit/121411.atlas",
+    "png": "unit/121411.png"
+   },
+   "ok": true
+  },
+  {
+   "id": "121501",
+   "name": "アユミ（怪盗）",
+   "type": "6",
+   "skel": "121511",
+   "files": {
+    "cysp": "unit/121501_BATTLE.cysp",
+    "atlas": "unit/121511.atlas",
+    "png": "unit/121511.png"
+   },
+   "ok": true
+  },
+  {
+   "id": "121601",
+   "name": "イノリ（怪盗）",
+   "type": "3",
+   "skel": "121611",
+   "files": {
+    "cysp": "unit/121601_BATTLE.cysp",
+    "atlas": "unit/121611.atlas",
+    "png": "unit/121611.png"
+   },
+   "ok": true
+  },
+  {
+   "id": "121701",
+   "name": "アキノ（アキノ＆サレン）",
+   "type": "0",
+   "skel": "121711",
+   "files": {
+    "cysp": null,
+    "atlas": null,
+    "png": null
+   }
+  },
+  {
+   "id": "121801",
+   "name": "サレン（アキノ＆サレン）",
+   "type": "0",
+   "skel": "121811",
+   "files": {
+    "cysp": null,
+    "atlas": null,
+    "png": null
+   }
+  },
+  {
+   "id": "121901",
+   "name": "アンナ（パイレーツ）",
+   "type": "5",
+   "skel": "121911",
+   "files": {
+    "cysp": "unit/121901_BATTLE.cysp",
+    "atlas": "unit/121911.atlas",
+    "png": "unit/121911.png"
+   },
+   "ok": true
+  },
+  {
+   "id": "122001",
+   "name": "シノブ（パイレーツ）",
+   "type": "3",
+   "skel": "122011",
+   "files": {
+    "cysp": "unit/122001_BATTLE.cysp",
+    "atlas": "unit/122011.atlas",
+    "png": "unit/122011.png"
+   },
+   "ok": true
+  },
+  {
+   "id": "122101",
+   "name": "アオイ（キャンプ）",
+   "type": "35",
+   "skel": "122111",
+   "files": {
+    "cysp": "unit/122101_BATTLE.cysp",
+    "atlas": "unit/122111.atlas",
+    "png": "unit/122111.png"
+   },
+   "ok": true
+  },
+  {
+   "id": "122201",
+   "name": "ユカリ（キャンプ）",
+   "type": "4",
+   "skel": "122211",
+   "files": {
+    "cysp": "unit/122201_BATTLE.cysp",
+    "atlas": "unit/122211.atlas",
+    "png": "unit/122211.png"
+   },
+   "ok": true
+  },
+  {
+   "id": "122301",
+   "name": "ヴァンピィ",
+   "type": "43",
+   "skel": "122311",
+   "files": {
+    "cysp": "unit/122301_BATTLE.cysp",
+    "atlas": "unit/122311.atlas",
+    "png": "unit/122311.png"
+   },
+   "ok": true
+  },
+  {
+   "id": "122401",
+   "name": "ヒヨリ（サマー）",
+   "type": "1",
+   "skel": "122411",
+   "files": {
+    "cysp": "unit/122401_BATTLE.cysp",
+    "atlas": "unit/122411.atlas",
+    "png": "unit/122411.png"
+   },
+   "ok": true
+  },
+  {
+   "id": "122501",
+   "name": "レイ（サマー）",
+   "type": "4",
+   "skel": "122511",
+   "files": {
+    "cysp": "unit/122501_BATTLE.cysp",
+    "atlas": "unit/122511.atlas",
+    "png": "unit/122511.png"
+   },
+   "ok": true
+  },
+  {
+   "id": "122601",
+   "name": "ユイ（サマー）",
+   "type": "7",
+   "skel": "122611",
+   "files": {
+    "cysp": "unit/122601_BATTLE.cysp",
+    "atlas": "unit/122611.atlas",
+    "png": "unit/122611.png"
+   },
+   "ok": true
+  },
+  {
+   "id": "122701",
+   "name": "キョウカ（サマー）",
+   "type": "7",
+   "skel": "122711",
+   "files": {
+    "cysp": "unit/122701_BATTLE.cysp",
+    "atlas": "unit/122711.atlas",
+    "png": "unit/122711.png"
+   },
+   "ok": true
+  },
+  {
+   "id": "122801",
+   "name": "ミソギ（サマー）",
+   "type": "1",
+   "skel": "122811",
+   "files": {
+    "cysp": "unit/122801_BATTLE.cysp",
+    "atlas": "unit/122811.atlas",
+    "png": "unit/122811.png"
+   },
+   "ok": true
+  },
+  {
+   "id": "122901",
+   "name": "ミミ（サマー）",
+   "type": "5",
+   "skel": "122911",
+   "files": {
+    "cysp": "unit/122901_BATTLE.cysp",
+    "atlas": "unit/122911.atlas",
+    "png": "unit/122911.png"
+   },
+   "ok": true
+  },
+  {
+   "id": "123001",
+   "name": "アメス",
+   "type": "44",
+   "skel": "123011",
+   "files": {
+    "cysp": "unit/123001_BATTLE.cysp",
+    "atlas": "unit/123011.atlas",
+    "png": "unit/123011.png"
+   },
+   "ok": true
+  },
+  {
+   "id": "123101",
+   "name": "マホ（エクスプローラー）",
+   "type": "7",
+   "skel": "123111",
+   "files": {
+    "cysp": "unit/123101_BATTLE.cysp",
+    "atlas": "unit/123111.atlas",
+    "png": "unit/123111.png"
+   },
+   "ok": true
+  },
+  {
+   "id": "123201",
+   "name": "アヤネ（エクスプローラー）",
+   "type": "3",
+   "skel": "123211",
+   "files": {
+    "cysp": "unit/123201_BATTLE.cysp",
+    "atlas": "unit/123211.atlas",
+    "png": "unit/123211.png"
+   },
+   "ok": true
+  },
+  {
+   "id": "123301",
+   "name": "ネア",
+   "type": "0",
+   "skel": "123311",
+   "files": {
+    "cysp": "unit/123301_BATTLE.cysp",
+    "atlas": "unit/123311.atlas",
+    "png": "unit/123311.png"
+   },
+   "ok": true
+  },
+  {
+   "id": "123401",
+   "name": "ジュン（キャンプ）",
+   "type": "5",
+   "skel": "123411",
+   "files": {
+    "cysp": "unit/123401_BATTLE.cysp",
+    "atlas": "unit/123411.atlas",
+    "png": "unit/123411.png"
+   },
+   "ok": true
+  },
+  {
+   "id": "123501",
+   "name": "リン（ハロウィン）",
+   "type": "6",
+   "skel": "123511",
+   "files": {
+    "cysp": "unit/123501_BATTLE.cysp",
+    "atlas": "unit/123511.atlas",
+    "png": "unit/123511.png"
+   },
+   "ok": true
+  },
+  {
+   "id": "123601",
+   "name": "トモ（ハロウィン）",
+   "type": "4",
+   "skel": "123611",
+   "files": {
+    "cysp": "unit/123601_BATTLE.cysp",
+    "atlas": "unit/123611.atlas",
+    "png": "unit/123611.png"
+   },
+   "ok": true
+  },
+  {
+   "id": "123701",
+   "name": "ナナカ（ハロウィン）",
+   "type": "21",
+   "skel": "123711",
+   "files": {
+    "cysp": "unit/123701_BATTLE.cysp",
+    "atlas": "unit/123711.atlas",
+    "png": "unit/123711.png"
+   },
+   "ok": true
+  },
+  {
+   "id": "123801",
+   "name": "クリスティーナ（ワイルド）",
+   "type": "1",
+   "skel": "123811",
+   "files": {
+    "cysp": "unit/123801_BATTLE.cysp",
+    "atlas": "unit/123811.atlas",
+    "png": "unit/123811.png"
+   },
+   "ok": true
+  },
+  {
+   "id": "123901",
+   "name": "マツリ（ワイルド）",
+   "type": "2",
+   "skel": "123911",
+   "files": {
+    "cysp": "unit/123901_BATTLE.cysp",
+    "atlas": "unit/123911.atlas",
+    "png": "unit/123911.png"
+   },
+   "ok": true
+  },
+  {
+   "id": "124001",
+   "name": "アカリ（クリスマス）",
+   "type": "7",
+   "skel": "124011",
+   "files": {
+    "cysp": "unit/124001_BATTLE.cysp",
+    "atlas": "unit/124011.atlas",
+    "png": "unit/124011.png"
+   },
+   "ok": true
+  },
+  {
+   "id": "124101",
+   "name": "ヨリ（クリスマス）",
+   "type": "6",
+   "skel": "124111",
+   "files": {
+    "cysp": "unit/124101_BATTLE.cysp",
+    "atlas": "unit/124111.atlas",
+    "png": "unit/124111.png"
+   },
+   "ok": true
+  },
+  {
+   "id": "124201",
+   "name": "ジュン（クリスマス）",
+   "type": "5",
+   "skel": "124211",
+   "files": {
+    "cysp": "unit/124201_BATTLE.cysp",
+    "atlas": "unit/124211.atlas",
+    "png": "unit/124211.png"
+   },
+   "ok": true
+  },
+  {
+   "id": "124301",
+   "name": "アン（アン＆グレア）",
+   "type": "0",
+   "skel": "124311",
+   "files": {
+    "cysp": null,
+    "atlas": null,
+    "png": null
+   }
+  },
+  {
+   "id": "124401",
+   "name": "グレア（アン＆グレア）",
+   "type": "0",
+   "skel": "124411",
+   "files": {
+    "cysp": null,
+    "atlas": null,
+    "png": null
+   }
+  },
+  {
+   "id": "124501",
+   "name": "ホマレ（ニューイヤー）",
+   "type": "21",
+   "skel": "124511",
+   "files": {
+    "cysp": "unit/124501_BATTLE.cysp",
+    "atlas": "unit/124511.atlas",
+    "png": "unit/124511.png"
+   },
+   "ok": true
+  },
+  {
+   "id": "124601",
+   "name": "ミサト（ニューイヤー）",
+   "type": "21",
+   "skel": "124611",
+   "files": {
+    "cysp": "unit/124601_BATTLE.cysp",
+    "atlas": "unit/124611.atlas",
+    "png": "unit/124611.png"
+   },
+   "ok": true
+  },
+  {
+   "id": "124701",
+   "name": "ミツキ（ニューイヤー）",
+   "type": "46",
+   "skel": "124711",
+   "files": {
+    "cysp": "unit/124701_BATTLE.cysp",
+    "atlas": "unit/124711.atlas",
+    "png": "unit/124711.png"
+   },
+   "ok": true
+  },
+  {
+   "id": "124801",
+   "name": "ノゾミ（リベレイター）",
+   "type": "0",
+   "skel": "124811",
+   "files": {
+    "cysp": "unit/124801_BATTLE.cysp",
+    "atlas": "unit/124811.atlas",
+    "png": "unit/124811.png"
+   },
+   "ok": true
+  },
+  {
+   "id": "124901",
+   "name": "カヤ（リベレイター）",
+   "type": "0",
+   "skel": "124911",
+   "files": {
+    "cysp": "unit/124901_BATTLE.cysp",
+    "atlas": "unit/124911.atlas",
+    "png": "unit/124911.png"
+   },
+   "ok": true
+  },
+  {
+   "id": "125001",
+   "name": "ムイミ（リベレイター）",
+   "type": "0",
+   "skel": "125011",
+   "files": {
+    "cysp": "unit/125001_BATTLE.cysp",
+    "atlas": "unit/125011.atlas",
+    "png": "unit/125011.png"
+   },
+   "ok": true
+  },
+  {
+   "id": "125101",
+   "name": "タマキ（カフェ）",
+   "type": "47",
+   "skel": "125111",
+   "files": {
+    "cysp": "unit/125101_BATTLE.cysp",
+    "atlas": "unit/125111.atlas",
+    "png": "unit/125111.png"
+   },
+   "ok": true
+  },
+  {
+   "id": "125201",
+   "name": "モニカ（カフェ）",
+   "type": "4",
+   "skel": "125211",
+   "files": {
+    "cysp": "unit/125201_BATTLE.cysp",
+    "atlas": "unit/125211.atlas",
+    "png": "unit/125211.png"
+   },
+   "ok": true
+  },
+  {
+   "id": "125301",
+   "name": "コッコロ（レンジャー）",
+   "type": "6",
+   "skel": "125311",
+   "files": {
+    "cysp": "unit/125301_BATTLE.cysp",
+    "atlas": "unit/125311.atlas",
+    "png": "unit/125311.png"
+   },
+   "ok": true
+  },
+  {
+   "id": "125401",
+   "name": "シオリ（レンジャー）",
+   "type": "8",
+   "skel": "125411",
+   "files": {
+    "cysp": "unit/125401_BATTLE.cysp",
+    "atlas": "unit/125411.atlas",
+    "png": "unit/125411.png"
+   },
+   "ok": true
+  },
+  {
+   "id": "125501",
+   "name": "ジータ（ウォーロック）",
+   "type": "50",
+   "skel": "125511",
+   "files": {
+    "cysp": "unit/125501_BATTLE.cysp",
+    "atlas": "unit/125511.atlas",
+    "png": "unit/125511.png"
+   },
+   "ok": true
+  },
+  {
+   "id": "125601",
+   "name": "ビカラ",
+   "type": "0",
+   "skel": "125611",
+   "files": {
+    "cysp": "unit/125601_BATTLE.cysp",
+    "atlas": "unit/125611.atlas",
+    "png": "unit/125611.png"
+   },
+   "ok": true
+  },
+  {
+   "id": "125701",
+   "name": "カリン（アルケミスト）",
+   "type": "9",
+   "skel": "125711",
+   "files": {
+    "cysp": "unit/125701_BATTLE.cysp",
+    "atlas": "unit/125711.atlas",
+    "png": "unit/125711.png"
+   },
+   "ok": true
+  },
+  {
+   "id": "125801",
+   "name": "リリ（フォールン）",
+   "type": "0",
+   "skel": "125811",
+   "files": {
+    "cysp": "unit/125801_BATTLE.cysp",
+    "atlas": "unit/125811.atlas",
+    "png": "unit/125811.png"
+   },
+   "ok": true
+  },
+  {
+   "id": "125901",
+   "name": "カヤ（リベレイター）",
+   "type": "1",
+   "skel": "125911",
+   "files": {
+    "cysp": null,
+    "atlas": null,
+    "png": null
+   }
+  },
+  {
+   "id": "126001",
+   "name": "クリア（フォールン）",
+   "type": "0",
+   "skel": "126011",
+   "files": {
+    "cysp": "unit/126001_BATTLE.cysp",
+    "atlas": "unit/126011.atlas",
+    "png": "unit/126011.png"
+   },
+   "ok": true
+  },
+  {
+   "id": "126101",
+   "name": "プレシア（フォールン）",
+   "type": "53",
+   "skel": "126111",
+   "files": {
+    "cysp": "unit/126101_BATTLE.cysp",
+    "atlas": "unit/126111.atlas",
+    "png": "unit/126111.png"
+   },
+   "ok": true
+  },
+  {
+   "id": "126201",
+   "name": "イリヤ（儀装束）",
+   "type": "3",
+   "skel": "126211",
+   "files": {
+    "cysp": "unit/126201_BATTLE.cysp",
+    "atlas": "unit/126211.atlas",
+    "png": "unit/126211.png"
+   },
+   "ok": true
+  },
+  {
+   "id": "126301",
+   "name": "ユキ（儀装束）",
+   "type": "9",
+   "skel": "126311",
+   "files": {
+    "cysp": "unit/126301_BATTLE.cysp",
+    "atlas": "unit/126311.atlas",
+    "png": "unit/126311.png"
+   },
+   "ok": true
+  },
+  {
+   "id": "126401",
+   "name": "クローチェ",
+   "type": "1",
+   "skel": "126411",
+   "files": {
+    "cysp": "unit/126401_BATTLE.cysp",
+    "atlas": "unit/126411.atlas",
+    "png": "unit/126411.png"
+   },
+   "ok": true
+  },
+  {
+   "id": "126501",
+   "name": "ライラエル",
+   "type": "0",
+   "skel": "126511",
+   "files": {
+    "cysp": "unit/126501_BATTLE.cysp",
+    "atlas": "unit/126511.atlas",
+    "png": "unit/126511.png"
+   },
+   "ok": true
+  },
+  {
+   "id": "126601",
+   "name": "ネネカ（サマー）",
+   "type": "7",
+   "skel": "126611",
+   "files": {
+    "cysp": "unit/126601_BATTLE.cysp",
+    "atlas": "unit/126611.atlas",
+    "png": "unit/126611.png"
+   },
+   "ok": true
+  },
+  {
+   "id": "126701",
+   "name": "アキノ（サマー）",
+   "type": "5",
+   "skel": "126711",
+   "files": {
+    "cysp": "unit/126701_BATTLE.cysp",
+    "atlas": "unit/126711.atlas",
+    "png": "unit/126711.png"
+   },
+   "ok": true
+  },
+  {
+   "id": "126801",
+   "name": "ユカリ（サマー）",
+   "type": "5",
+   "skel": "126811",
+   "files": {
+    "cysp": "unit/126801_BATTLE.cysp",
+    "atlas": "unit/126811.atlas",
+    "png": "unit/126811.png"
+   },
+   "ok": true
+  },
+  {
+   "id": "126901",
+   "name": "ランファ（サマー）",
+   "type": "21",
+   "skel": "126911",
+   "files": {
+    "cysp": "unit/126901_BATTLE.cysp",
+    "atlas": "unit/126911.atlas",
+    "png": "unit/126911.png"
+   },
+   "ok": true
+  },
+  {
+   "id": "127001",
+   "name": "クウカ（サマー）",
+   "type": "52",
+   "skel": "127011",
+   "files": {
+    "cysp": "unit/127001_BATTLE.cysp",
+    "atlas": "unit/127011.atlas",
+    "png": "unit/127011.png"
+   },
+   "ok": true
+  },
+  {
+   "id": "127101",
+   "name": "シノブ（サマー）",
+   "type": "46",
+   "skel": "127111",
+   "files": {
+    "cysp": "unit/127101_BATTLE.cysp",
+    "atlas": "unit/127111.atlas",
+    "png": "unit/127111.png"
+   },
+   "ok": true
+  },
+  {
+   "id": "127201",
+   "name": "キャル（編入生）",
+   "type": "7",
+   "skel": "127211",
+   "files": {
+    "cysp": "unit/127201_BATTLE.cysp",
+    "atlas": "unit/127211.atlas",
+    "png": "unit/127211.png"
+   },
+   "ok": true
+  },
+  {
+   "id": "127301",
+   "name": "スズナ（編入生）",
+   "type": "8",
+   "skel": "127311",
+   "files": {
+    "cysp": "unit/127301_BATTLE.cysp",
+    "atlas": "unit/127311.atlas",
+    "png": "unit/127311.png"
+   },
+   "ok": true
+  },
+  {
+   "id": "127401",
+   "name": "ビカラ（コラボ）",
+   "type": "1",
+   "skel": "127411",
+   "files": {
+    "cysp": null,
+    "atlas": null,
+    "png": null
+   }
+  },
+  {
+   "id": "127501",
+   "name": "サレン（サラサリア）",
+   "type": "4",
+   "skel": "127511",
+   "files": {
+    "cysp": "unit/127501_BATTLE.cysp",
+    "atlas": "unit/127511.atlas",
+    "png": "unit/127511.png"
+   },
+   "ok": true
+  },
+  {
+   "id": "127601",
+   "name": "ルカ（サラサリア）",
+   "type": "4",
+   "skel": "127611",
+   "files": {
+    "cysp": "unit/127601_BATTLE.cysp",
+    "atlas": "unit/127611.atlas",
+    "png": "unit/127611.png"
+   },
+   "ok": true
+  },
+  {
+   "id": "127701",
+   "name": "リンド",
+   "type": "48",
+   "skel": "127711",
+   "files": {
+    "cysp": "unit/127701_BATTLE.cysp",
+    "atlas": "unit/127711.atlas",
+    "png": "unit/127711.png"
+   },
+   "ok": true
+  },
+  {
+   "id": "127801",
+   "name": "ヴルム",
+   "type": "47",
+   "skel": "127811",
+   "files": {
+    "cysp": "unit/127801_BATTLE.cysp",
+    "atlas": "unit/127811.atlas",
+    "png": "unit/127811.png"
+   },
+   "ok": true
+  },
+  {
+   "id": "127901",
+   "name": "ペコリーヌ（クリスマス）",
+   "type": "5",
+   "skel": "127911",
+   "files": {
+    "cysp": "unit/127901_BATTLE.cysp",
+    "atlas": "unit/127911.atlas",
+    "png": "unit/127911.png"
+   },
+   "ok": true
+  },
+  {
+   "id": "128001",
+   "name": "クレジッタ（クリスマス）",
+   "type": "35",
+   "skel": "128011",
+   "files": {
+    "cysp": "unit/128001_BATTLE.cysp",
+    "atlas": "unit/128011.atlas",
+    "png": "unit/128011.png"
+   },
+   "ok": true
+  },
+  {
+   "id": "128101",
+   "name": "シズル（シズル&リノ）",
+   "type": "0",
+   "skel": "128111",
+   "files": {
+    "cysp": null,
+    "atlas": null,
+    "png": null
+   }
+  },
+  {
+   "id": "128201",
+   "name": "リノ（シズル&リノ）",
+   "type": "0",
+   "skel": "128211",
+   "files": {
+    "cysp": null,
+    "atlas": null,
+    "png": null
+   }
+  },
+  {
+   "id": "128301",
+   "name": "イノリ（ニューイヤー）",
+   "type": "38",
+   "skel": "128311",
+   "files": {
+    "cysp": "unit/128301_BATTLE.cysp",
+    "atlas": "unit/128311.atlas",
+    "png": "unit/128311.png"
+   },
+   "ok": true
+  },
+  {
+   "id": "128401",
+   "name": "ハツネ（ニューイヤー）",
+   "type": "21",
+   "skel": "128411",
+   "files": {
+    "cysp": "unit/128401_BATTLE.cysp",
+    "atlas": "unit/128411.atlas",
+    "png": "unit/128411.png"
+   },
+   "ok": true
+  },
+  {
+   "id": "128501",
+   "name": "カスミ（ニューイヤー）",
+   "type": "21",
+   "skel": "128511",
+   "files": {
+    "cysp": "unit/128501_BATTLE.cysp",
+    "atlas": "unit/128511.atlas",
+    "png": "unit/128511.png"
+   },
+   "ok": true
+  },
+  {
+   "id": "128601",
+   "name": "リリ（フォールン）",
+   "type": "1",
+   "skel": "128611",
+   "files": {
+    "cysp": null,
+    "atlas": null,
+    "png": null
+   }
+  },
+  {
+   "id": "128701",
+   "name": "ヒヨリ（アストラル）",
+   "type": "0",
+   "skel": "128711",
+   "files": {
+    "cysp": "unit/128701_BATTLE.cysp",
+    "atlas": "unit/128711.atlas",
+    "png": "unit/128711.png"
+   },
+   "ok": true
+  },
+  {
+   "id": "128801",
+   "name": "レイ（アストラル）",
+   "type": "0",
+   "skel": "128811",
+   "files": {
+    "cysp": "unit/128801_BATTLE.cysp",
+    "atlas": "unit/128811.atlas",
+    "png": "unit/128811.png"
+   },
+   "ok": true
+  },
+  {
+   "id": "128901",
+   "name": "ユイ（アストラル）",
+   "type": "0",
+   "skel": "128911",
+   "files": {
+    "cysp": "unit/128901_BATTLE.cysp",
+    "atlas": "unit/128911.atlas",
+    "png": "unit/128911.png"
+   },
+   "ok": true
+  },
+  {
+   "id": "129001",
+   "name": "エリス",
+   "type": "0",
+   "skel": "129011",
+   "files": {
+    "cysp": "unit/129001_BATTLE.cysp",
+    "atlas": "unit/129011.atlas",
+    "png": "unit/129011.png"
+   },
+   "ok": true
+  },
+  {
+   "id": "129301",
+   "name": "ユニ（ウィンター）",
+   "type": "7",
+   "skel": "129311",
+   "files": {
+    "cysp": "unit/129301_BATTLE.cysp",
+    "atlas": "unit/129311.atlas",
+    "png": "unit/129311.png"
+   },
+   "ok": true
+  },
+  {
+   "id": "129401",
+   "name": "クロエ（ウィンター）",
+   "type": "2",
+   "skel": "129411",
+   "files": {
+    "cysp": "unit/129401_BATTLE.cysp",
+    "atlas": "unit/129411.atlas",
+    "png": "unit/129411.png"
+   },
+   "ok": true
+  },
+  {
+   "id": "129501",
+   "name": "チエル（ウィンター）",
+   "type": "1",
+   "skel": "129511",
+   "files": {
+    "cysp": "unit/129501_BATTLE.cysp",
+    "atlas": "unit/129511.atlas",
+    "png": "unit/129511.png"
+   },
+   "ok": true
+  },
+  {
+   "id": "129601",
+   "name": "アネモネ",
+   "type": "0",
+   "skel": "129611",
+   "files": {
+    "cysp": "unit/129601_BATTLE.cysp",
+    "atlas": "unit/129611.atlas",
+    "png": "unit/129611.png"
+   },
+   "ok": true
+  },
+  {
+   "id": "129701",
+   "name": "ネフィ＝ネラ",
+   "type": "0",
+   "skel": "129711",
+   "files": {
+    "cysp": "unit/129701_BATTLE.cysp",
+    "atlas": "unit/129711.atlas",
+    "png": "unit/129711.png"
+   },
+   "ok": true
+  },
+  {
+   "id": "129801",
+   "name": "マコト（コマンダー）",
+   "type": "5",
+   "skel": "129811",
+   "files": {
+    "cysp": "unit/129801_BATTLE.cysp",
+    "atlas": "unit/129811.atlas",
+    "png": "unit/129811.png"
+   },
+   "ok": true
+  },
+  {
+   "id": "129901",
+   "name": "エリコ（コマンダー）",
+   "type": "48",
+   "skel": "129911",
+   "files": {
+    "cysp": "unit/129901_BATTLE.cysp",
+    "atlas": "unit/129911.atlas",
+    "png": "unit/129911.png"
+   },
+   "ok": true
+  },
+  {
+   "id": "130001",
+   "name": "ヤマト",
+   "type": "0",
+   "skel": "130011",
+   "files": {
+    "cysp": "unit/130001_BATTLE.cysp",
+    "atlas": "unit/130011.atlas",
+    "png": "unit/130011.png"
+   },
+   "ok": true
+  },
+  {
+   "id": "130101",
+   "name": "ワカナ",
+   "type": "9",
+   "skel": "130111",
+   "files": {
+    "cysp": "unit/130101_BATTLE.cysp",
+    "atlas": "unit/130111.atlas",
+    "png": "unit/130111.png"
+   },
+   "ok": true
+  },
+  {
+   "id": "130201",
+   "name": "フブキ",
+   "type": "0",
+   "skel": "130211",
+   "files": {
+    "cysp": "unit/130201_BATTLE.cysp",
+    "atlas": "unit/130211.atlas",
+    "png": "unit/130211.png"
+   },
+   "ok": true
+  },
+  {
+   "id": "130601",
+   "name": "レイ（アストラル）",
+   "type": "1",
+   "skel": "130611",
+   "files": {
+    "cysp": null,
+    "atlas": null,
+    "png": null
+   }
+  },
+  {
+   "id": "130701",
+   "name": "キョウカ（スプリング）",
+   "type": "7",
+   "skel": "130711",
+   "files": {
+    "cysp": "unit/130701_BATTLE.cysp",
+    "atlas": "unit/130711.atlas",
+    "png": "unit/130711.png"
+   },
+   "ok": true
+  },
+  {
+   "id": "130801",
+   "name": "スズメ（スプリング）",
+   "type": "7",
+   "skel": "130811",
+   "files": {
+    "cysp": "unit/130801_BATTLE.cysp",
+    "atlas": "unit/130811.atlas",
+    "png": "unit/130811.png"
+   },
+   "ok": true
+  },
+  {
+   "id": "130901",
+   "name": "クルル",
+   "type": "7",
+   "skel": "130911",
+   "files": {
+    "cysp": "unit/130901_BATTLE.cysp",
+    "atlas": "unit/130911.atlas",
+    "png": "unit/130911.png"
+   },
+   "ok": true
+  },
+  {
+   "id": "131001",
+   "name": "マホ（ドリームパーク）",
+   "type": "7",
+   "skel": "131011",
+   "files": {
+    "cysp": "unit/131001_BATTLE.cysp",
+    "atlas": "unit/131011.atlas",
+    "png": "unit/131011.png"
+   },
+   "ok": true
+  },
+  {
+   "id": "131101",
+   "name": "ネア（サマー）",
+   "type": "52",
+   "skel": "131111",
+   "files": {
+    "cysp": "unit/131101_BATTLE.cysp",
+    "atlas": "unit/131111.atlas",
+    "png": "unit/131111.png"
+   },
+   "ok": true
+  },
+  {
+   "id": "131201",
+   "name": "ミソラ（サマー）",
+   "type": "54",
+   "skel": "131211",
+   "files": {
+    "cysp": "unit/131201_BATTLE.cysp",
+    "atlas": "unit/131211.atlas",
+    "png": "unit/131211.png"
+   },
+   "ok": true
+  },
+  {
+   "id": "131301",
+   "name": "リリ",
+   "type": "1",
+   "skel": "131311",
+   "files": {
+    "cysp": null,
+    "atlas": null,
+    "png": null
+   }
+  },
+  {
+   "id": "131401",
+   "name": "クリア",
+   "type": "1",
+   "skel": "131411",
+   "files": {
+    "cysp": null,
+    "atlas": null,
+    "png": null
+   }
+  },
+  {
+   "id": "131501",
+   "name": "プレシア",
+   "type": "1",
+   "skel": "131511",
+   "files": {
+    "cysp": null,
+    "atlas": null,
+    "png": null
+   }
+  },
+  {
+   "id": "131601",
+   "name": "リリ（サマー）",
+   "type": "4",
+   "skel": "131611",
+   "files": {
+    "cysp": "unit/131601_BATTLE.cysp",
+    "atlas": "unit/131611.atlas",
+    "png": "unit/131611.png"
+   },
+   "ok": true
+  },
+  {
+   "id": "131701",
+   "name": "アメス（サマー）",
+   "type": "53",
+   "skel": "131711",
+   "files": {
+    "cysp": "unit/131701_BATTLE.cysp",
+    "atlas": "unit/131711.atlas",
+    "png": "unit/131711.png"
+   },
+   "ok": true
+  },
+  {
+   "id": "131801",
+   "name": "ホマレ（サマー）",
+   "type": "21",
+   "skel": "131811",
+   "files": {
+    "cysp": "unit/131801_BATTLE.cysp",
+    "atlas": "unit/131811.atlas",
+    "png": "unit/131811.png"
+   },
+   "ok": true
+  },
+  {
+   "id": "131901",
+   "name": "エミリア（サマー）",
+   "type": "23",
+   "skel": "131911",
+   "files": {
+    "cysp": "unit/131901_BATTLE.cysp",
+    "atlas": "unit/131911.atlas",
+    "png": "unit/131911.png"
+   },
+   "ok": true
+  },
+  {
+   "id": "132001",
+   "name": "エキドナ（サマー）",
+   "type": "21",
+   "skel": "132011",
+   "files": {
+    "cysp": "unit/132001_BATTLE.cysp",
+    "atlas": "unit/132011.atlas",
+    "png": "unit/132011.png"
+   },
+   "ok": true
+  },
+  {
+   "id": "132101",
+   "name": "レム（サマー）",
+   "type": "24",
+   "skel": "132111",
+   "files": {
+    "cysp": "unit/132101_BATTLE.cysp",
+    "atlas": "unit/132111.atlas",
+    "png": "unit/132111.png"
+   },
+   "ok": true
+  },
+  {
+   "id": "132201",
+   "name": "ノゾミ（アルケミスト）",
+   "type": "7",
+   "skel": "132211",
+   "files": {
+    "cysp": "unit/132201_BATTLE.cysp",
+    "atlas": "unit/132211.atlas",
+    "png": "unit/132211.png"
+   },
+   "ok": true
+  },
+  {
+   "id": "132301",
+   "name": "ルイズマリー",
+   "type": "7",
+   "skel": "132311",
+   "files": {
+    "cysp": "unit/132301_BATTLE.cysp",
+    "atlas": "unit/132311.atlas",
+    "png": "unit/132311.png"
+   },
+   "ok": true
+  },
+  {
+   "id": "132401",
+   "name": "イロハ",
+   "type": "0",
+   "skel": "132411",
+   "files": {
+    "cysp": "unit/132401_BATTLE.cysp",
+    "atlas": "unit/132411.atlas",
+    "png": "unit/132411.png"
+   },
+   "ok": true
+  },
+  {
+   "id": "132501",
+   "name": "ソノ",
+   "type": "23",
+   "skel": "132511",
+   "files": {
+    "cysp": "unit/132501_BATTLE.cysp",
+    "atlas": "unit/132511.atlas",
+    "png": "unit/132511.png"
+   },
+   "ok": true
+  },
+  {
+   "id": "132801",
+   "name": "ライラエル（クリスマス）",
+   "type": "0",
+   "skel": "132811",
+   "files": {
+    "cysp": "unit/132801_BATTLE.cysp",
+    "atlas": "unit/132811.atlas",
+    "png": "unit/132811.png"
+   },
+   "ok": true
+  },
+  {
+   "id": "132901",
+   "name": "イオ（クリスマス）",
+   "type": "46",
+   "skel": "132911",
+   "files": {
+    "cysp": "unit/132901_BATTLE.cysp",
+    "atlas": "unit/132911.atlas",
+    "png": "unit/132911.png"
+   },
+   "ok": true
+  },
+  {
+   "id": "133001",
+   "name": "グレイス",
+   "type": "0",
+   "skel": "133011",
+   "files": {
+    "cysp": "unit/133001_BATTLE.cysp",
+    "atlas": "unit/133011.atlas",
+    "png": "unit/133011.png"
+   },
+   "ok": true
+  },
+  {
+   "id": "133101",
+   "name": "ヴァイオレット",
+   "type": "0",
+   "skel": "133111",
+   "files": {
+    "cysp": "unit/133101_BATTLE.cysp",
+    "atlas": "unit/133111.atlas",
+    "png": "unit/133111.png"
+   },
+   "ok": true
+  },
+  {
+   "id": "133201",
+   "name": "モニカ（ニューイヤー）",
+   "type": "22",
+   "skel": "133211",
+   "files": {
+    "cysp": "unit/133201_BATTLE.cysp",
+    "atlas": "unit/133211.atlas",
+    "png": "unit/133211.png"
+   },
+   "ok": true
+  },
+  {
+   "id": "133501",
+   "name": "サレン（ニューイヤー）",
+   "type": "22",
+   "skel": "133511",
+   "files": {
+    "cysp": "unit/133501_BATTLE.cysp",
+    "atlas": "unit/133511.atlas",
+    "png": "unit/133511.png"
+   },
+   "ok": true
+  },
+  {
+   "id": "133601",
+   "name": "メドゥーサ",
+   "type": "0",
+   "skel": "133611",
+   "files": {
+    "cysp": "unit/133601_BATTLE.cysp",
+    "atlas": "unit/133611.atlas",
+    "png": "unit/133611.png"
+   },
+   "ok": true
+  },
+  {
+   "id": "133701",
+   "name": "ラビリスタ（アルファ）",
+   "type": "0",
+   "skel": "133711",
+   "files": {
+    "cysp": "unit/133701_BATTLE.cysp",
+    "atlas": "unit/133711.atlas",
+    "png": "unit/133711.png"
+   },
+   "ok": true
+  },
+  {
+   "id": "133801",
+   "name": "ネネカ（アルファ）",
+   "type": "0",
+   "skel": "133811",
+   "files": {
+    "cysp": "unit/133801_BATTLE.cysp",
+    "atlas": "unit/133811.atlas",
+    "png": "unit/133811.png"
+   },
+   "ok": true
+  },
+  {
+   "id": "133901",
+   "name": "クリスティーナ（アルファ）",
+   "type": "0",
+   "skel": "133911",
+   "files": {
+    "cysp": "unit/133901_BATTLE.cysp",
+    "atlas": "unit/133911.atlas",
+    "png": "unit/133911.png"
+   },
+   "ok": true
+  },
+  {
+   "id": "134001",
+   "name": "フィオ",
+   "type": "0",
+   "skel": "134011",
+   "files": {
+    "cysp": "unit/134001_BATTLE.cysp",
+    "atlas": "unit/134011.atlas",
+    "png": "unit/134011.png"
+   },
+   "ok": true
+  },
+  {
+   "id": "134101",
+   "name": "フブキ",
+   "type": "1",
+   "skel": "134111",
+   "files": {
+    "cysp": null,
+    "atlas": null,
+    "png": null
+   }
+  },
+  {
+   "id": "134201",
+   "name": "ライラエル（クリスマス）",
+   "type": "1",
+   "skel": "134211",
+   "files": {
+    "cysp": null,
+    "atlas": null,
+    "png": null
+   }
+  },
+  {
+   "id": "134301",
+   "name": "ランファ（儀装束）",
+   "type": "0",
+   "skel": "134311",
+   "files": {
+    "cysp": "unit/134301_BATTLE.cysp",
+    "atlas": "unit/134311.atlas",
+    "png": "unit/134311.png"
+   },
+   "ok": true
+  },
+  {
+   "id": "134401",
+   "name": "チカ（儀装束）",
+   "type": "21",
+   "skel": "134411",
+   "files": {
+    "cysp": "unit/134401_BATTLE.cysp",
+    "atlas": "unit/134411.atlas",
+    "png": "unit/134411.png"
+   },
+   "ok": true
+  },
+  {
+   "id": "134501",
+   "name": "クローチェ（エアリアル）",
+   "type": "0",
+   "skel": "134511",
+   "files": {
+    "cysp": "unit/134501_BATTLE.cysp",
+    "atlas": "unit/134511.atlas",
+    "png": "unit/134511.png"
+   },
+   "ok": true
+  },
+  {
+   "id": "134601",
+   "name": "アオイ（パイロット）",
+   "type": "35",
+   "skel": "134611",
+   "files": {
+    "cysp": "unit/134601_BATTLE.cysp",
+    "atlas": "unit/134611.atlas",
+    "png": "unit/134611.png"
+   },
+   "ok": true
+  },
+  {
+   "id": "134701",
+   "name": "ホウオウ",
+   "type": "7",
+   "skel": "134711",
+   "files": {
+    "cysp": "unit/134701_BATTLE.cysp",
+    "atlas": "unit/134711.atlas",
+    "png": "unit/134711.png"
+   },
+   "ok": true
+  },
+  {
+   "id": "134801",
+   "name": "ツムギ（ジオ・ゲヘナ）",
+   "type": "1",
+   "skel": "134811",
+   "files": {
+    "cysp": "unit/134801_BATTLE.cysp",
+    "atlas": "unit/134811.atlas",
+    "png": "unit/134811.png"
+   },
+   "ok": true
+  },
+  {
+   "id": "134901",
+   "name": "カノン",
+   "type": "0",
+   "skel": "134911",
+   "files": {
+    "cysp": "unit/134901_BATTLE.cysp",
+    "atlas": "unit/134911.atlas",
+    "png": "unit/134911.png"
+   },
+   "ok": true
+  },
+  {
+   "id": "135001",
+   "name": "エリス（サマー）",
+   "type": "21",
+   "skel": "135011",
+   "files": {
+    "cysp": "unit/135001_BATTLE.cysp",
+    "atlas": "unit/135011.atlas",
+    "png": "unit/135011.png"
+   },
+   "ok": true
+  },
+  {
+   "id": "135101",
+   "name": "シェフィ（サマー）",
+   "type": "4",
+   "skel": "135111",
+   "files": {
+    "cysp": "unit/135101_BATTLE.cysp",
+    "atlas": "unit/135111.atlas",
+    "png": "unit/135111.png"
+   },
+   "ok": true
+  },
+  {
+   "id": "135201",
+   "name": "プレシア（サマー）",
+   "type": "7",
+   "skel": "135211",
+   "files": {
+    "cysp": "unit/135201_BATTLE.cysp",
+    "atlas": "unit/135211.atlas",
+    "png": "unit/135211.png"
+   },
+   "ok": true
+  },
+  {
+   "id": "135301",
+   "name": "クリア（サマー）",
+   "type": "54",
+   "skel": "135311",
+   "files": {
+    "cysp": "unit/135301_BATTLE.cysp",
+    "atlas": "unit/135311.atlas",
+    "png": "unit/135311.png"
+   },
+   "ok": true
+  },
+  {
+   "id": "135401",
+   "name": "アネモネ（サマー）",
+   "type": "52",
+   "skel": "135411",
+   "files": {
+    "cysp": "unit/135401_BATTLE.cysp",
+    "atlas": "unit/135411.atlas",
+    "png": "unit/135411.png"
+   },
+   "ok": true
+  },
+  {
+   "id": "135501",
+   "name": "アイラ",
+   "type": "0",
+   "skel": "135511",
+   "files": {
+    "cysp": "unit/135501_BATTLE.cysp",
+    "atlas": "unit/135511.atlas",
+    "png": "unit/135511.png"
+   },
+   "ok": true
+  },
+  {
+   "id": "135601",
+   "name": "シナツ",
+   "type": "0",
+   "skel": "135611",
+   "files": {
+    "cysp": "unit/135601_BATTLE.cysp",
+    "atlas": "unit/135611.atlas",
+    "png": "unit/135611.png"
+   },
+   "ok": true
+  },
+  {
+   "id": "135701",
+   "name": "ヒヨリ（サラサリア）",
+   "type": "0",
+   "skel": "135711",
+   "files": {
+    "cysp": "unit/135701_BATTLE.cysp",
+    "atlas": "unit/135711.atlas",
+    "png": "unit/135711.png"
+   },
+   "ok": true
+  },
+  {
+   "id": "135801",
+   "name": "ユキノ",
+   "type": "0",
+   "skel": "135811",
+   "files": {
+    "cysp": "unit/135801_BATTLE.cysp",
+    "atlas": "unit/135811.atlas",
+    "png": "unit/135811.png"
+   },
+   "ok": true
+  },
+  {
+   "id": "135901",
+   "name": "サツキ",
+   "type": "0",
+   "skel": "135911",
+   "files": {
+    "cysp": "unit/135901_BATTLE.cysp",
+    "atlas": "unit/135911.atlas",
+    "png": "unit/135911.png"
+   },
+   "ok": true
+  },
+  {
+   "id": "136001",
+   "name": "アラクネ",
+   "type": "0",
+   "skel": "136011",
+   "files": {
+    "cysp": "unit/136001_BATTLE.cysp",
+    "atlas": "unit/136011.atlas",
+    "png": "unit/136011.png"
+   },
+   "ok": true
+  },
+  {
+   "id": "136101",
+   "name": "サクラ",
+   "type": "0",
+   "skel": "136111",
+   "files": {
+    "cysp": "unit/136101_BATTLE.cysp",
+    "atlas": "unit/136111.atlas",
+    "png": "unit/136111.png"
+   },
+   "ok": true
+  },
+  {
+   "id": "136201",
+   "name": "ナーナ",
+   "type": "3",
+   "skel": "136211",
+   "files": {
+    "cysp": "unit/136201_BATTLE.cysp",
+    "atlas": "unit/136211.atlas",
+    "png": "unit/136211.png"
+   },
+   "ok": true
+  },
+  {
+   "id": "136301",
+   "name": "ミソラ（クリスマス）",
+   "type": "54",
+   "skel": "136311",
+   "files": {
+    "cysp": "unit/136301_BATTLE.cysp",
+    "atlas": "unit/136311.atlas",
+    "png": "unit/136311.png"
+   },
+   "ok": true
+  },
+  {
+   "id": "136401",
+   "name": "ユイ（クリスマス）",
+   "type": "21",
+   "skel": "136411",
+   "files": {
+    "cysp": "unit/136401_BATTLE.cysp",
+    "atlas": "unit/136411.atlas",
+    "png": "unit/136411.png"
+   },
+   "ok": true
+  },
+  {
+   "id": "136501",
+   "name": "シズル（ニューイヤー）",
+   "type": "0",
+   "skel": "136511",
+   "files": {
+    "cysp": "unit/136501_BATTLE.cysp",
+    "atlas": "unit/136511.atlas",
+    "png": "unit/136511.png"
+   },
+   "ok": true
+  },
+  {
+   "id": "136601",
+   "name": "メドゥーサ",
+   "type": "1",
+   "skel": "136611",
+   "files": {
+    "cysp": null,
+    "atlas": "unit/136611.atlas",
+    "png": "unit/136611.png"
+   }
+  },
+  {
+   "id": "136701",
+   "name": "ラビリスタ（アルファ）",
+   "type": "1",
+   "skel": "136711",
+   "files": {
+    "cysp": null,
+    "atlas": null,
+    "png": null
+   }
+  },
+  {
+   "id": "136801",
+   "name": "ランファ（儀装束）",
+   "type": "1",
+   "skel": "136811",
+   "files": {
+    "cysp": null,
+    "atlas": null,
+    "png": null
+   }
+  },
+  {
+   "id": "136901",
+   "name": "ルルィ",
+   "type": "0",
+   "skel": "136911",
+   "files": {
+    "cysp": "unit/136901_BATTLE.cysp",
+    "atlas": "unit/136911.atlas",
+    "png": "unit/136911.png"
+   },
+   "ok": true
+  },
+  {
+   "id": "137101",
+   "name": "ニノン（サマー）",
+   "type": "47",
+   "skel": "137111",
+   "files": {
+    "cysp": "unit/137101_BATTLE.cysp",
+    "atlas": "unit/137111.atlas",
+    "png": "unit/137111.png"
+   },
+   "ok": true
+  },
+  {
+   "id": "137201",
+   "name": "ラビリスタ",
+   "type": "2",
+   "skel": "137211",
+   "files": {
+    "cysp": null,
+    "atlas": null,
+    "png": null
+   }
+  },
+  {
+   "id": "137301",
+   "name": "カノン",
+   "type": "1",
+   "skel": "137311",
+   "files": {
+    "cysp": null,
+    "atlas": null,
+    "png": null
+   }
+  },
+  {
+   "id": "137401",
+   "name": "カスミ（シスター）",
+   "type": "21",
+   "skel": "137411",
+   "files": {
+    "cysp": "unit/137401_BATTLE.cysp",
+    "atlas": "unit/137411.atlas",
+    "png": "unit/137411.png"
+   },
+   "ok": true
+  },
+  {
+   "id": "137501",
+   "name": "アイラ",
+   "type": "1",
+   "skel": "137511",
+   "files": {
+    "cysp": null,
+    "atlas": null,
+    "png": null
+   }
+  },
+  {
+   "id": "137601",
+   "name": "コッコロ（嚮導幼君）",
+   "type": "0",
+   "skel": "137611",
+   "files": {
+    "cysp": "unit/137601_BATTLE.cysp",
+    "atlas": "unit/137611.atlas",
+    "png": "unit/137611.png"
+   },
+   "ok": true
+  },
+  {
+   "id": "137801",
+   "name": "ユキノ",
+   "type": "1",
+   "skel": "137811",
+   "files": {
+    "cysp": null,
+    "atlas": null,
+    "png": null
+   }
+  },
+  {
+   "id": "137901",
+   "name": "リノ（ニューイヤー）",
+   "type": "8",
+   "skel": "137911",
+   "files": {
+    "cysp": "unit/137901_BATTLE.cysp",
+    "atlas": "unit/137911.atlas",
+    "png": "unit/137911.png"
+   },
+   "ok": true
+  },
+  {
+   "id": "138001",
+   "name": "ヴァイオレット（イサナミ）",
+   "type": "0",
+   "skel": "138011",
+   "files": {
+    "cysp": "unit/138001_BATTLE.cysp",
+    "atlas": "unit/138011.atlas",
+    "png": "unit/138011.png"
+   },
+   "ok": true
+  },
+  {
+   "id": "138101",
+   "name": "ライラエル（パルフェクト）",
+   "type": "0",
+   "skel": "138111",
+   "files": {
+    "cysp": "unit/138101_BATTLE.cysp",
+    "atlas": "unit/138111.atlas",
+    "png": "unit/138111.png"
+   },
+   "ok": true
+  },
+  {
+   "id": "138201",
+   "name": "ネフィ＝ネラ（鬼面仏心）",
+   "type": "0",
+   "skel": "138211",
+   "files": {
+    "cysp": "unit/138201_BATTLE.cysp",
+    "atlas": "unit/138211.atlas",
+    "png": "unit/138211.png"
+   },
+   "ok": true
+  },
+  {
+   "id": "138301",
+   "name": "ペコリーヌ（アストライア）",
+   "type": "0",
+   "skel": "138311",
+   "files": {
+    "cysp": "unit/138301_BATTLE.cysp",
+    "atlas": "unit/138311.atlas",
+    "png": "unit/138311.png"
+   },
+   "ok": true
+  },
+  {
+   "id": "138601",
+   "name": "サクラ",
+   "type": "1",
+   "skel": "138611",
+   "files": {
+    "cysp": null,
+    "atlas": null,
+    "png": null
+   }
+  },
+  {
+   "id": "138701",
+   "name": "ワカナ（ウィンター）",
+   "type": "55",
+   "skel": "138711",
+   "files": {
+    "cysp": "unit/138701_BATTLE.cysp",
+    "atlas": "unit/138711.atlas",
+    "png": "unit/138711.png"
+   },
+   "ok": true
+  },
+  {
+   "id": "138801",
+   "name": "シオリ（ウィンター）",
+   "type": "8",
+   "skel": "138811",
+   "files": {
+    "cysp": "unit/138801_BATTLE.cysp",
+    "atlas": "unit/138811.atlas",
+    "png": "unit/138811.png"
+   },
+   "ok": true
+  },
+  {
+   "id": "138901",
+   "name": "グレイス（バニー）",
+   "type": "0",
+   "skel": "138911",
+   "files": {
+    "cysp": "unit/138901_BATTLE.cysp",
+    "atlas": "unit/138911.atlas",
+    "png": "unit/138911.png"
+   },
+   "ok": true
+  },
+  {
+   "id": "139001",
+   "name": "キョウカ（ゴシック）",
+   "type": "7",
+   "skel": "139011",
+   "files": {
+    "cysp": "unit/139001_BATTLE.cysp",
+    "atlas": "unit/139011.atlas",
+    "png": "unit/139011.png"
+   },
+   "ok": true
+  },
+  {
+   "id": "139101",
+   "name": "キャル（覇瞳天星）",
+   "type": "0",
+   "skel": "139111",
+   "files": {
+    "cysp": "unit/139101_BATTLE.cysp",
+    "atlas": "unit/139111.atlas",
+    "png": "unit/139111.png"
+   },
+   "ok": true
+  },
+  {
+   "id": "139201",
+   "name": "ミホ（ガルパン）",
+   "type": "0",
+   "skel": "139211",
+   "files": {
+    "cysp": "unit/139201_BATTLE.cysp",
+    "atlas": "unit/139211.atlas",
+    "png": "unit/139211.png"
+   },
+   "ok": true
+  },
+  {
+   "id": "139301",
+   "name": "マホ（ガルパン）",
+   "type": "0",
+   "skel": "139311",
+   "files": {
+    "cysp": "unit/139301_BATTLE.cysp",
+    "atlas": "unit/139311.atlas",
+    "png": "unit/139311.png"
+   },
+   "ok": true
+  },
+  {
+   "id": "139401",
+   "name": "エリカ（ガルパン）",
+   "type": "0",
+   "skel": "139411",
+   "files": {
+    "cysp": "unit/139401_BATTLE.cysp",
+    "atlas": "unit/139411.atlas",
+    "png": "unit/139411.png"
+   },
+   "ok": true
+  },
+  {
+   "id": "139501",
+   "name": "リリ（ヴァルキュリア）",
+   "type": "0",
+   "skel": "139511",
+   "files": {
+    "cysp": "unit/139501_BATTLE.cysp",
+    "atlas": "unit/139511.atlas",
+    "png": "unit/139511.png"
+   },
+   "ok": true
+  },
+  {
+   "id": "139601",
+   "name": "クリア（ヴァルキュリア）",
+   "type": "0",
+   "skel": "139611",
+   "files": {
+    "cysp": "unit/139601_BATTLE.cysp",
+    "atlas": "unit/139611.atlas",
+    "png": "unit/139611.png"
+   },
+   "ok": true
+  },
+  {
+   "id": "139701",
+   "name": "プレシア（ヴァルキュリア）",
+   "type": "0",
+   "skel": "139711",
+   "files": {
+    "cysp": "unit/139701_BATTLE.cysp",
+    "atlas": "unit/139711.atlas",
+    "png": "unit/139711.png"
+   },
+   "ok": true
+  },
+  {
+   "id": "139801",
+   "name": "シェフィ（ヴァードラッヘ）",
+   "type": "0",
+   "skel": "139811",
+   "files": {
+    "cysp": "unit/139801_BATTLE.cysp",
+    "atlas": "unit/139811.atlas",
+    "png": "unit/139811.png"
+   },
+   "ok": true
+  },
+  {
+   "id": "139901",
+   "name": "ルイズマリー（サマー）",
+   "type": "55",
+   "skel": "139911",
+   "files": {
+    "cysp": "unit/139901_BATTLE.cysp",
+    "atlas": "unit/139911.atlas",
+    "png": "unit/139911.png"
+   },
+   "ok": true
+  },
+  {
+   "id": "140001",
+   "name": "クレジッタ（サマー）",
+   "type": "54",
+   "skel": "140011",
+   "files": {
+    "cysp": "unit/140001_BATTLE.cysp",
+    "atlas": "unit/140011.atlas",
+    "png": "unit/140011.png"
+   },
+   "ok": true
+  },
+  {
+   "id": "140101",
+   "name": "フブキ（サマー）",
+   "type": "54",
+   "skel": "140111",
+   "files": {
+    "cysp": "unit/140101_BATTLE.cysp",
+    "atlas": "unit/140111.atlas",
+    "png": "unit/140111.png"
+   },
+   "ok": true
+  },
+  {
+   "id": "140201",
+   "name": "ヴァンピィ（サマー）",
+   "type": "43",
+   "skel": "140211",
+   "files": {
+    "cysp": "unit/140201_BATTLE.cysp",
+    "atlas": "unit/140211.atlas",
+    "png": "unit/140211.png"
+   },
+   "ok": true
+  },
+  {
+   "id": "140301",
+   "name": "ティア",
+   "type": "0",
+   "skel": "140311",
+   "files": {
+    "cysp": "unit/140301_BATTLE.cysp",
+    "atlas": "unit/140311.atlas",
+    "png": "unit/140311.png"
+   },
+   "ok": true
+  },
+  {
+   "id": "141401",
+   "name": "シズル（ニューイヤー）",
+   "type": "1",
+   "skel": "141411",
+   "files": {
+    "cysp": null,
+    "atlas": "unit/141411.atlas",
+    "png": "unit/141411.png"
+   }
+  },
+  {
+   "id": "141501",
+   "name": "ヴァイオレット（イサナミ）",
+   "type": "1",
+   "skel": "141511",
+   "files": {
+    "cysp": null,
+    "atlas": null,
+    "png": null
+   }
+  },
+  {
+   "id": "141601",
+   "name": "グレイス（バニー）",
+   "type": "1",
+   "skel": "141611",
+   "files": {
+    "cysp": null,
+    "atlas": null,
+    "png": null
+   }
+  },
+  {
+   "id": "170101",
+   "name": "ジータ",
+   "type": "34",
+   "skel": "170111",
+   "files": {
+    "cysp": "unit/170101_BATTLE.cysp",
+    "atlas": "unit/170111.atlas",
+    "png": "unit/170111.png"
+   },
+   "ok": true
+  },
+  {
+   "id": "180101",
+   "name": "ヒヨリ（プリンセス）",
+   "type": "0",
+   "skel": "180111",
+   "files": {
+    "cysp": "unit/180101_BATTLE.cysp",
+    "atlas": "unit/180111.atlas",
+    "png": "unit/180111.png"
+   },
+   "ok": true
+  },
+  {
+   "id": "180201",
+   "name": "ユイ（プリンセス）",
+   "type": "0",
+   "skel": "180211",
+   "files": {
+    "cysp": "unit/180201_BATTLE.cysp",
+    "atlas": "unit/180211.atlas",
+    "png": "unit/180211.png"
+   },
+   "ok": true
+  },
+  {
+   "id": "180301",
+   "name": "レイ（プリンセス）",
+   "type": "0",
+   "skel": "180311",
+   "files": {
+    "cysp": "unit/180301_BATTLE.cysp",
+    "atlas": "unit/180311.atlas",
+    "png": "unit/180311.png"
+   },
+   "ok": true
+  },
+  {
+   "id": "180401",
+   "name": "ペコリーヌ（プリンセス）",
+   "type": "0",
+   "skel": "180411",
+   "files": {
+    "cysp": "unit/180401_BATTLE.cysp",
+    "atlas": "unit/180411.atlas",
+    "png": "unit/180411.png"
+   },
+   "ok": true
+  },
+  {
+   "id": "180501",
+   "name": "コッコロ（プリンセス）",
+   "type": "0",
+   "skel": "180511",
+   "files": {
+    "cysp": "unit/180501_BATTLE.cysp",
+    "atlas": "unit/180511.atlas",
+    "png": "unit/180511.png"
+   },
+   "ok": true
+  },
+  {
+   "id": "180601",
+   "name": "キャル（プリンセス）",
+   "type": "0",
+   "skel": "180611",
+   "files": {
+    "cysp": "unit/180601_BATTLE.cysp",
+    "atlas": "unit/180611.atlas",
+    "png": "unit/180611.png"
+   },
+   "ok": true
+  },
+  {
+   "id": "180701",
+   "name": "ハツネ＆シオリ",
+   "type": "0",
+   "skel": "180711",
+   "files": {
+    "cysp": "unit/180701_BATTLE.cysp",
+    "atlas": "unit/180711.atlas",
+    "png": "unit/180711.png"
+   },
+   "ok": true
+  },
+  {
+   "id": "180801",
+   "name": "ミソギ＆ミミ＆キョウカ",
+   "type": "0",
+   "skel": "180811",
+   "files": {
+    "cysp": "unit/180801_BATTLE.cysp",
+    "atlas": "unit/180811.atlas",
+    "png": "unit/180811.png"
+   },
+   "ok": true
+  },
+  {
+   "id": "180901",
+   "name": "アキノ＆サレン",
+   "type": "0",
+   "skel": "180911",
+   "files": {
+    "cysp": "unit/180901_BATTLE.cysp",
+    "atlas": "unit/180911.atlas",
+    "png": "unit/180911.png"
+   },
+   "ok": true
+  },
+  {
+   "id": "181001",
+   "name": "アン＆グレア",
+   "type": "0",
+   "skel": "181011",
+   "files": {
+    "cysp": "unit/181001_BATTLE.cysp",
+    "atlas": "unit/181011.atlas",
+    "png": "unit/181011.png"
+   },
+   "ok": true
+  },
+  {
+   "id": "181101",
+   "name": "シズル＆リノ",
+   "type": "0",
+   "skel": "181111",
+   "files": {
+    "cysp": "unit/181101_BATTLE.cysp",
+    "atlas": "unit/181111.atlas",
+    "png": "unit/181111.png"
+   },
+   "ok": true
+  },
+  {
+   "id": "181201",
+   "name": "シェフィ（プリンセス）",
+   "type": "0",
+   "skel": "181211",
+   "files": {
+    "cysp": "unit/181201_BATTLE.cysp",
+    "atlas": "unit/181211.atlas",
+    "png": "unit/181211.png"
+   },
+   "ok": true
+  },
+  {
+   "id": "190801",
+   "name": "カリン",
+   "type": "1",
+   "skel": "190811",
+   "files": {
+    "cysp": null,
+    "atlas": "unit/190811.atlas",
+    "png": "unit/190811.png"
+   }
+  },
+  {
+   "id": "191201",
+   "name": "ペテルギウス",
+   "type": "1",
+   "skel": "191211",
+   "files": {
+    "cysp": null,
+    "atlas": "unit/191211.atlas",
+    "png": "unit/191211.png"
+   }
+  },
+  {
+   "id": "191301",
+   "name": "カズマサ",
+   "type": "6",
+   "skel": "191311",
+   "files": {
+    "cysp": "unit/191301_BATTLE.cysp",
+    "atlas": "unit/191311.atlas",
+    "png": "unit/191311.png"
+   },
+   "ok": true
+  },
+  {
+   "id": "191401",
+   "name": "コッコロ",
+   "type": "6",
+   "skel": "191411",
+   "files": {
+    "cysp": null,
+    "atlas": null,
+    "png": null
+   }
+  },
+  {
+   "id": "191501",
+   "name": "主人公",
+   "type": "0",
+   "skel": "191511",
+   "files": {
+    "cysp": "unit/191501_BATTLE.cysp",
+    "atlas": "unit/191511.atlas",
+    "png": "unit/191511.png"
+   },
+   "ok": true
+  },
+  {
+   "id": "191601",
+   "name": "主人公",
+   "type": "0",
+   "skel": "191611",
+   "files": {
+    "cysp": "unit/191601_BATTLE.cysp",
+    "atlas": "unit/191611.atlas",
+    "png": "unit/191611.png"
+   },
+   "ok": true
+  },
+  {
+   "id": "191701",
+   "name": "主人公",
+   "type": "0",
+   "skel": "191711",
+   "files": {
+    "cysp": "unit/191701_BATTLE.cysp",
+    "atlas": "unit/191711.atlas",
+    "png": "unit/191711.png"
+   },
+   "ok": true
+  },
+  {
+   "id": "192701",
+   "name": "シェフィ",
+   "type": "0",
+   "skel": "192711",
+   "files": {
+    "cysp": "unit/192701_BATTLE.cysp",
+    "atlas": "unit/192711.atlas",
+    "png": "unit/192711.png"
+   },
+   "ok": true
+  },
+  {
+   "id": "192801",
+   "name": "ユニットロール",
+   "type": "1",
+   "skel": "192811",
+   "files": {
+    "cysp": null,
+    "atlas": null,
+    "png": null
+   }
+  },
+  {
+   "id": "192901",
+   "name": "ユニットロール",
+   "type": "1",
+   "skel": "192911",
+   "files": {
+    "cysp": null,
+    "atlas": null,
+    "png": null
+   }
+  },
+  {
+   "id": "193001",
+   "name": "宝箱",
+   "type": "1",
+   "skel": "193011",
+   "files": {
+    "cysp": null,
+    "atlas": null,
+    "png": null
+   }
+  }
+ ]
+}
