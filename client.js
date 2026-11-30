@@ -24080,6 +24080,10 @@ var QUESTION_WAIT_TEXT = '想听你的选择';
     var reloadKey = reloadState[0];
     var setReloadKey = reloadState[1];
     var settingsRequestRef = React.useRef(0);
+    // host 里的 keys 只在首次挂载前对一次；对完才挂 Companion，避免「同步 → 重挂」来回闪。
+    var keysReadyState = React.useState(false);
+    var keysReady = keysReadyState[0];
+    var setKeysReady = keysReadyState[1];
 
     React.useEffect(function () {
       if (typeof window === 'undefined') return undefined;
@@ -24108,27 +24112,35 @@ var QUESTION_WAIT_TEXT = '想听你的选择';
       var stopped = false;
       var timer = 0;
       var tries = 0;
+      var keysSynced = false;
       function probe() {
         fetchJSON('/ameth-external/status').then(function (status) {
           if (stopped) return;
           if (status && status.running) {
             writeExternalMode(true);
             setExternal(true);
+            setKeysReady(true);
             return;
           }
           // 外部窗关掉时 DSH 页可能不在（缩到托盘/关窗），那一次「关掉把角色搬回来」
-          // 的时机就错过了；每次挂载都向 host 对一次，取回外部窗最后的选择。
-          if (status && status.state && status.state.keys) {
-            try {
-              if (applyCompanionKeys(status.state.keys)) {
-                setReloadKey(function (n) { return n + 1; });
-              }
-            } catch (e) {}
+          // 的时机就错过了；挂载时向 host 对一次，取回外部窗最后的选择。
+          // 只对一次：host 的 state.keys 是磁盘快照，看板自己写的 pos/mode 不会回写，
+          // 反复比对会变成「覆盖 → 重挂 → 再覆盖」（刷新后小人反复重新加载）。
+          if (!keysSynced) {
+            keysSynced = true;
+            var changed = false;
+            if (status && status.state && status.state.keys) {
+              try { changed = applyCompanionKeys(status.state.keys); } catch (e) {}
+            }
+            if (changed) setReloadKey(function (n) { return n + 1; });
+            setKeysReady(true);
           }
           tries += 1;
           if (tries < 10) timer = setTimeout(probe, 500);
         }).catch(function () {
           if (stopped) return;
+          // host 还没起来也别把看板卡在空等里。
+          setKeysReady(true);
           tries += 1;
           if (tries < 10) timer = setTimeout(probe, 500);
         });
@@ -24182,6 +24194,7 @@ var QUESTION_WAIT_TEXT = '想听你的选择';
     }, [external]);
 
     if (!enabled || external) return null;
+    if (!keysReady) return null;
     return h(Companion, { key: 'companion-' + reloadKey });
   }
 
