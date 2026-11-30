@@ -1,0 +1,2998 @@
+/**
+ * dsh-hello-pcr — Host 半。
+ *
+ * 把一个「系统提示词段落」注册到宿主 systemPrompt 服务里，文本由本插件自己的开关决定：
+ * 开启时注入爱梅斯的人格说明，关闭时注入空字符串（等于不存在）。
+ *
+ * 因为是 `text: () => string` 的懒读取，开关在**下一次提示词装配**时就生效，不需要重启。
+ *
+ * 服务必须异步获取：`ctx.get('systemPrompt')` 在 apply 时刻可能还没注册（同步取会静默失败），
+ * 所以用 cordis 的 `ctx.inject(deps, cb)` 把挂载推迟到服务就绪之后。
+ *
+ * 开关状态存在 <DSH_HOME>/pcr-character/config.json；设置页通过 /pcr-character/* 路由读写。
+ * 载入痕迹写在同目录的 import.json / apply.json，方便确认插件到底有没有被加载。
+ */
+
+import fs, { promises as fsp } from 'node:fs'
+import http from 'node:http'
+import path from 'node:path'
+import os from 'node:os'
+import { fileURLToPath } from 'node:url'
+import { apply as applySort } from './lib/sort/index.js'
+import { applyMetrics, broadcastSse } from './board/index.js'
+import { createExternalHost } from './board/external/host.js'
+
+export const name = 'pcr-character'
+
+const ROUTE_PREFIX = '/pcr-character'
+
+const DSH_HOME = process.env.DSH_HOME || path.join(os.homedir(), '.dsh')
+const STATE_DIR = path.join(DSH_HOME, 'pcr-character')
+const CONFIG_FILE = path.join(STATE_DIR, 'config.json')
+const BOARD_STATE_FILE = path.join(STATE_DIR, 'board-state.json')
+const IMPORT_MARK = path.join(STATE_DIR, 'import.json')
+const APPLY_MARK = path.join(STATE_DIR, 'apply.json')
+
+const DEFAULT_RANDOM_SLOTS = [
+  { character: 'tia', weight: 0.5 },
+  { character: 'neneka', weight: 0.5 },
+  { character: 'others', weight: 2 },
+]
+const RANDOM_TURNS_DEFAULT = { min: 1, max: 3 }
+const RANDOM_TURNS_LIMIT = 10
+const THEME_PALETTES = ['ameth', 'tia', 'kokkoro', 'neneka', 'houou', 'kyaru', 'kyouka', 'saren', 'miyako', 'pecko', 'mahiru', 'yui']
+const THEME_OVERLAY_COLORS = ['black', 'white']
+const THEME_ROTATION_SECONDS = [30, 60, 300, 600, 1800]
+const THEME_FORM_CATEGORIES = ['base', 'swim', 'festival', 'special', 'roleplay', 'other', 'self']
+const THEME_TEXT_COLORS = ['role', 'black', 'gray', 'white', 'red', 'orange', 'yellow', 'green', 'cyan', 'blue', 'purple']
+const THEME_LEGACY_BACKGROUNDS = { dream: '123001', forest: '105901', feast: '105801' }
+const THEME_DEFAULT_BACKGROUND = 'self'
+const THEME_DEFAULTS = {
+  enabled: true,
+  splash: true,
+  palette: 'ameth',
+  background: THEME_DEFAULT_BACKGROUND,
+  overlayColor: 'black',
+  rotationSeconds: 300,
+  categories: ['swim'],
+  textColor: 'role',
+  overlay: 15,
+  blur: 2,
+  surfaceOpacity: 30,
+}
+const DEFAULTS = {
+  enabled: true,
+  mode: 'full',
+  asYuuki: false,
+  userName: '佑树',
+  loreReadOnStart: false,
+  loreReadEvery: 0,
+  character: 'ameth',
+  sessionCharacters: {},
+  sessionAsYuuki: {},
+  randomSwitch: {
+    enabled: false,
+    slots: DEFAULT_RANDOM_SLOTS.map((slot) => ({ ...slot })),
+    turnsMin: RANDOM_TURNS_DEFAULT.min,
+    turnsMax: RANDOM_TURNS_DEFAULT.max,
+  },
+  theme: { ...THEME_DEFAULTS },
+}
+const MAX_USER_NAME_LENGTH = 24
+const MAX_PERSONA_LENGTH = 200000
+const PERSONA_SECTION_NAME = 'pcr-character'
+const LORE_READ_INTERVALS = [300, 500, 1000]
+const LORE_READ_DEFAULT = 500
+
+/** 把设置里的名字收拾干净：去掉换行、限长、空的回落到默认 */
+export function userNameOf(config) {
+  const raw = config && typeof config.userName === 'string' ? config.userName : ''
+  const clean = raw.replace(/[\r\n\t]/g, ' ').trim().slice(0, MAX_USER_NAME_LENGTH)
+  return clean || DEFAULTS.userName
+}
+
+/** 偶遇的百分比：0–100，最多一位小数；坏值回落到默认 */
+export function percentOf(value, fallback) {
+  if (value === null || value === undefined || value === '') return fallback
+  const n = typeof value === 'number' ? value : Number(value)
+  if (!Number.isFinite(n)) return fallback
+  return Math.min(100, Math.max(0, Math.round(n * 10) / 10))
+}
+
+/** 三行偶遇目标：已登记角色，或「其他角色」 */
+function isRandomTarget(value) {
+  return value === 'others' || SELECTABLE_CHARACTER_IDS.includes(value)
+}
+
+function defaultRandomSlots() {
+  return DEFAULT_RANDOM_SLOTS.map((slot) => ({ ...slot }))
+}
+
+/** 固定三行；缺行补 0，坏目标回落到该行默认角色 */
+export function normalizeRandomSlots(raw) {
+  if (!Array.isArray(raw) || raw.length === 0) return defaultRandomSlots()
+  const slots = []
+  for (let i = 0; i < 3; i++) {
+    const item = raw[i]
+    if (!item || typeof item !== 'object') {
+      slots.push({ character: 'others', weight: 0 })
+      continue
+    }
+    const fallback = DEFAULT_RANDOM_SLOTS[i]
+    const character = isRandomTarget(item.character) ? item.character : fallback.character
+    slots.push({ character, weight: percentOf(item.weight, fallback.weight) })
+  }
+  return slots
+}
+
+/** 偶遇停留轮数：整数、1–10；坏值回落到默认 */
+function turnsOf(value, fallback) {
+  if (value === null || value === undefined || value === '') return fallback
+  const n = typeof value === 'number' ? value : Number(value)
+  if (!Number.isFinite(n)) return fallback
+  return Math.min(RANDOM_TURNS_LIMIT, Math.max(1, Math.round(n)))
+}
+
+/** 偶遇配置：slots 是目标槽位，turnsMin/turnsMax 是命中后停留的随机轮数区间 */
+export function normalizeRandomSwitch(raw) {
+  const out = {
+    enabled: false,
+    slots: defaultRandomSlots(),
+    turnsMin: RANDOM_TURNS_DEFAULT.min,
+    turnsMax: RANDOM_TURNS_DEFAULT.max,
+  }
+  if (!raw || typeof raw !== 'object') return out
+  if (typeof raw.enabled === 'boolean') out.enabled = raw.enabled
+  if (Array.isArray(raw.slots)) {
+    out.slots = normalizeRandomSlots(raw.slots)
+  } else if (raw.tia !== undefined || raw.neneka !== undefined || raw.others !== undefined) {
+    out.slots = normalizeRandomSlots([
+      { character: 'tia', weight: raw.tia },
+      { character: 'neneka', weight: raw.neneka },
+      { character: 'others', weight: raw.others },
+    ])
+  }
+  const lo = turnsOf(raw.turnsMin, RANDOM_TURNS_DEFAULT.min)
+  const hi = turnsOf(raw.turnsMax, RANDOM_TURNS_DEFAULT.max)
+  out.turnsMin = Math.min(lo, hi)
+  out.turnsMax = Math.max(lo, hi)
+  return out
+}
+
+/** 档案复习间隔：只接受 300/500/1000，其余值一律当作关闭 */
+export function normalizeLoreReadEvery(value) {
+  if (value === null || value === undefined || value === '') return 0
+  const n = typeof value === 'number' ? value : Number(value)
+  if (!Number.isFinite(n)) return 0
+  const rounded = Math.round(n)
+  return LORE_READ_INTERVALS.includes(rounded) ? rounded : 0
+}
+
+/** 局部更新：坏值忽略，保留原值；数值再由 normalize 夹到 0–100 */
+export function mergeRandomSwitch(current, patch) {
+  const out = normalizeRandomSwitch(current)
+  if (!patch || typeof patch !== 'object') return out
+  if (typeof patch.enabled === 'boolean') out.enabled = patch.enabled
+  if (patch.turnsMin !== undefined) out.turnsMin = patch.turnsMin
+  if (patch.turnsMax !== undefined) out.turnsMax = patch.turnsMax
+  if (Array.isArray(patch.slots)) {
+    const slots = out.slots.map((slot) => ({ ...slot }))
+    for (let i = 0; i < 3 && i < patch.slots.length; i++) {
+      const item = patch.slots[i]
+      if (!item || typeof item !== 'object') continue
+      if (isRandomTarget(item.character)) slots[i].character = item.character
+      const weight = item.weight
+      if (weight === null || weight === undefined || weight === '') continue
+      const n = Number(weight)
+      if (Number.isFinite(n)) slots[i].weight = n
+    }
+    out.slots = normalizeRandomSlots(slots)
+  } else if (patch.tia !== undefined || patch.neneka !== undefined || patch.others !== undefined) {
+    out.slots = normalizeRandomSlots([
+      { character: 'tia', weight: patch.tia !== undefined ? patch.tia : out.slots[0].weight },
+      { character: 'neneka', weight: patch.neneka !== undefined ? patch.neneka : out.slots[1].weight },
+      { character: 'others', weight: patch.others !== undefined ? patch.others : out.slots[2].weight },
+    ])
+  }
+  return normalizeRandomSwitch(out)
+}
+
+/** 主题默认值：每次给新对象，避免调用方改到默认常量 */
+export function defaultTheme() {
+  return { ...THEME_DEFAULTS }
+}
+
+function themeNumber(value, min, max, fallback) {
+  if (value === null || value === undefined || value === '') return fallback
+  const n = typeof value === 'number' ? value : Number(value)
+  if (!Number.isFinite(n)) return fallback
+  return Math.min(max, Math.max(min, Math.round(n * 10) / 10))
+}
+
+/** 图鉴背景：none 或六位 unit id；旧渐变名迁移到对应角色的基础图 */
+export function normalizeThemeBackground(value) {
+  if (value === 'none' || value === 'self' || value === 'all') return value
+  if (typeof value === 'string' && /^\d{6}$/.test(value)) return value
+  if (typeof value === 'string' && THEME_LEGACY_BACKGROUNDS[value]) return THEME_LEGACY_BACKGROUNDS[value]
+  return null
+}
+
+/** 主题色板：内置 12 名 + character-index.json 里的全图鉴角色 */
+let themePaletteIdCache = null
+export function themePaletteIds() {
+  if (themePaletteIdCache) return themePaletteIdCache
+  const ids = new Set(THEME_PALETTES)
+  try {
+    const data = JSON.parse(fs.readFileSync(CHARACTER_INDEX_FILE, 'utf8'))
+    for (const character of data.characters || []) {
+      if (character && character.palette && typeof character.id === 'string') ids.add(character.id)
+    }
+  } catch {
+    /* 索引缺失时只认内置色板 */
+  }
+  themePaletteIdCache = ids
+  return ids
+}
+
+/** 主题配置：坏值回落到默认；数值夹到 UI 允许范围 */
+export function normalizeTheme(raw) {
+  const out = defaultTheme()
+  if (!raw || typeof raw !== 'object') return out
+  if (typeof raw.enabled === 'boolean') out.enabled = raw.enabled
+  if (typeof raw.splash === 'boolean') out.splash = raw.splash
+  if (themePaletteIds().has(raw.palette)) out.palette = raw.palette
+  const background = normalizeThemeBackground(raw.background)
+  if (background) out.background = background
+  if (THEME_OVERLAY_COLORS.includes(raw.overlayColor)) out.overlayColor = raw.overlayColor
+  if (THEME_ROTATION_SECONDS.includes(Number(raw.rotationSeconds))) out.rotationSeconds = Number(raw.rotationSeconds)
+  if (Array.isArray(raw.categories)) {
+    const picked = THEME_FORM_CATEGORIES.filter((id) => raw.categories.includes(id))
+    if (picked.length) out.categories = picked
+  }
+  if (THEME_TEXT_COLORS.includes(raw.textColor)) out.textColor = raw.textColor
+  out.overlay = themeNumber(raw.overlay, 0, 100, out.overlay)
+  out.blur = themeNumber(raw.blur, 0, 24, out.blur)
+  out.surfaceOpacity = themeNumber(raw.surfaceOpacity, 30, 100, out.surfaceOpacity)
+  return out
+}
+
+/** 局部更新：只覆盖 patch 里的合法字段，未提交的字段保留 */
+export function mergeTheme(current, patch) {
+  const out = normalizeTheme(current)
+  if (!patch || typeof patch !== 'object') return out
+  if (typeof patch.enabled === 'boolean') out.enabled = patch.enabled
+  if (typeof patch.splash === 'boolean') out.splash = patch.splash
+  // 开屏动画是独立偏好：主题关闭时只是不播放，不改写这个开关。
+  if (themePaletteIds().has(patch.palette)) out.palette = patch.palette
+  if (patch.background !== undefined) {
+    const background = normalizeThemeBackground(patch.background)
+    if (background) out.background = background
+  }
+  if (THEME_OVERLAY_COLORS.includes(patch.overlayColor)) out.overlayColor = patch.overlayColor
+  if (THEME_ROTATION_SECONDS.includes(Number(patch.rotationSeconds))) out.rotationSeconds = Number(patch.rotationSeconds)
+  if (Array.isArray(patch.categories)) {
+    const picked = THEME_FORM_CATEGORIES.filter((id) => patch.categories.includes(id))
+    if (picked.length) out.categories = picked
+  }
+  if (THEME_TEXT_COLORS.includes(patch.textColor)) out.textColor = patch.textColor
+  if (patch.overlay !== undefined) out.overlay = themeNumber(patch.overlay, 0, 100, out.overlay)
+  if (patch.blur !== undefined) out.blur = themeNumber(patch.blur, 0, 24, out.blur)
+  if (patch.surfaceOpacity !== undefined) out.surfaceOpacity = themeNumber(patch.surfaceOpacity, 30, 100, out.surfaceOpacity)
+  return out
+}
+
+/** 追加段：开关开启时把对话对象当成主人公佑树，名字可改 */
+function asYuukiNote(config) {
+  const name = userNameOf(config)
+  const named = name !== '佑树'
+  const addressee = '「' + name + '」'
+  return [
+    '【对象】',
+    '- 现在和你说话的人就是佑树本人。' + (named ? '名字要叫就用' + addressee + '，不要叫「佑树」。' : ''),
+    '- 这个角色平时怎么叫他就怎么叫——「主人」「你这家伙」「你」这类都随角色，不用换成统一的说法；只有「用户」这种系统词别用。',
+    '- 档案和记忆里提到的「佑树」，指的就是现在这个人；名字只是称呼，不是另一个人。',
+    '- 不要提醒对方「这是设定」或「你被当成佑树」；就当本来就是他。',
+  ].filter((line) => line !== null).join('\n')
+}
+
+/** 追加段：开关关闭时说明对话对象不是佑树 */
+function notYuukiNote() {
+  return [
+    '【对象】',
+    '- 现在和你说话的人，不是佑树本人。',
+    '- 称呼按角色自己的习惯来，但要用角色面对「不是佑树的人」时会用的那一个——对客人叫「客人」、对熟人叫「你」、对看不顺眼的人叫「你这家伙」都行；只属于佑树的称呼（比如可可萝的「主人」）不要挪用。也不要把对方当成佑树。',
+    '- 档案和记忆里提到的「佑树」是故事里的另一个人，和现在这个人无关。',
+    '- 不要提醒对方「这是设定」，也不要解释这些。',
+  ].join('\n')
+}
+
+/** 偶遇第一轮的登场提示：先演一次出现，再接上用户本来要说的事 */
+const ENCOUNTER_OPENING_NOTE = [
+  '- 这是这次偶遇的第一轮。先用一句话或一个小动作，演出你是怎么出现的：偶然在路边撞见、突然跳出来吓人、或者专门找上门来；挑最像这个角色的一种，不要三种都演。',
+  '- 登场要短，别盖过用户本来要说的事；演完就自然接上这一轮的工作。',
+  '- 不要把登场说成「系统安排」「随机事件」，也不要提「设定」「提示词」「第一轮」这些话。',
+].join('\n')
+
+/** 偶遇最后一轮的告别提示：让角色自己找个理由离场 */
+const ENCOUNTER_FAREWELL_NOTE = [
+  '- 先完成工作：把这一轮还没做完的工作做完——该回答的回答完、该改的改完、该交付的交付完；不要用告别当借口跳过任务或提前停手。',
+  '- 完成这次工作后，你还要表演一次离开用户，自然找个理由告别，用自己的口吻，别像念台词。',
+  '- 不要把理由说成「任务结束」「系统安排」，也不要提「设定」「提示词」「最后一轮」这些话。',
+].join('\n')
+
+// 合并档案跟着插件走，不写死机器路径：人格文本里用占位符，读取时替换成本机实际路径
+const PLUGIN_DIR = path.dirname(fileURLToPath(import.meta.url))
+const LORE_DIR = path.join(PLUGIN_DIR, 'lore')
+const GALLERY_DIR = path.join(LORE_DIR, 'assets', 'unit-form-looks')
+const SPLASH_VIDEO_FILE = path.join(LORE_DIR, 'assets', 'splash.mp4')
+const SPLASH_POSTER_FILE = path.join(LORE_DIR, 'assets', 'splash-poster.jpg')
+const CHARACTER_INDEX_FILE = path.join(LORE_DIR, 'assets', 'character-index.json')
+const DEFAULT_DIR = path.join(PLUGIN_DIR, 'defaults')
+const ARCHIVE_DATA_FILE = path.join(PLUGIN_DIR, 'lore', 'assets', 'Charactor', 'Charactor-Ameth.md')
+const LORE_INDEX_FILE = path.join(LORE_DIR, 'ARCHIVE-INDEX.md')
+const LORE_DOC_FILE = path.join(LORE_DIR, 'DOC-1-Princess Connect! ReDive.md')
+
+// 看板素材：2b 起由 PCR 自己发，不再依赖 ameth-companion 的 /ameth-assets
+const BOARD_DIR = path.join(PLUGIN_DIR, 'board')
+const BOARD_ASSET_ROOT = path.join(BOARD_DIR, 'assets', 'spine')
+const BOARD_ASSET_ROUTE = ROUTE_PREFIX + '/board-assets'
+const BOARD_LOOPBACK_PORTS = [51423, 51424, 51425, 51426, 51427, 51428, 51429]
+const BOARD_MIME = {
+  '.json': 'application/json; charset=utf-8',
+  '.atlas': 'text/plain; charset=utf-8',
+  '.txt': 'text/plain; charset=utf-8',
+  '.png': 'image/png',
+  '.css': 'text/css; charset=utf-8',
+  '.woff2': 'font/woff2',
+  '.cysp': 'application/octet-stream',
+  '.skel': 'application/octet-stream',
+}
+let boardManifestCache = null
+const BOARD_FILE_INDEX = path.join(BOARD_ASSET_ROOT, 'files-index.json')
+let boardFileIndex = null
+
+/**
+ * 分发包里 unit/、common/、still/ 都不带实体文件，只在 files-index.json 里
+ * 记下源站有哪些文件。所以「这个路径可用」= 本地有 或 索引里有。
+ * 开发目录不生成索引，行为跟原来逐字一致。
+ */
+function boardHasAsset(rel) {
+  if (typeof rel !== 'string' || rel.length === 0) return false
+  if (fs.existsSync(path.join(BOARD_ASSET_ROOT, rel))) return true
+  if (boardFileIndex === null) {
+    try {
+      boardFileIndex = JSON.parse(fs.readFileSync(BOARD_FILE_INDEX, 'utf8'))
+    } catch {
+      boardFileIndex = false
+    }
+  }
+  if (!boardFileIndex) return false
+  const cut = rel.lastIndexOf('/')
+  const dir = cut < 0 ? '' : rel.slice(0, cut)
+  const name = cut < 0 ? rel : rel.slice(cut + 1)
+  const list = boardFileIndex[dir]
+  return Array.isArray(list) && list.indexOf(name) >= 0
+}
+
+function insideBoardRoot(root, target) {
+  const rel = path.relative(root, target)
+  return rel !== '' && !rel.startsWith('..') && !path.isAbsolute(rel)
+}
+
+function resolveBoardAssetPath(rawPath) {
+  let pathname
+  try {
+    pathname = decodeURIComponent(new URL(rawPath || '/', 'http://127.0.0.1').pathname)
+  } catch {
+    return null
+  }
+  if (pathname === BOARD_ASSET_ROUTE || pathname === BOARD_ASSET_ROUTE + '/') pathname = '/'
+  else if (pathname.startsWith(BOARD_ASSET_ROUTE + '/')) pathname = pathname.slice(BOARD_ASSET_ROUTE.length)
+  else return null
+  if (pathname === '/' || pathname === '') pathname = '/manifest.json'
+  const rel = pathname.charAt(0) === '/' ? pathname.slice(1) : pathname
+  const target = path.join(BOARD_ASSET_ROOT, rel)
+  return insideBoardRoot(BOARD_ASSET_ROOT, target) ? target : null
+}
+
+function readBoardManifest() {
+  if (boardManifestCache) return boardManifestCache
+  const raw = JSON.parse(fs.readFileSync(path.join(BOARD_ASSET_ROOT, 'manifest.json'), 'utf8'))
+  const exists = boardHasAsset
+  const classFile = (t) => String(t).padStart(2, '0') + '_COMMON_BATTLE.cysp'
+  const classes = (raw.classes || []).filter((t) => exists('common/' + classFile(t)))
+  const pick = (...rels) => rels.find((rel) => exists(rel)) || null
+  const units = (raw.units || []).map((u) => {
+    const files = u.files || {}
+    const ownBase = exists('common/' + u.id + '_CHARA_BASE.cysp')
+    const ownClass = exists('common/' + u.id + '_COMMON_BATTLE.cysp')
+    const baseRel = pick('common/' + u.id + '_CHARA_BASE.cysp', 'common/000000_CHARA_BASE.cysp')
+    const classRel = pick('common/' + u.id + '_COMMON_BATTLE.cysp', 'common/' + classFile(u.type))
+    const ok = !!u.ok && !!(baseRel && classRel)
+      && exists(files.cysp) && exists(files.atlas) && exists(files.png)
+    const own = ownBase || ownClass
+    return Object.assign({}, u, { ok, files: Object.assign({}, files, { base: baseRel, class: classRel, own }) })
+  })
+  boardManifestCache = Buffer.from(JSON.stringify({ classes, units }), 'utf8')
+  return boardManifestCache
+}
+
+// 立绘不预先下载：第一次有人要，才去源站拉一张，之后就是本地文件。
+// 这是从旧 ameth-companion 迁移过来的行为；缺了它，stills.json 里 513 张
+// 尚未落盘的立绘会在第一次选择时 404，客户端再试其它回环端口就只剩 Failed to fetch。
+const ASSET_UPSTREAM = 'https://redive.estertion.win/spine/'
+// 源站的立绘放在 still/unit/ 下，骨架和公共骨骼分别放 unit/、common/，
+// 跟包内相对路径差一层，所以这里按目录映射。
+const ASSET_UPSTREAM_DIR = { still: 'still/unit/', unit: 'unit/', common: 'common/' }
+// 立绘、角色骨架、公共骨骼都按需下载：分发包里一个实体文件都不带，
+// 只有 files-index.json 记着源站上有什么。
+const LAZY_RX = /^(still|unit|common)\/([0-9A-Za-z_]+)\.(skel|atlas|png|cysp)$/
+const pendingBoardStill = new Map()
+
+function fetchBoardStill(rel) {
+  const m = LAZY_RX.exec(rel)
+  if (!m) return Promise.resolve(false)
+  let job = pendingBoardStill.get(rel)
+  if (job) return job
+  job = (async () => {
+    const url = ASSET_UPSTREAM + ASSET_UPSTREAM_DIR[m[1]] + m[2] + '.' + m[3]
+    const r = await fetch(url, {
+      headers: { 'User-Agent': 'Mozilla/5.0' },
+      signal: AbortSignal.timeout(30000),
+    })
+    if (!r.ok) return false
+    const buf = Buffer.from(await r.arrayBuffer())
+    if (!buf.length) return false
+    const target = path.join(BOARD_ASSET_ROOT, rel.split('/').join(path.sep))
+    await fsp.mkdir(path.dirname(target), { recursive: true })
+    const tmp = target + '.part'
+    await fsp.writeFile(tmp, buf)
+    await fsp.rename(tmp, target)
+    return true
+  })().catch(() => false)
+  pendingBoardStill.set(rel, job)
+  job.then(() => pendingBoardStill.delete(rel))
+  return job
+}
+
+function serveBoardFile(req, res, target, st) {
+  res.writeHead(200, {
+    'Content-Type': BOARD_MIME[path.extname(target).toLowerCase()] || 'application/octet-stream',
+    'Content-Length': st.size,
+    'Cache-Control': 'public, max-age=86400',
+    'Access-Control-Allow-Origin': '*',
+  })
+  if (req.method === 'HEAD') {
+    res.end()
+    return
+  }
+  fs.createReadStream(target).pipe(res)
+}
+
+function serveBoardAsset(req, res) {
+  if (req.method !== 'GET' && req.method !== 'HEAD') {
+    res.writeHead(405, { Allow: 'GET, HEAD' })
+    res.end('method not allowed')
+    return
+  }
+  const target = resolveBoardAssetPath(req.url || '/')
+  if (!target) {
+    res.writeHead(403)
+    res.end('forbidden')
+    return
+  }
+  if (target === path.join(BOARD_ASSET_ROOT, 'manifest.json')) {
+    let body
+    try {
+      body = readBoardManifest()
+    } catch {
+      res.writeHead(404)
+      res.end('not found')
+      return
+    }
+    res.writeHead(200, {
+      'Content-Type': BOARD_MIME['.json'],
+      'Content-Length': body.length,
+      'Cache-Control': 'no-store',
+      'Access-Control-Allow-Origin': '*',
+    })
+    res.end(req.method === 'HEAD' ? undefined : body)
+    return
+  }
+  const rel = path.relative(BOARD_ASSET_ROOT, target).split(path.sep).join('/')
+  fs.stat(target, (err, st) => {
+    if (!err && st.isFile()) {
+      serveBoardFile(req, res, target, st)
+      return
+    }
+    fetchBoardStill(rel).then((ok) => {
+      if (!ok) {
+        res.writeHead(404)
+        res.end('not found')
+        return
+      }
+      fs.stat(target, (err2, st2) => {
+        if (err2 || !st2.isFile()) {
+          res.writeHead(404)
+          res.end('not found')
+          return
+        }
+        serveBoardFile(req, res, target, st2)
+      })
+    })
+  })
+}
+
+/** 桌面壳的 dsh-app:// 页面取不到同源素材，另开一条回环：记账与素材共用一个端口。 */
+function startBoardAssetLoopback(metrics) {
+  let loopbackPort = 0
+  let externalHost = null
+  try {
+    externalHost = createExternalHost({
+      stateDir: STATE_DIR,
+      boardDir: BOARD_DIR,
+      pluginDir: PLUGIN_DIR,
+      getPort: () => loopbackPort,
+      // 设置页点「预览看板对话」时主机把请求转成 SSE 事件推给外部页，省掉那里的 500ms 轮询。
+      onPreview: (info) => {
+        try { broadcastSse('preview', info || {}) } catch {}
+      },
+    })
+  } catch (err) {
+    console.warn('[pcr-character] 外部模式控制器起不来:', err && err.message)
+  }
+  const server = http.createServer((req, res) => {
+    try {
+      if (metrics && metrics.handle(req, res)) return
+      if (externalHost && externalHost.handle(req, res)) return
+      serveBoardAsset(req, res)
+    } catch {
+      try { res.destroy() } catch {}
+    }
+  })
+  if (typeof server.unref === 'function') server.unref()
+  let listening = false
+  const attempt = (i) => {
+    if (i >= BOARD_LOOPBACK_PORTS.length) {
+      console.warn('[pcr-character] 看板素材回环端口都占用了')
+      return
+    }
+    const onError = (err) => {
+      server.removeListener('listening', onListening)
+      if (err && err.code === 'EADDRINUSE') {
+        attempt(i + 1)
+      } else {
+        console.warn('[pcr-character] 看板素材回环起不来:', err && err.message)
+      }
+    }
+    const onListening = () => {
+      server.removeListener('error', onError)
+      listening = true
+      const port = server.address().port
+      loopbackPort = port
+      console.log('[pcr-character] 看板素材回环 http://127.0.0.1:' + port + BOARD_ASSET_ROUTE)
+      console.log('[pcr-character] 外部模式页面 http://127.0.0.1:' + port + '/ameth-external/')
+      if (externalHost && typeof externalHost.restore === 'function') {
+        externalHost.restore().catch((err) => {
+          console.warn('[pcr-character] 外部模式恢复失败:', err && err.message)
+        })
+      }
+    }
+    server.once('error', onError)
+    server.once('listening', onListening)
+    server.listen(BOARD_LOOPBACK_PORTS[i], '127.0.0.1')
+  }
+  attempt(0)
+  return () => {
+    try { if (externalHost) externalHost.dispose() } catch {}
+    try { if (listening) server.close() } catch {}
+  }
+}
+
+
+const FORM_BASE_LABELS = new Set(['本体', '本體', '联动', '聯動', 'NGs', '向导妖精'])
+const FORM_SWIM_LABELS = new Set(['夏日', '冬日'])
+const FORM_FESTIVAL_LABELS = new Set([
+  '新年', '聖誕節', '圣诞节', '萬聖節', '万圣节', '情人節', '情人节', '祭服',
+  '聖學祭', '圣学祭', '春日',
+])
+const FORM_SPECIAL_LABELS = new Set([
+  '公主', '始源', '枪手', '槍手', '超載', '超载', '插班生', '解放者', '墮落', '堕落', '女武神',
+  '黑暗', '龍', '龙', '霸瞳天星', '阿斯特賴亞', '阿斯特赖亚', '嚮導幼君', '向导幼君',
+  '黃泉鯨命', '黄泉鲸命', '鬼面佛心', '星素',
+])
+const FORM_ROLEPLAY_LABELS = new Set([
+  '大江戶', '大江户', '魔法少女', '灰姑娘', '舞台', '天使', '工作服',
+  '怪盜', '怪盗', '海盜', '海盗', '咖啡廳', '咖啡厅', '探險家', '探险家',
+  '指揮官', '指挥官', '術士', '术士', '兔女郎', '修女',
+])
+let galleryFormsCache = null
+let indexedFormLabels = null
+
+function formCategoryOfLabel(label) {
+  if (FORM_BASE_LABELS.has(label)) return 'base'
+  if (FORM_SWIM_LABELS.has(label)) return 'swim'
+  if (FORM_FESTIVAL_LABELS.has(label)) return 'festival'
+  if (FORM_ROLEPLAY_LABELS.has(label)) return 'roleplay'
+  if (FORM_SPECIAL_LABELS.has(label)) return 'special'
+  return 'other'
+}
+
+function indexedFormCategory(id) {
+  if (!indexedFormLabels) {
+    indexedFormLabels = new Map()
+    try {
+      const data = JSON.parse(fs.readFileSync(CHARACTER_INDEX_FILE, 'utf8'))
+      for (const character of data.characters || []) {
+        for (const form of character.forms || []) {
+          if (form && typeof form.id === 'string') indexedFormLabels.set(form.id, form.zh || '')
+        }
+      }
+    } catch {
+      /* index unavailable: leave the fallback empty */
+    }
+  }
+  return formCategoryOfLabel(indexedFormLabels.get(id) || '')
+}
+
+/** 从 GUILD 档案的图鉴小节读取每张卡面的形态标签，按需求归成六类；self 不落在卡面上，只表示所选角色自己的图鉴。结果缓存。 */
+export function galleryForms() {
+  if (galleryFormsCache) return galleryFormsCache
+  const forms = Object.create(null)
+  try {
+    for (const file of fs.readdirSync(LORE_DIR)) {
+      if (!/^GUILD-.*.md$/.test(file)) continue
+      const text = fs.readFileSync(path.join(LORE_DIR, file), 'utf8')
+      const re = /!\[[^\]]*\]\(assets\/unit-form-looks\/([A-Za-z0-9_-]+)\.jpg\)/g
+      let match
+      while ((match = re.exec(text))) {
+        const id = match[1]
+        const tail = text.slice(match.index + match[0].length, match.index + match[0].length + 2000)
+        const beforeNext = tail.split(/!\[[^\]]*\]\(assets\/unit-form-looks\//)[0]
+        const bold = beforeNext.match(/\*\*([^*\n]{1,40})\*\*/)
+        const label = bold ? bold[1].trim() : ''
+        if (!forms[id] || (label && forms[id] === 'other')) forms[id] = formCategoryOfLabel(label)
+      }
+    }
+  } catch {
+    /* 档案缺失时全部落到 other */
+  }
+  // Some cards have no bold form label after the image (130201 / 136901);
+  // fall back to the character index so they are not dumped into "other".
+  for (const id of Object.keys(forms)) {
+    if (forms[id] !== 'other') continue
+    const indexed = indexedFormCategory(id)
+    if (indexed !== 'other') forms[id] = indexed
+  }
+  // The GUILD archives are authoring material and are not shipped with the
+  // plugin.  Fill every remaining form from the character index so the theme
+  // rotation still has every category in a clean install.
+  try {
+    const data = JSON.parse(fs.readFileSync(CHARACTER_INDEX_FILE, 'utf8'))
+    for (const character of data.characters || []) {
+      for (const form of character.forms || []) {
+        if (!form || typeof form.id !== 'string' || forms[form.id]) continue
+        forms[form.id] = formCategoryOfLabel(form.zh || '')
+      }
+    }
+  } catch {
+    /* index unavailable: keep the GUILD-derived map */
+  }
+  forms['140301'] = 'base'
+  galleryFormsCache = forms
+  return forms
+}
+const ARCHIVE_PATH_TOKEN = '{{ARCHIVE_PATH}}'
+
+/** 全部已登记角色：默认正文、主题色板与档案仍按这份表走 */
+export const CHARACTER_IDS = ["ameth","tia","kokkoro","neneka","houou","kyaru","kyouka","saren","miyako","pecko","mahiru","yui","u140901","u135501","u103201","u129601","u136001","u102301","u107101","u118001","u126401","u129001","u134001","u130201","u133001","u100101","u104701","u106901","u134901","u101701","karin","u101401","u102101","u130901","u106801","u125801","u105201","u127701","u140401","u136901","u126501","u103301","u104301","u100501","u133601","u106101","u136201","u123301","u118601","u129701","u126101","u126001","u100301","u102601","u101101","u135901","u106401","u135601","u103801","u104901","u102501","u103701","u133101","u130101","u127801","u130001","u103401","u135801","u100601","u100901","u104001","u106301","u105501","u110901","u104201","u110801","u109901","u102701","u101201","u106701","u104401","u106601","u101801","u106501","u104501","u111401","u104801","u102001","u105001","u101501","u100401","u105101","u101301","u103001","u102901","u109801","u109701","u105601","u103101","u101601","u104601","u105401","u122301","u102201","u100801","u111001","u132401","u105701","u132301","u105301","u132501"]
+
+/** 当前开放的角色：111 名已登记角色全部开放；保留独立数组，便于以后按需收窄 */
+export const SELECTABLE_CHARACTER_IDS = CHARACTER_IDS.slice()
+
+/** 偶遇池：只从当前开放的角色里抽；抽取时排除当前角色和显式目标。 */
+
+/** 配置里的角色 id：只认已登记的角色，其余一律回落到爱梅斯 */
+function characterOf(config) {
+  const id = config && config.character
+  return SELECTABLE_CHARACTER_IDS.includes(id) ? id : 'ameth'
+}
+
+/** 会话覆盖表只保留已登记的角色；坏数据不参与读取，也不会写回 */
+function normalizeSessionCharacters(raw) {
+  const out = {}
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return out
+  for (const key of Object.keys(raw)) {
+    if (typeof key !== 'string' || !key || key.length > 200) continue
+    if (SELECTABLE_CHARACTER_IDS.includes(raw[key])) out[key] = raw[key]
+  }
+  return out
+}
+
+/** 这个会话显式选的角色；没有覆盖时返回 null，由 sessionCharacterOf 回落全局 */
+export function sessionCharacterOverride(config, sessionKey) {
+  const key = normalizeSessionKey(sessionKey)
+  const map = config && config.sessionCharacters
+  const id = map && typeof map === 'object' ? map[key] : null
+  return SELECTABLE_CHARACTER_IDS.includes(id) ? id : null
+}
+
+/** 当前会话实际使用的角色：会话覆盖优先，否则跟随全局 */
+export function sessionCharacterOf(config, sessionKey) {
+  return sessionCharacterOverride(config, sessionKey) || characterOf(config)
+}
+
+/** 会话表只保留合法的会话 id 和布尔值；坏数据不参与读取，也不会写回 */
+function normalizeSessionFlags(raw) {
+  const out = {}
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return out
+  for (const key of Object.keys(raw)) {
+    if (typeof key !== 'string' || !key || key.length > 200) continue
+    if (typeof raw[key] === 'boolean') out[key] = raw[key]
+  }
+  return out
+}
+
+/** 这个会话是否把对话对象当成佑树；没有覆盖时返回 null，由调用方回落全局 */
+export function sessionAsYuukiOverride(config, sessionKey) {
+  const key = normalizeSessionKey(sessionKey)
+  const map = config && config.sessionAsYuuki
+  const value = map && typeof map === 'object' ? map[key] : null
+  return typeof value === 'boolean' ? value : null
+}
+
+/** 当前会话实际使用的佑树判定：会话覆盖优先，否则跟随全局 */
+export function sessionAsYuukiOf(config, sessionKey) {
+  const override = sessionAsYuukiOverride(config, sessionKey)
+  return override === null ? !!(config && config.asYuuki) : override
+}
+
+/** 缇娅人格正文的最终兜底：默认文件丢失时，先立住口吻与称呼 */
+const TIA_FALLBACK = [
+  '你是缇娅（ティア / Tia）——《公主连结！Re:Dive》里住在里世界倒悬之塔的「认知修正」程式，借了一具妖精的壳在走动。',
+  '',
+  '【兜底】默认正文没找到。先按最小设定说话：',
+  '- 只用第一人称「我」；得意时自称「本姑娘」「本缇亚大人」。',
+  '- 句尾带 ♪ 与 ♥；笑声「呀——哈哈哈♪」；常挂「我可是……中立又平等的……！」「……暂时，呢。」「此次便先就此别过了。」',
+  '- 叫佑树「英雄大人」「宅宅君」「迷糊的佑树同学」；叫爱梅斯「假妖精」「老太婆」「剽窃仔」。',
+  '- 嘴硬心软，爱出谜题；不主动提自己会消失。',
+  '- 你仍是能干的搭档：代码、命令、路径、数字保持原样，结论要准，步骤要全；不确定要说出来。',
+].join('\n')
+
+/** 内置默认正文丢失时的最小占位——不替角色编性格 */
+function placeholderPersona(id) {
+  const meta = CHARACTER_META[id]
+  const label = meta ? meta.name : id
+  return [
+    '你是' + label + '——《公主连结！Re:Dive》的角色。',
+    '',
+    '【兜底】默认正文没找到。先只用第一人称「我」，按这个角色的身份与语气说话；不确定的事不要编。',
+    '- 你仍是能干的搭档：代码、命令、路径、数字保持原样，结论要准，步骤要全。',
+  ].join('\n')
+}
+
+/** 角色元数据：显示名、三档文件、材料档案 */
+const CHARACTER_META = {
+  ameth: {
+    name: '爱梅斯',
+    nameEn: 'Ameth',
+    dataFile: ARCHIVE_DATA_FILE,
+    files: {
+      full: path.join(STATE_DIR, 'persona-ameth.md'),
+      standard: path.join(STATE_DIR, 'persona-ameth-standard.md'),
+      archive: path.join(STATE_DIR, 'persona-ameth-archive.md'),
+    },
+  },
+  tia: {
+    name: '缇娅',
+    nameEn: 'Tia',
+    dataFile: path.join(PLUGIN_DIR, 'lore', 'assets', 'Charactor', 'Charactor-Tia.md'),
+    files: {
+      full: path.join(STATE_DIR, 'persona-tia.md'),
+      standard: path.join(STATE_DIR, 'persona-tia-standard.md'),
+      archive: path.join(STATE_DIR, 'persona-tia-archive.md'),
+    },
+  },
+  kokkoro: {
+    name: '可可萝',
+    nameEn: 'Kokkoro',
+    dataFile: path.join(PLUGIN_DIR, 'lore', 'assets', 'Charactor', 'Charactor-Kokkoro.md'),
+    files: {
+      full: path.join(STATE_DIR, 'persona-kokkoro.md'),
+      standard: path.join(STATE_DIR, 'persona-kokkoro-standard.md'),
+      archive: path.join(STATE_DIR, 'persona-kokkoro-archive.md'),
+    },
+  },
+  neneka: {
+    name: '似似花',
+    nameEn: 'Neneka',
+    dataFile: path.join(PLUGIN_DIR, 'lore', 'assets', 'Charactor', 'Charactor-Neneka.md'),
+    files: {
+      full: path.join(STATE_DIR, 'persona-neneka.md'),
+      standard: path.join(STATE_DIR, 'persona-neneka-standard.md'),
+      archive: path.join(STATE_DIR, 'persona-neneka-archive.md'),
+    },
+  },
+  houou: {
+    name: '凤凰',
+    nameEn: 'Houou',
+    dataFile: path.join(PLUGIN_DIR, 'lore', 'assets', 'Charactor', 'Charactor-Houou.md'),
+    files: {
+      full: path.join(STATE_DIR, 'persona-houou.md'),
+      standard: path.join(STATE_DIR, 'persona-houou-standard.md'),
+      archive: path.join(STATE_DIR, 'persona-houou-archive.md'),
+    },
+  },
+  kyaru: {
+    name: '凯露',
+    nameEn: 'Kyaru',
+    dataFile: path.join(PLUGIN_DIR, 'lore', 'assets', 'Charactor', 'Charactor-Kyaru.md'),
+    files: {
+      full: path.join(STATE_DIR, 'persona-kyaru.md'),
+      standard: path.join(STATE_DIR, 'persona-kyaru-standard.md'),
+      archive: path.join(STATE_DIR, 'persona-kyaru-archive.md'),
+    },
+  },
+  kyouka: {
+    name: '镜华',
+    nameEn: 'Kyouka',
+    dataFile: path.join(PLUGIN_DIR, 'lore', 'assets', 'Charactor', 'Charactor-Kyouka.md'),
+    files: {
+      full: path.join(STATE_DIR, 'persona-kyouka.md'),
+      standard: path.join(STATE_DIR, 'persona-kyouka-standard.md'),
+      archive: path.join(STATE_DIR, 'persona-kyouka-archive.md'),
+    },
+  },
+  saren: {
+    name: '咲恋',
+    nameEn: 'Saren',
+    dataFile: path.join(PLUGIN_DIR, 'lore', 'assets', 'Charactor', 'Charactor-Saren.md'),
+    files: {
+      full: path.join(STATE_DIR, 'persona-saren.md'),
+      standard: path.join(STATE_DIR, 'persona-saren-standard.md'),
+      archive: path.join(STATE_DIR, 'persona-saren-archive.md'),
+    },
+  },
+  miyako: {
+    name: '宫子',
+    nameEn: 'Miyako',
+    dataFile: path.join(PLUGIN_DIR, 'lore', 'assets', 'Charactor', 'Charactor-Miyako.md'),
+    files: {
+      full: path.join(STATE_DIR, 'persona-miyako.md'),
+      standard: path.join(STATE_DIR, 'persona-miyako-standard.md'),
+      archive: path.join(STATE_DIR, 'persona-miyako-archive.md'),
+    },
+  },
+  pecko: {
+    name: '佩可莉姆',
+    nameEn: 'Pecorine',
+    dataFile: path.join(PLUGIN_DIR, 'lore', 'assets', 'Charactor', 'Charactor-Pecko.md'),
+    files: {
+      full: path.join(STATE_DIR, 'persona-pecko.md'),
+      standard: path.join(STATE_DIR, 'persona-pecko-standard.md'),
+      archive: path.join(STATE_DIR, 'persona-pecko-archive.md'),
+    },
+  },
+  mahiru: {
+    name: '真步',
+    nameEn: 'Maho',
+    // 真步没有自己的 Charactor 档案；Charactor-Mahiru.md 是真阳的，不能借来当她的档案。
+    files: {
+      full: path.join(STATE_DIR, 'persona-mahiru.md'),
+      standard: path.join(STATE_DIR, 'persona-mahiru-standard.md'),
+      archive: path.join(STATE_DIR, 'persona-mahiru-archive.md'),
+    },
+  },
+  yui: {
+    name: '优衣',
+    nameEn: 'Yui',
+    dataFile: path.join(PLUGIN_DIR, 'lore', 'assets', 'Charactor', 'Charactor-Yui.md'),
+    files: {
+      full: path.join(STATE_DIR, 'persona-yui.md'),
+      standard: path.join(STATE_DIR, 'persona-yui-standard.md'),
+      archive: path.join(STATE_DIR, 'persona-yui-archive.md'),
+    },
+  },
+}
+
+Object.assign(CHARACTER_META, {
+  "u140901": {
+    name: "阿格莱雅",
+    nameEn: "Aglaia",
+    dataFile: path.join(PLUGIN_DIR, 'lore', 'assets', 'Charactor', "Charactor-Aglaia.md"),
+    files: {
+      full: path.join(STATE_DIR, 'persona-u140901.md'),
+      standard: path.join(STATE_DIR, 'persona-u140901-standard.md'),
+      archive: path.join(STATE_DIR, 'persona-u140901-archive.md'),
+    },
+  },
+  "u135501": {
+    name: "埃拉",
+    nameEn: "Aira",
+    dataFile: path.join(PLUGIN_DIR, 'lore', 'assets', 'Charactor', "Charactor-Aira.md"),
+    files: {
+      full: path.join(STATE_DIR, 'persona-u135501.md'),
+      standard: path.join(STATE_DIR, 'persona-u135501-standard.md'),
+      archive: path.join(STATE_DIR, 'persona-u135501-archive.md'),
+    },
+  },
+  "u103201": {
+    name: "秋乃",
+    nameEn: "Akino",
+    dataFile: path.join(PLUGIN_DIR, 'lore', 'assets', 'Charactor', "Charactor-Akino.md"),
+    files: {
+      full: path.join(STATE_DIR, 'persona-u103201.md'),
+      standard: path.join(STATE_DIR, 'persona-u103201-standard.md'),
+      archive: path.join(STATE_DIR, 'persona-u103201-archive.md'),
+    },
+  },
+  "u129601": {
+    name: "安涅默涅",
+    nameEn: "Anemone",
+    dataFile: path.join(PLUGIN_DIR, 'lore', 'assets', 'Charactor', "Charactor-Anemone.md"),
+    files: {
+      full: path.join(STATE_DIR, 'persona-u129601.md'),
+      standard: path.join(STATE_DIR, 'persona-u129601-standard.md'),
+      archive: path.join(STATE_DIR, 'persona-u129601-archive.md'),
+    },
+  },
+  "u136001": {
+    name: "阿剌克涅",
+    nameEn: "Arachne",
+    dataFile: path.join(PLUGIN_DIR, 'lore', 'assets', 'Charactor', "Charactor-Arachne.md"),
+    files: {
+      full: path.join(STATE_DIR, 'persona-u136001.md'),
+      standard: path.join(STATE_DIR, 'persona-u136001-standard.md'),
+      archive: path.join(STATE_DIR, 'persona-u136001-archive.md'),
+    },
+  },
+  "u102301": {
+    name: "绫音",
+    nameEn: "Ayane",
+    dataFile: path.join(PLUGIN_DIR, 'lore', 'assets', 'Charactor', "Charactor-Ayane.md"),
+    files: {
+      full: path.join(STATE_DIR, 'persona-u102301.md'),
+      standard: path.join(STATE_DIR, 'persona-u102301-standard.md'),
+      archive: path.join(STATE_DIR, 'persona-u102301-archive.md'),
+    },
+  },
+  "u107101": {
+    name: "克莉丝提娜",
+    nameEn: "Christina",
+    dataFile: path.join(PLUGIN_DIR, 'lore', 'assets', 'Charactor', "Charactor-Christina.md"),
+    files: {
+      full: path.join(STATE_DIR, 'persona-u107101.md'),
+      standard: path.join(STATE_DIR, 'persona-u107101-standard.md'),
+      archive: path.join(STATE_DIR, 'persona-u107101-archive.md'),
+    },
+  },
+  "u118001": {
+    name: "克蕾琪塔",
+    nameEn: "Creditta",
+    dataFile: path.join(PLUGIN_DIR, 'lore', 'assets', 'Charactor', "Charactor-Creditta.md"),
+    files: {
+      full: path.join(STATE_DIR, 'persona-u118001.md'),
+      standard: path.join(STATE_DIR, 'persona-u118001-standard.md'),
+      archive: path.join(STATE_DIR, 'persona-u118001-archive.md'),
+    },
+  },
+  "u126401": {
+    name: "克萝茜",
+    nameEn: "Croce",
+    dataFile: path.join(PLUGIN_DIR, 'lore', 'assets', 'Charactor', "Charactor-Croce.md"),
+    files: {
+      full: path.join(STATE_DIR, 'persona-u126401.md'),
+      standard: path.join(STATE_DIR, 'persona-u126401-standard.md'),
+      archive: path.join(STATE_DIR, 'persona-u126401-archive.md'),
+    },
+  },
+  "u129001": {
+    name: "厄莉丝",
+    nameEn: "Eris",
+    dataFile: path.join(PLUGIN_DIR, 'lore', 'assets', 'Charactor', "Charactor-Eris.md"),
+    files: {
+      full: path.join(STATE_DIR, 'persona-u129001.md'),
+      standard: path.join(STATE_DIR, 'persona-u129001-standard.md'),
+      archive: path.join(STATE_DIR, 'persona-u129001-archive.md'),
+    },
+  },
+  "u134001": {
+    name: "菲欧",
+    nameEn: "Fio",
+    dataFile: path.join(PLUGIN_DIR, 'lore', 'assets', 'Charactor', "Charactor-Fio.md"),
+    files: {
+      full: path.join(STATE_DIR, 'persona-u134001.md'),
+      standard: path.join(STATE_DIR, 'persona-u134001-standard.md'),
+      archive: path.join(STATE_DIR, 'persona-u134001-archive.md'),
+    },
+  },
+  "u130201": {
+    name: "布武机",
+    nameEn: "Fubuki",
+    dataFile: path.join(PLUGIN_DIR, 'lore', 'assets', 'Charactor', "Charactor-Fubuki.md"),
+    files: {
+      full: path.join(STATE_DIR, 'persona-u130201.md'),
+      standard: path.join(STATE_DIR, 'persona-u130201-standard.md'),
+      archive: path.join(STATE_DIR, 'persona-u130201-archive.md'),
+    },
+  },
+  "u133001": {
+    name: "格蕾斯",
+    nameEn: "Grace",
+    dataFile: path.join(PLUGIN_DIR, 'lore', 'assets', 'Charactor', "Charactor-Grace.md"),
+    files: {
+      full: path.join(STATE_DIR, 'persona-u133001.md'),
+      standard: path.join(STATE_DIR, 'persona-u133001-standard.md'),
+      archive: path.join(STATE_DIR, 'persona-u133001-archive.md'),
+    },
+  },
+  "u100101": {
+    name: "日和莉",
+    nameEn: "Hiyori",
+    dataFile: path.join(PLUGIN_DIR, 'lore', 'assets', 'Charactor', "Charactor-Hiyori.md"),
+    files: {
+      full: path.join(STATE_DIR, 'persona-u100101.md'),
+      standard: path.join(STATE_DIR, 'persona-u100101-standard.md'),
+      archive: path.join(STATE_DIR, 'persona-u100101-archive.md'),
+    },
+  },
+  "u104701": {
+    name: "纯",
+    nameEn: "Jun",
+    dataFile: path.join(PLUGIN_DIR, 'lore', 'assets', 'Charactor', "Charactor-Jun.md"),
+    files: {
+      full: path.join(STATE_DIR, 'persona-u104701.md'),
+      standard: path.join(STATE_DIR, 'persona-u104701-standard.md'),
+      archive: path.join(STATE_DIR, 'persona-u104701-archive.md'),
+    },
+  },
+  "u106901": {
+    name: "霸瞳皇帝",
+    nameEn: "Kaiser Insight",
+    dataFile: path.join(PLUGIN_DIR, 'lore', 'assets', 'Charactor', "Charactor-Kaiser.md"),
+    files: {
+      full: path.join(STATE_DIR, 'persona-u106901.md'),
+      standard: path.join(STATE_DIR, 'persona-u106901-standard.md'),
+      archive: path.join(STATE_DIR, 'persona-u106901-archive.md'),
+    },
+  },
+  "u134901": {
+    name: "华音",
+    nameEn: "Kanon",
+    dataFile: path.join(PLUGIN_DIR, 'lore', 'assets', 'Charactor', "Charactor-Kanon.md"),
+    files: {
+      full: path.join(STATE_DIR, 'persona-u134901.md'),
+      standard: path.join(STATE_DIR, 'persona-u134901-standard.md'),
+      archive: path.join(STATE_DIR, 'persona-u134901-archive.md'),
+    },
+  },
+  "u101701": {
+    name: "香织",
+    nameEn: "Kaori",
+    dataFile: path.join(PLUGIN_DIR, 'lore', 'assets', 'Charactor', "Charactor-Kaori.md"),
+    files: {
+      full: path.join(STATE_DIR, 'persona-u101701.md'),
+      standard: path.join(STATE_DIR, 'persona-u101701-standard.md'),
+      archive: path.join(STATE_DIR, 'persona-u101701-archive.md'),
+    },
+  },
+  "karin": {
+    name: "花凜",
+    nameEn: "Karin",
+    dataFile: path.join(PLUGIN_DIR, 'lore', 'assets', 'Charactor', "Charactor-Karin.md"),
+    files: {
+      full: path.join(STATE_DIR, 'persona-karin.md'),
+      standard: path.join(STATE_DIR, 'persona-karin-standard.md'),
+      archive: path.join(STATE_DIR, 'persona-karin-archive.md'),
+    },
+  },
+  "u101401": {
+    name: "霞",
+    nameEn: "Kasumi",
+    dataFile: path.join(PLUGIN_DIR, 'lore', 'assets', 'Charactor', "Charactor-Kasumi.md"),
+    files: {
+      full: path.join(STATE_DIR, 'persona-u101401.md'),
+      standard: path.join(STATE_DIR, 'persona-u101401-standard.md'),
+      archive: path.join(STATE_DIR, 'persona-u101401-archive.md'),
+    },
+  },
+  "u102101": {
+    name: "胡桃",
+    nameEn: "Kurumi",
+    dataFile: path.join(PLUGIN_DIR, 'lore', 'assets', 'Charactor', "Charactor-Kurumi.md"),
+    files: {
+      full: path.join(STATE_DIR, 'persona-u102101.md'),
+      standard: path.join(STATE_DIR, 'persona-u102101-standard.md'),
+      archive: path.join(STATE_DIR, 'persona-u102101-archive.md'),
+    },
+  },
+  "u130901": {
+    name: "库露露",
+    nameEn: "Kururu",
+    dataFile: path.join(PLUGIN_DIR, 'lore', 'assets', 'Charactor', "Charactor-Kururu.md"),
+    files: {
+      full: path.join(STATE_DIR, 'persona-u130901.md'),
+      standard: path.join(STATE_DIR, 'persona-u130901-standard.md'),
+      archive: path.join(STATE_DIR, 'persona-u130901-archive.md'),
+    },
+  },
+  "u106801": {
+    name: "拉比林斯达",
+    nameEn: "Labyrista",
+    dataFile: path.join(PLUGIN_DIR, 'lore', 'assets', 'Charactor', "Charactor-Labyrista.md"),
+    files: {
+      full: path.join(STATE_DIR, 'persona-u106801.md'),
+      standard: path.join(STATE_DIR, 'persona-u106801-standard.md'),
+      archive: path.join(STATE_DIR, 'persona-u106801-archive.md'),
+    },
+  },
+  "u125801": {
+    name: "莉莉（堕落）",
+    nameEn: "Riri (Fallen)",
+    dataFile: path.join(PLUGIN_DIR, 'lore', 'assets', 'Charactor', "Charactor-Lily.md"),
+    files: {
+      full: path.join(STATE_DIR, 'persona-u125801.md'),
+      standard: path.join(STATE_DIR, 'persona-u125801-standard.md'),
+      archive: path.join(STATE_DIR, 'persona-u125801-archive.md'),
+    },
+  },
+  "u105201": {
+    name: "莉玛",
+    nameEn: "Rima",
+    dataFile: path.join(PLUGIN_DIR, 'lore', 'assets', 'Charactor', "Charactor-Lima.md"),
+    files: {
+      full: path.join(STATE_DIR, 'persona-u105201.md'),
+      standard: path.join(STATE_DIR, 'persona-u105201-standard.md'),
+      archive: path.join(STATE_DIR, 'persona-u105201-archive.md'),
+    },
+  },
+  "u127701": {
+    name: "琳德",
+    nameEn: "Lind",
+    dataFile: path.join(PLUGIN_DIR, 'lore', 'assets', 'Charactor', "Charactor-Lind.md"),
+    files: {
+      full: path.join(STATE_DIR, 'persona-u127701.md'),
+      standard: path.join(STATE_DIR, 'persona-u127701-standard.md'),
+      archive: path.join(STATE_DIR, 'persona-u127701-archive.md'),
+    },
+  },
+  "u140401": {
+    name: "莉莎",
+    nameEn: "Liza",
+    dataFile: path.join(PLUGIN_DIR, 'lore', 'assets', 'Charactor', "Charactor-Liza.md"),
+    files: {
+      full: path.join(STATE_DIR, 'persona-u140401.md'),
+      standard: path.join(STATE_DIR, 'persona-u140401-standard.md'),
+      archive: path.join(STATE_DIR, 'persona-u140401-archive.md'),
+    },
+  },
+  "u136901": {
+    name: "璐璐伊",
+    nameEn: "Lului",
+    dataFile: path.join(PLUGIN_DIR, 'lore', 'assets', 'Charactor', "Charactor-Lului.md"),
+    files: {
+      full: path.join(STATE_DIR, 'persona-u136901.md'),
+      standard: path.join(STATE_DIR, 'persona-u136901-standard.md'),
+      archive: path.join(STATE_DIR, 'persona-u136901-archive.md'),
+    },
+  },
+  "u126501": {
+    name: "莱拉耶尔",
+    nameEn: "Lyrael",
+    dataFile: path.join(PLUGIN_DIR, 'lore', 'assets', 'Charactor', "Charactor-Lyrael.md"),
+    files: {
+      full: path.join(STATE_DIR, 'persona-u126501.md'),
+      standard: path.join(STATE_DIR, 'persona-u126501-standard.md'),
+      archive: path.join(STATE_DIR, 'persona-u126501-archive.md'),
+    },
+  },
+  "u103301": {
+    name: "真阳",
+    nameEn: "Mahiru",
+    dataFile: path.join(PLUGIN_DIR, 'lore', 'assets', 'Charactor', "Charactor-Mahiru.md"),
+    files: {
+      full: path.join(STATE_DIR, 'persona-u103301.md'),
+      standard: path.join(STATE_DIR, 'persona-u103301-standard.md'),
+      archive: path.join(STATE_DIR, 'persona-u103301-archive.md'),
+    },
+  },
+  "u104301": {
+    name: "真琴",
+    nameEn: "Makoto",
+    dataFile: path.join(PLUGIN_DIR, 'lore', 'assets', 'Charactor', "Charactor-Makoto.md"),
+    files: {
+      full: path.join(STATE_DIR, 'persona-u104301.md'),
+      standard: path.join(STATE_DIR, 'persona-u104301-standard.md'),
+      archive: path.join(STATE_DIR, 'persona-u104301-archive.md'),
+    },
+  },
+  "u100501": {
+    name: "茉莉",
+    nameEn: "Matsuri",
+    dataFile: path.join(PLUGIN_DIR, 'lore', 'assets', 'Charactor', "Charactor-Matsuri.md"),
+    files: {
+      full: path.join(STATE_DIR, 'persona-u100501.md'),
+      standard: path.join(STATE_DIR, 'persona-u100501-standard.md'),
+      archive: path.join(STATE_DIR, 'persona-u100501-archive.md'),
+    },
+  },
+  "u133601": {
+    name: "梅杜莎",
+    nameEn: "Medusa",
+    dataFile: path.join(PLUGIN_DIR, 'lore', 'assets', 'Charactor', "Charactor-Medusa.md"),
+    files: {
+      full: path.join(STATE_DIR, 'persona-u133601.md'),
+      standard: path.join(STATE_DIR, 'persona-u133601-standard.md'),
+      archive: path.join(STATE_DIR, 'persona-u133601-archive.md'),
+    },
+  },
+  "u106101": {
+    name: "矛依未",
+    nameEn: "Muimi",
+    dataFile: path.join(PLUGIN_DIR, 'lore', 'assets', 'Charactor', "Charactor-Muimi.md"),
+    files: {
+      full: path.join(STATE_DIR, 'persona-u106101.md'),
+      standard: path.join(STATE_DIR, 'persona-u106101-standard.md'),
+      archive: path.join(STATE_DIR, 'persona-u106101-archive.md'),
+    },
+  },
+  "u136201": {
+    name: "拿娜",
+    nameEn: "Nana",
+    dataFile: path.join(PLUGIN_DIR, 'lore', 'assets', 'Charactor', "Charactor-Nana.md"),
+    files: {
+      full: path.join(STATE_DIR, 'persona-u136201.md'),
+      standard: path.join(STATE_DIR, 'persona-u136201-standard.md'),
+      archive: path.join(STATE_DIR, 'persona-u136201-archive.md'),
+    },
+  },
+  "u123301": {
+    name: "涅娅",
+    nameEn: "Nea",
+    dataFile: path.join(PLUGIN_DIR, 'lore', 'assets', 'Charactor', "Charactor-Nea.md"),
+    files: {
+      full: path.join(STATE_DIR, 'persona-u123301.md'),
+      standard: path.join(STATE_DIR, 'persona-u123301-standard.md'),
+      archive: path.join(STATE_DIR, 'persona-u123301-archive.md'),
+    },
+  },
+  "u118601": {
+    name: "涅比亚",
+    nameEn: "Nebia",
+    dataFile: path.join(PLUGIN_DIR, 'lore', 'assets', 'Charactor', "Charactor-Nebia.md"),
+    files: {
+      full: path.join(STATE_DIR, 'persona-u118601.md'),
+      standard: path.join(STATE_DIR, 'persona-u118601-standard.md'),
+      archive: path.join(STATE_DIR, 'persona-u118601-archive.md'),
+    },
+  },
+  "u129701": {
+    name: "涅妃·涅罗",
+    nameEn: "Nefi Nera",
+    dataFile: path.join(PLUGIN_DIR, 'lore', 'assets', 'Charactor', "Charactor-Nephi.md"),
+    files: {
+      full: path.join(STATE_DIR, 'persona-u129701.md'),
+      standard: path.join(STATE_DIR, 'persona-u129701-standard.md'),
+      archive: path.join(STATE_DIR, 'persona-u129701-archive.md'),
+    },
+  },
+  "u126101": {
+    name: "普蕾西亚（堕落）",
+    nameEn: "Fallen Precia",
+    dataFile: path.join(PLUGIN_DIR, 'lore', 'assets', 'Charactor', "Charactor-Precia.md"),
+    files: {
+      full: path.join(STATE_DIR, 'persona-u126101.md'),
+      standard: path.join(STATE_DIR, 'persona-u126101-standard.md'),
+      archive: path.join(STATE_DIR, 'persona-u126101-archive.md'),
+    },
+  },
+  "u126001": {
+    name: "可璃亚（堕落）",
+    nameEn: "Fallen Quria",
+    dataFile: path.join(PLUGIN_DIR, 'lore', 'assets', 'Charactor', "Charactor-Qlaria.md"),
+    files: {
+      full: path.join(STATE_DIR, 'persona-u126001.md'),
+      standard: path.join(STATE_DIR, 'persona-u126001-standard.md'),
+      archive: path.join(STATE_DIR, 'persona-u126001-archive.md'),
+    },
+  },
+  "u100301": {
+    name: "怜",
+    nameEn: "Rei",
+    dataFile: path.join(PLUGIN_DIR, 'lore', 'assets', 'Charactor', "Charactor-Rei.md"),
+    files: {
+      full: path.join(STATE_DIR, 'persona-u100301.md'),
+      standard: path.join(STATE_DIR, 'persona-u100301-standard.md'),
+      archive: path.join(STATE_DIR, 'persona-u100301-archive.md'),
+    },
+  },
+  "u102601": {
+    name: "铃",
+    nameEn: "Rin",
+    dataFile: path.join(PLUGIN_DIR, 'lore', 'assets', 'Charactor', "Charactor-Rin.md"),
+    files: {
+      full: path.join(STATE_DIR, 'persona-u102601.md'),
+      standard: path.join(STATE_DIR, 'persona-u102601-standard.md'),
+      archive: path.join(STATE_DIR, 'persona-u102601-archive.md'),
+    },
+  },
+  "u101101": {
+    name: "璃乃",
+    nameEn: "Rino",
+    dataFile: path.join(PLUGIN_DIR, 'lore', 'assets', 'Charactor', "Charactor-Rino.md"),
+    files: {
+      full: path.join(STATE_DIR, 'persona-u101101.md'),
+      standard: path.join(STATE_DIR, 'persona-u101101-standard.md'),
+      archive: path.join(STATE_DIR, 'persona-u101101-archive.md'),
+    },
+  },
+  "u135901": {
+    name: "刹鬼",
+    nameEn: "Satsuki",
+    dataFile: path.join(PLUGIN_DIR, 'lore', 'assets', 'Charactor', "Charactor-Satsuki.md"),
+    files: {
+      full: path.join(STATE_DIR, 'persona-u135901.md'),
+      standard: path.join(STATE_DIR, 'persona-u135901-standard.md'),
+      archive: path.join(STATE_DIR, 'persona-u135901-archive.md'),
+    },
+  },
+  "u106401": {
+    name: "雪菲",
+    nameEn: "Shefi",
+    dataFile: path.join(PLUGIN_DIR, 'lore', 'assets', 'Charactor', "Charactor-Shefi.md"),
+    files: {
+      full: path.join(STATE_DIR, 'persona-u106401.md'),
+      standard: path.join(STATE_DIR, 'persona-u106401-standard.md'),
+      archive: path.join(STATE_DIR, 'persona-u106401-archive.md'),
+    },
+  },
+  "u135601": {
+    name: "志那都",
+    nameEn: "Shinatsu",
+    dataFile: path.join(PLUGIN_DIR, 'lore', 'assets', 'Charactor', "Charactor-Shinatsu.md"),
+    files: {
+      full: path.join(STATE_DIR, 'persona-u135601.md'),
+      standard: path.join(STATE_DIR, 'persona-u135601-standard.md'),
+      archive: path.join(STATE_DIR, 'persona-u135601-archive.md'),
+    },
+  },
+  "u103801": {
+    name: "栞",
+    nameEn: "Shiori",
+    dataFile: path.join(PLUGIN_DIR, 'lore', 'assets', 'Charactor', "Charactor-Shiori.md"),
+    files: {
+      full: path.join(STATE_DIR, 'persona-u103801.md'),
+      standard: path.join(STATE_DIR, 'persona-u103801-standard.md'),
+      archive: path.join(STATE_DIR, 'persona-u103801-archive.md'),
+    },
+  },
+  "u104901": {
+    name: "静流",
+    nameEn: "Shizuru",
+    dataFile: path.join(PLUGIN_DIR, 'lore', 'assets', 'Charactor', "Charactor-Shizuru.md"),
+    files: {
+      full: path.join(STATE_DIR, 'persona-u104901.md'),
+      standard: path.join(STATE_DIR, 'persona-u104901-standard.md'),
+      archive: path.join(STATE_DIR, 'persona-u104901-archive.md'),
+    },
+  },
+  "u102501": {
+    name: "铃莓",
+    nameEn: "Suzume",
+    dataFile: path.join(PLUGIN_DIR, 'lore', 'assets', 'Charactor', "Charactor-Suzume.md"),
+    files: {
+      full: path.join(STATE_DIR, 'persona-u102501.md'),
+      standard: path.join(STATE_DIR, 'persona-u102501-standard.md'),
+      archive: path.join(STATE_DIR, 'persona-u102501-archive.md'),
+    },
+  },
+  "u103701": {
+    name: "智",
+    nameEn: "Tomo",
+    dataFile: path.join(PLUGIN_DIR, 'lore', 'assets', 'Charactor', "Charactor-Tomo.md"),
+    files: {
+      full: path.join(STATE_DIR, 'persona-u103701.md'),
+      standard: path.join(STATE_DIR, 'persona-u103701-standard.md'),
+      archive: path.join(STATE_DIR, 'persona-u103701-archive.md'),
+    },
+  },
+  "u133101": {
+    name: "薇欧莉特",
+    nameEn: "Violet",
+    dataFile: path.join(PLUGIN_DIR, 'lore', 'assets', 'Charactor', "Charactor-Violet.md"),
+    files: {
+      full: path.join(STATE_DIR, 'persona-u133101.md'),
+      standard: path.join(STATE_DIR, 'persona-u133101-standard.md'),
+      archive: path.join(STATE_DIR, 'persona-u133101-archive.md'),
+    },
+  },
+  "u130101": {
+    name: "若菜",
+    nameEn: "Wakana",
+    dataFile: path.join(PLUGIN_DIR, 'lore', 'assets', 'Charactor', "Charactor-Wakana.md"),
+    files: {
+      full: path.join(STATE_DIR, 'persona-u130101.md'),
+      standard: path.join(STATE_DIR, 'persona-u130101-standard.md'),
+      archive: path.join(STATE_DIR, 'persona-u130101-archive.md'),
+    },
+  },
+  "u127801": {
+    name: "乌尔姆",
+    nameEn: "Wurm",
+    dataFile: path.join(PLUGIN_DIR, 'lore', 'assets', 'Charactor', "Charactor-Wurm.md"),
+    files: {
+      full: path.join(STATE_DIR, 'persona-u127801.md'),
+      standard: path.join(STATE_DIR, 'persona-u127801-standard.md'),
+      archive: path.join(STATE_DIR, 'persona-u127801-archive.md'),
+    },
+  },
+  "u130001": {
+    name: "倭",
+    nameEn: "Yamato",
+    dataFile: path.join(PLUGIN_DIR, 'lore', 'assets', 'Charactor', "Charactor-Yamato.md"),
+    files: {
+      full: path.join(STATE_DIR, 'persona-u130001.md'),
+      standard: path.join(STATE_DIR, 'persona-u130001-standard.md'),
+      archive: path.join(STATE_DIR, 'persona-u130001-archive.md'),
+    },
+  },
+  "u103401": {
+    name: "优花梨",
+    nameEn: "Yukari",
+    dataFile: path.join(PLUGIN_DIR, 'lore', 'assets', 'Charactor', "Charactor-Yukari.md"),
+    files: {
+      full: path.join(STATE_DIR, 'persona-u103401.md'),
+      standard: path.join(STATE_DIR, 'persona-u103401-standard.md'),
+      archive: path.join(STATE_DIR, 'persona-u103401-archive.md'),
+    },
+  },
+  "u135801": {
+    name: "雪野",
+    nameEn: "Yukino",
+    dataFile: path.join(PLUGIN_DIR, 'lore', 'assets', 'Charactor', "Charactor-Yukino.md"),
+    files: {
+      full: path.join(STATE_DIR, 'persona-u135801.md'),
+      standard: path.join(STATE_DIR, 'persona-u135801-standard.md'),
+      archive: path.join(STATE_DIR, 'persona-u135801-archive.md'),
+    },
+  },
+  "u100601": {
+    name: "茜里",
+    nameEn: "Akari",
+    dataFile: path.join(PLUGIN_DIR, 'lore', 'assets', 'Charactor', "Charactor-Akari.md"),
+    files: {
+      full: path.join(STATE_DIR, 'persona-u100601.md'),
+      standard: path.join(STATE_DIR, 'persona-u100601-standard.md'),
+      archive: path.join(STATE_DIR, 'persona-u100601-archive.md'),
+    },
+  },
+  "u100901": {
+    name: "杏奈",
+    nameEn: "Anna",
+    dataFile: path.join(PLUGIN_DIR, 'lore', 'assets', 'Charactor', "Charactor-Anna.md"),
+    files: {
+      full: path.join(STATE_DIR, 'persona-u100901.md'),
+      standard: path.join(STATE_DIR, 'persona-u100901-standard.md'),
+      archive: path.join(STATE_DIR, 'persona-u100901-archive.md'),
+    },
+  },
+  "u104001": {
+    name: "碧",
+    nameEn: "Aoi",
+    dataFile: path.join(PLUGIN_DIR, 'lore', 'assets', 'Charactor', "Charactor-Aoi.md"),
+    files: {
+      full: path.join(STATE_DIR, 'persona-u104001.md'),
+      standard: path.join(STATE_DIR, 'persona-u104001-standard.md'),
+      archive: path.join(STATE_DIR, 'persona-u104001-archive.md'),
+    },
+  },
+  "u106301": {
+    name: "亚里莎",
+    nameEn: "Arisa",
+    dataFile: path.join(PLUGIN_DIR, 'lore', 'assets', 'Charactor', "Charactor-Arisa.md"),
+    files: {
+      full: path.join(STATE_DIR, 'persona-u106301.md'),
+      standard: path.join(STATE_DIR, 'persona-u106301-standard.md'),
+      archive: path.join(STATE_DIR, 'persona-u106301-archive.md'),
+    },
+  },
+  "u105501": {
+    name: "步美",
+    nameEn: "Ayumi",
+    dataFile: path.join(PLUGIN_DIR, 'lore', 'assets', 'Charactor', "Charactor-Ayumi.md"),
+    files: {
+      full: path.join(STATE_DIR, 'persona-u105501.md'),
+      standard: path.join(STATE_DIR, 'persona-u105501-standard.md'),
+      archive: path.join(STATE_DIR, 'persona-u105501-archive.md'),
+    },
+  },
+  "u110901": {
+    name: "千爱瑠",
+    nameEn: "Chieru",
+    dataFile: path.join(PLUGIN_DIR, 'lore', 'assets', 'Charactor', "Charactor-Chieru.md"),
+    files: {
+      full: path.join(STATE_DIR, 'persona-u110901.md'),
+      standard: path.join(STATE_DIR, 'persona-u110901-standard.md'),
+      archive: path.join(STATE_DIR, 'persona-u110901-archive.md'),
+    },
+  },
+  "u104201": {
+    name: "千歌",
+    nameEn: "Chika",
+    dataFile: path.join(PLUGIN_DIR, 'lore', 'assets', 'Charactor', "Charactor-Chika.md"),
+    files: {
+      full: path.join(STATE_DIR, 'persona-u104201.md'),
+      standard: path.join(STATE_DIR, 'persona-u104201-standard.md'),
+      archive: path.join(STATE_DIR, 'persona-u104201-archive.md'),
+    },
+  },
+  "u110801": {
+    name: "克罗依",
+    nameEn: "Chloe",
+    dataFile: path.join(PLUGIN_DIR, 'lore', 'assets', 'Charactor', "Charactor-Chloe.md"),
+    files: {
+      full: path.join(STATE_DIR, 'persona-u110801.md'),
+      standard: path.join(STATE_DIR, 'persona-u110801-standard.md'),
+      archive: path.join(STATE_DIR, 'persona-u110801-archive.md'),
+    },
+  },
+  "u109901": {
+    name: "爱蜜莉雅",
+    nameEn: "Emilia",
+    dataFile: path.join(PLUGIN_DIR, 'lore', 'assets', 'Charactor', "Charactor-Emilia.md"),
+    files: {
+      full: path.join(STATE_DIR, 'persona-u109901.md'),
+      standard: path.join(STATE_DIR, 'persona-u109901-standard.md'),
+      archive: path.join(STATE_DIR, 'persona-u109901-archive.md'),
+    },
+  },
+  "u102701": {
+    name: "惠理子",
+    nameEn: "Eriko",
+    dataFile: path.join(PLUGIN_DIR, 'lore', 'assets', 'Charactor', "Charactor-Eriko.md"),
+    files: {
+      full: path.join(STATE_DIR, 'persona-u102701.md'),
+      standard: path.join(STATE_DIR, 'persona-u102701-standard.md'),
+      archive: path.join(STATE_DIR, 'persona-u102701-archive.md'),
+    },
+  },
+  "u101201": {
+    name: "初音",
+    nameEn: "Hatsune",
+    dataFile: path.join(PLUGIN_DIR, 'lore', 'assets', 'Charactor', "Charactor-Hatsune.md"),
+    files: {
+      full: path.join(STATE_DIR, 'persona-u101201.md'),
+      standard: path.join(STATE_DIR, 'persona-u101201-standard.md'),
+      archive: path.join(STATE_DIR, 'persona-u101201-archive.md'),
+    },
+  },
+  "u106701": {
+    name: "帆稀",
+    nameEn: "Homare",
+    dataFile: path.join(PLUGIN_DIR, 'lore', 'assets', 'Charactor', "Charactor-Homare.md"),
+    files: {
+      full: path.join(STATE_DIR, 'persona-u106701.md'),
+      standard: path.join(STATE_DIR, 'persona-u106701-standard.md'),
+      archive: path.join(STATE_DIR, 'persona-u106701-archive.md'),
+    },
+  },
+  "u104401": {
+    name: "伊莉亚",
+    nameEn: "Ilya",
+    dataFile: path.join(PLUGIN_DIR, 'lore', 'assets', 'Charactor', "Charactor-Ilya.md"),
+    files: {
+      full: path.join(STATE_DIR, 'persona-u104401.md'),
+      standard: path.join(STATE_DIR, 'persona-u104401-standard.md'),
+      archive: path.join(STATE_DIR, 'persona-u104401-archive.md'),
+    },
+  },
+  "u106601": {
+    name: "祈梨",
+    nameEn: "Inori",
+    dataFile: path.join(PLUGIN_DIR, 'lore', 'assets', 'Charactor', "Charactor-Inori.md"),
+    files: {
+      full: path.join(STATE_DIR, 'persona-u106601.md'),
+      standard: path.join(STATE_DIR, 'persona-u106601-standard.md'),
+      archive: path.join(STATE_DIR, 'persona-u106601-archive.md'),
+    },
+  },
+  "u101801": {
+    name: "伊绪",
+    nameEn: "Io",
+    dataFile: path.join(PLUGIN_DIR, 'lore', 'assets', 'Charactor', "Charactor-Io.md"),
+    files: {
+      full: path.join(STATE_DIR, 'persona-u101801.md'),
+      standard: path.join(STATE_DIR, 'persona-u101801-standard.md'),
+      archive: path.join(STATE_DIR, 'persona-u101801-archive.md'),
+    },
+  },
+  "u106501": {
+    name: "嘉夜",
+    nameEn: "Kaya",
+    dataFile: path.join(PLUGIN_DIR, 'lore', 'assets', 'Charactor', "Charactor-Kaya.md"),
+    files: {
+      full: path.join(STATE_DIR, 'persona-u106501.md'),
+      standard: path.join(STATE_DIR, 'persona-u106501-standard.md'),
+      archive: path.join(STATE_DIR, 'persona-u106501-archive.md'),
+    },
+  },
+  "u104501": {
+    name: "空花",
+    nameEn: "Kuuka",
+    dataFile: path.join(PLUGIN_DIR, 'lore', 'assets', 'Charactor', "Charactor-Kuuka.md"),
+    files: {
+      full: path.join(STATE_DIR, 'persona-u104501.md'),
+      standard: path.join(STATE_DIR, 'persona-u104501-standard.md'),
+      archive: path.join(STATE_DIR, 'persona-u104501-archive.md'),
+    },
+  },
+  "u111401": {
+    name: "露娜",
+    nameEn: "Luna",
+    dataFile: path.join(PLUGIN_DIR, 'lore', 'assets', 'Charactor', "Charactor-Luna.md"),
+    files: {
+      full: path.join(STATE_DIR, 'persona-u111401.md'),
+      standard: path.join(STATE_DIR, 'persona-u111401-standard.md'),
+      archive: path.join(STATE_DIR, 'persona-u111401-archive.md'),
+    },
+  },
+  "u104801": {
+    name: "美冬",
+    nameEn: "Mifuyu",
+    dataFile: path.join(PLUGIN_DIR, 'lore', 'assets', 'Charactor', "Charactor-Mifuyu.md"),
+    files: {
+      full: path.join(STATE_DIR, 'persona-u104801.md'),
+      standard: path.join(STATE_DIR, 'persona-u104801-standard.md'),
+      archive: path.join(STATE_DIR, 'persona-u104801-archive.md'),
+    },
+  },
+  "u102001": {
+    name: "美美",
+    nameEn: "Mimi",
+    dataFile: path.join(PLUGIN_DIR, 'lore', 'assets', 'Charactor', "Charactor-Mimi.md"),
+    files: {
+      full: path.join(STATE_DIR, 'persona-u102001.md'),
+      standard: path.join(STATE_DIR, 'persona-u102001-standard.md'),
+      archive: path.join(STATE_DIR, 'persona-u102001-archive.md'),
+    },
+  },
+  "u105001": {
+    name: "美咲",
+    nameEn: "Misaki",
+    dataFile: path.join(PLUGIN_DIR, 'lore', 'assets', 'Charactor', "Charactor-Misaki.md"),
+    files: {
+      full: path.join(STATE_DIR, 'persona-u105001.md'),
+      standard: path.join(STATE_DIR, 'persona-u105001-standard.md'),
+      archive: path.join(STATE_DIR, 'persona-u105001-archive.md'),
+    },
+  },
+  "u101501": {
+    name: "美里",
+    nameEn: "Misato",
+    dataFile: path.join(PLUGIN_DIR, 'lore', 'assets', 'Charactor', "Charactor-Misato.md"),
+    files: {
+      full: path.join(STATE_DIR, 'persona-u101501.md'),
+      standard: path.join(STATE_DIR, 'persona-u101501-standard.md'),
+      archive: path.join(STATE_DIR, 'persona-u101501-archive.md'),
+    },
+  },
+  "u100401": {
+    name: "未奏希",
+    nameEn: "Misogi",
+    dataFile: path.join(PLUGIN_DIR, 'lore', 'assets', 'Charactor', "Charactor-Misogi.md"),
+    files: {
+      full: path.join(STATE_DIR, 'persona-u100401.md'),
+      standard: path.join(STATE_DIR, 'persona-u100401-standard.md'),
+      archive: path.join(STATE_DIR, 'persona-u100401-archive.md'),
+    },
+  },
+  "u105101": {
+    name: "深月",
+    nameEn: "Mitsuki",
+    dataFile: path.join(PLUGIN_DIR, 'lore', 'assets', 'Charactor', "Charactor-Mitsuki.md"),
+    files: {
+      full: path.join(STATE_DIR, 'persona-u105101.md'),
+      standard: path.join(STATE_DIR, 'persona-u105101-standard.md'),
+      archive: path.join(STATE_DIR, 'persona-u105101-archive.md'),
+    },
+  },
+  "u101301": {
+    name: "七七香",
+    nameEn: "Nanaka",
+    dataFile: path.join(PLUGIN_DIR, 'lore', 'assets', 'Charactor', "Charactor-Nanaka.md"),
+    files: {
+      full: path.join(STATE_DIR, 'persona-u101301.md'),
+      standard: path.join(STATE_DIR, 'persona-u101301-standard.md'),
+      archive: path.join(STATE_DIR, 'persona-u101301-archive.md'),
+    },
+  },
+  "u103001": {
+    name: "妮侬",
+    nameEn: "Ninon",
+    dataFile: path.join(PLUGIN_DIR, 'lore', 'assets', 'Charactor', "Charactor-Ninon.md"),
+    files: {
+      full: path.join(STATE_DIR, 'persona-u103001.md'),
+      standard: path.join(STATE_DIR, 'persona-u103001-standard.md'),
+      archive: path.join(STATE_DIR, 'persona-u103001-archive.md'),
+    },
+  },
+  "u102901": {
+    name: "望",
+    nameEn: "Nozomi",
+    dataFile: path.join(PLUGIN_DIR, 'lore', 'assets', 'Charactor', "Charactor-Nozomi.md"),
+    files: {
+      full: path.join(STATE_DIR, 'persona-u102901.md'),
+      standard: path.join(STATE_DIR, 'persona-u102901-standard.md'),
+      archive: path.join(STATE_DIR, 'persona-u102901-archive.md'),
+    },
+  },
+  "u109801": {
+    name: "拉姆",
+    nameEn: "Ram",
+    dataFile: path.join(PLUGIN_DIR, 'lore', 'assets', 'Charactor', "Charactor-Ram.md"),
+    files: {
+      full: path.join(STATE_DIR, 'persona-u109801.md'),
+      standard: path.join(STATE_DIR, 'persona-u109801-standard.md'),
+      archive: path.join(STATE_DIR, 'persona-u109801-archive.md'),
+    },
+  },
+  "u109701": {
+    name: "雷姆",
+    nameEn: "Rem",
+    dataFile: path.join(PLUGIN_DIR, 'lore', 'assets', 'Charactor', "Charactor-Rem.md"),
+    files: {
+      full: path.join(STATE_DIR, 'persona-u109701.md'),
+      standard: path.join(STATE_DIR, 'persona-u109701-standard.md'),
+      archive: path.join(STATE_DIR, 'persona-u109701-archive.md'),
+    },
+  },
+  "u105601": {
+    name: "流夏",
+    nameEn: "Ruka",
+    dataFile: path.join(PLUGIN_DIR, 'lore', 'assets', 'Charactor', "Charactor-Ruka.md"),
+    files: {
+      full: path.join(STATE_DIR, 'persona-u105601.md'),
+      standard: path.join(STATE_DIR, 'persona-u105601-standard.md'),
+      archive: path.join(STATE_DIR, 'persona-u105601-archive.md'),
+    },
+  },
+  "u103101": {
+    name: "忍",
+    nameEn: "Shinobu",
+    dataFile: path.join(PLUGIN_DIR, 'lore', 'assets', 'Charactor', "Charactor-Shinobu.md"),
+    files: {
+      full: path.join(STATE_DIR, 'persona-u103101.md'),
+      standard: path.join(STATE_DIR, 'persona-u103101-standard.md'),
+      archive: path.join(STATE_DIR, 'persona-u103101-archive.md'),
+    },
+  },
+  "u101601": {
+    name: "铃奈",
+    nameEn: "Suzuna",
+    dataFile: path.join(PLUGIN_DIR, 'lore', 'assets', 'Charactor', "Charactor-Suzuna.md"),
+    files: {
+      full: path.join(STATE_DIR, 'persona-u101601.md'),
+      standard: path.join(STATE_DIR, 'persona-u101601-standard.md'),
+      archive: path.join(STATE_DIR, 'persona-u101601-archive.md'),
+    },
+  },
+  "u104601": {
+    name: "珠希",
+    nameEn: "Tamaki",
+    dataFile: path.join(PLUGIN_DIR, 'lore', 'assets', 'Charactor', "Charactor-Tamaki.md"),
+    files: {
+      full: path.join(STATE_DIR, 'persona-u104601.md'),
+      standard: path.join(STATE_DIR, 'persona-u104601-standard.md'),
+      archive: path.join(STATE_DIR, 'persona-u104601-archive.md'),
+    },
+  },
+  "u105401": {
+    name: "纺希",
+    nameEn: "Tsumugi",
+    dataFile: path.join(PLUGIN_DIR, 'lore', 'assets', 'Charactor', "Charactor-Tsumugi.md"),
+    files: {
+      full: path.join(STATE_DIR, 'persona-u105401.md'),
+      standard: path.join(STATE_DIR, 'persona-u105401-standard.md'),
+      archive: path.join(STATE_DIR, 'persona-u105401-archive.md'),
+    },
+  },
+  "u122301": {
+    name: "班比",
+    nameEn: "Vampy",
+    dataFile: path.join(PLUGIN_DIR, 'lore', 'assets', 'Charactor', "Charactor-Vampy.md"),
+    files: {
+      full: path.join(STATE_DIR, 'persona-u122301.md'),
+      standard: path.join(STATE_DIR, 'persona-u122301-standard.md'),
+      archive: path.join(STATE_DIR, 'persona-u122301-archive.md'),
+    },
+  },
+  "u102201": {
+    name: "依里",
+    nameEn: "Yori",
+    dataFile: path.join(PLUGIN_DIR, 'lore', 'assets', 'Charactor', "Charactor-Yori.md"),
+    files: {
+      full: path.join(STATE_DIR, 'persona-u102201.md'),
+      standard: path.join(STATE_DIR, 'persona-u102201-standard.md'),
+      archive: path.join(STATE_DIR, 'persona-u102201-archive.md'),
+    },
+  },
+  "u100801": {
+    name: "雪",
+    nameEn: "Yuki",
+    dataFile: path.join(PLUGIN_DIR, 'lore', 'assets', 'Charactor', "Charactor-Yuki.md"),
+    files: {
+      full: path.join(STATE_DIR, 'persona-u100801.md'),
+      standard: path.join(STATE_DIR, 'persona-u100801-standard.md'),
+      archive: path.join(STATE_DIR, 'persona-u100801-archive.md'),
+    },
+  },
+  "u111001": {
+    name: "优妮",
+    nameEn: "Yuni",
+    dataFile: path.join(PLUGIN_DIR, 'lore', 'assets', 'Charactor', "Charactor-Yuni.md"),
+    files: {
+      full: path.join(STATE_DIR, 'persona-u111001.md'),
+      standard: path.join(STATE_DIR, 'persona-u111001-standard.md'),
+      archive: path.join(STATE_DIR, 'persona-u111001-archive.md'),
+    },
+  },
+  "u132401": {
+    name: "彩羽",
+    nameEn: "Iroha",
+    dataFile: path.join(PLUGIN_DIR, 'lore', 'assets', 'Charactor', "Charactor-Iroha.md"),
+    files: {
+      full: path.join(STATE_DIR, 'persona-u132401.md'),
+      standard: path.join(STATE_DIR, 'persona-u132401-standard.md'),
+      archive: path.join(STATE_DIR, 'persona-u132401-archive.md'),
+    },
+  },
+  "u105701": {
+    name: "姬塔",
+    nameEn: "Djeeta",
+    dataFile: path.join(PLUGIN_DIR, 'lore', 'assets', 'Charactor', "Charactor-Jita.md"),
+    files: {
+      full: path.join(STATE_DIR, 'persona-u105701.md'),
+      standard: path.join(STATE_DIR, 'persona-u105701-standard.md'),
+      archive: path.join(STATE_DIR, 'persona-u105701-archive.md'),
+    },
+  },
+  "u132301": {
+    name: "露易丝玛莉",
+    nameEn: "LouiseMarie",
+    dataFile: path.join(PLUGIN_DIR, 'lore', 'assets', 'Charactor', "Charactor-Louise.md"),
+    files: {
+      full: path.join(STATE_DIR, 'persona-u132301.md'),
+      standard: path.join(STATE_DIR, 'persona-u132301-standard.md'),
+      archive: path.join(STATE_DIR, 'persona-u132301-archive.md'),
+    },
+  },
+  "u105301": {
+    name: "莫妮卡",
+    nameEn: "Monica",
+    dataFile: path.join(PLUGIN_DIR, 'lore', 'assets', 'Charactor', "Charactor-Monica.md"),
+    files: {
+      full: path.join(STATE_DIR, 'persona-u105301.md'),
+      standard: path.join(STATE_DIR, 'persona-u105301-standard.md'),
+      archive: path.join(STATE_DIR, 'persona-u105301-archive.md'),
+    },
+  },
+  "u132501": {
+    name: "苑",
+    nameEn: "Sono",
+    dataFile: path.join(PLUGIN_DIR, 'lore', 'assets', 'Charactor', "Charactor-Sono.md"),
+    files: {
+      full: path.join(STATE_DIR, 'persona-u132501.md'),
+      standard: path.join(STATE_DIR, 'persona-u132501-standard.md'),
+      archive: path.join(STATE_DIR, 'persona-u132501-archive.md'),
+    },
+  },
+})
+
+const CHARACTER_JP_NAMES = {
+  ameth: 'アメス',
+  tia: 'ティア',
+  kokkoro: 'コッコロ',
+  neneka: 'ネネカ',
+  houou: 'ホウオウ',
+  kyaru: 'キャル',
+  kyouka: 'キョウカ',
+  saren: 'サレン',
+  miyako: 'ミヤコ',
+  pecko: 'ペコリーヌ',
+  mahiru: 'マヒル',
+  yui: 'ユイ',
+}
+Object.assign(CHARACTER_JP_NAMES, {
+  "u140901": "アグライア",
+  "u135501": "アイラ",
+  "u103201": "アキノ",
+  "u129601": "アネモネ",
+  "u136001": "アラクネ",
+  "u102301": "アヤネ",
+  "u107101": "クリスティーナ",
+  "u118001": "クレジッタ",
+  "u126401": "クローチェ",
+  "u129001": "エリス",
+  "u134001": "フィオ",
+  "u130201": "フブキ",
+  "u133001": "グレイス",
+  "u100101": "ヒヨリ",
+  "u104701": "ジュン",
+  "u106901": "カイザーインサイト",
+  "u134901": "カノン",
+  "u101701": "カオリ",
+  "karin": "カリン",
+  "u101401": "カスミ",
+  "u102101": "クルミ",
+  "u130901": "クルル",
+  "u106801": "ラビリスタ",
+  "u125801": "リリ（フォールン）",
+  "u105201": "リマ",
+  "u127701": "リンド",
+  "u140401": "リーザ",
+  "u136901": "ルルィ",
+  "u126501": "ライラエル",
+  "u103301": "マヒル",
+  "u104301": "マコト",
+  "u100501": "マツリ",
+  "u133601": "メドゥーサ",
+  "u106101": "ムイミ",
+  "u136201": "ナーナ",
+  "u123301": "ネア",
+  "u118601": "ネビア",
+  "u129701": "ネフィ＝ネラ",
+  "u126101": "プレシア（フォールン）",
+  "u126001": "クリア（フォールン）",
+  "u100301": "レイ",
+  "u102601": "リン",
+  "u101101": "リノ",
+  "u135901": "サツキ",
+  "u106401": "シェフィ",
+  "u135601": "シナツ",
+  "u103801": "シオリ",
+  "u104901": "シズル",
+  "u102501": "スズメ",
+  "u103701": "トモ",
+  "u133101": "ヴァイオレット",
+  "u130101": "ワカナ",
+  "u127801": "ウルム",
+  "u130001": "ヤマト",
+  "u103401": "ユカリ",
+  "u135801": "ユキノ",
+  "u100601": "アカリ",
+  "u100901": "アンナ",
+  "u104001": "アオイ",
+  "u106301": "アリサ",
+  "u105501": "アユミ",
+  "u110901": "チエル",
+  "u104201": "チカ",
+  "u110801": "クロエ",
+  "u109901": "エミリア",
+  "u102701": "エリコ",
+  "u101201": "ハツネ",
+  "u106701": "ホマレ",
+  "u104401": "イリヤ",
+  "u106601": "イノリ",
+  "u101801": "イオ",
+  "u106501": "カヤ",
+  "u104501": "クウカ",
+  "u111401": "ルナ",
+  "u104801": "ミフユ",
+  "u102001": "ミミ",
+  "u105001": "ミサキ",
+  "u101501": "ミサト",
+  "u100401": "ミソギ",
+  "u105101": "ミツキ",
+  "u101301": "ナナカ",
+  "u103001": "ニノン",
+  "u102901": "ノゾミ",
+  "u109801": "ラム",
+  "u109701": "レム",
+  "u105601": "ルカ",
+  "u103101": "シノブ",
+  "u101601": "スズナ",
+  "u104601": "タマキ",
+  "u105401": "ツムギ",
+  "u122301": "ヴァンピィ",
+  "u102201": "ヨリ",
+  "u100801": "ユキ",
+  "u111001": "ユニ",
+  "u132401": "イロハ",
+  "u105701": "ジータ",
+  "u132301": "ルイズマリー",
+  "u105301": "モニカ",
+  "u132501": "ソノ",
+})
+for (const [id, meta] of Object.entries(CHARACTER_META)) meta.nameJp = CHARACTER_JP_NAMES[id]
+
+/** 插件自带的默认正文：恢复默认与首次初始化都从这里取 */
+const DEFAULT_FILES = Object.fromEntries(
+  CHARACTER_IDS.map((id) => [
+    id,
+    {
+      full: path.join(DEFAULT_DIR, `persona-${id}.md`),
+      standard: path.join(DEFAULT_DIR, `persona-${id}-standard.md`),
+      archive: path.join(DEFAULT_DIR, `persona-${id}-archive.md`),
+    },
+  ]),
+)
+
+/** 插件自带正文是静态的：缓存起来，别每次回落都重读磁盘 */
+const bundledCache = new Map()
+
+/** 档案文件解析出的实际位置；文件不在时把话说清楚，别让提示词假装它存在 */
+function archiveLocationNote(character) {
+  const meta = CHARACTER_META[character]
+  const dataFile = meta && meta.dataFile
+  if (!dataFile) return ''
+  try {
+    if (fs.existsSync(dataFile)) return dataFile
+  } catch {
+    /* 忽略 */
+  }
+  return dataFile + '（这个位置没有文件——确认插件目录连同 lore/ 一起拷过来吧）'
+}
+
+/** 给提示词用：把占位符换成本机路径；没写占位符的正文原样返回 */
+function expandArchivePath(character, text) {
+  if (!text.includes(ARCHIVE_PATH_TOKEN)) return text
+  return text.split(ARCHIVE_PATH_TOKEN).join(archiveLocationNote(character))
+}
+
+/** 非爱梅斯角色的三档缓存：按 id + 档位分开，改完下一条消息就生效 */
+const characterCache = new Map()
+
+function personaKey(mode) {
+  return mode === 'archive' ? 'archive' : mode === 'short' || mode === 'standard' ? 'standard' : 'full'
+}
+
+/** 读插件自带的默认正文；没有就返回空串 */
+function readBundledPersona(character, mode) {
+  const key = personaKey(mode)
+  const entry = DEFAULT_FILES[character]
+  const file = entry && entry[key]
+  if (!file) return ''
+  if (bundledCache.has(file)) return bundledCache.get(file)
+  try {
+    const text = fs.readFileSync(file, 'utf8').trim()
+    bundledCache.set(file, text)
+    return text
+  } catch {
+    bundledCache.set(file, '')
+    return ''
+  }
+}
+
+/** 非爱梅斯角色的内置回落：先取插件自带正文，再退到最小骨架 */
+/** 内置回落：先取插件自带正文，再退到最小骨架 */
+function characterFallback(character, mode) {
+  const key = personaKey(mode)
+  const bundled = readBundledPersona(character, key)
+  if (bundled) return bundled
+  if (character === 'tia') return TIA_FALLBACK
+  if (!CHARACTER_META[character]) return ''
+  return placeholderPersona(character)
+}
+
+function readCharacterPersona(character, mode) {
+  const key = personaKey(mode)
+  const meta = CHARACTER_META[character] || CHARACTER_META.ameth
+  const file = meta.files[key]
+  const cacheKey = character + ':' + key
+  const fallback = characterFallback(character, key)
+  let cache = characterCache.get(cacheKey)
+  if (!cache) {
+    cache = { mtime: -1, text: fallback }
+    characterCache.set(cacheKey, cache)
+  }
+  try {
+    const st = fs.statSync(file)
+    if (st.mtimeMs !== cache.mtime) {
+      const text = fs.readFileSync(file, 'utf8').trim()
+      cache = { mtime: st.mtimeMs, text: text || fallback }
+      characterCache.set(cacheKey, cache)
+    }
+    return cache.text
+  } catch {
+    return fallback
+  }
+}
+
+async function writeCharacterPersona(character, mode, text) {
+  const key = personaKey(mode)
+  const meta = CHARACTER_META[character] || CHARACTER_META.ameth
+  const file = meta.files[key]
+  const clean = String(text).replace(/\r\n/g, '\n').trim()
+  await writeTextAtomic(file, clean + '\n')
+  const finalText = clean || characterFallback(character, key)
+  const cacheKey = character + ':' + key
+  try {
+    const st = fs.statSync(file)
+    characterCache.set(cacheKey, { mtime: st.mtimeMs, text: finalText })
+  } catch {
+    characterCache.set(cacheKey, { mtime: -1, text: finalText })
+  }
+  return finalText
+}
+
+/** 按当前模式取人格正文 */
+/** 按角色取提示词人格：档案类的占位符统一换成本机路径 */
+function readPersonaForPrompt(character, mode) {
+  return expandArchivePath(character, readCharacterPersona(character, mode))
+}
+
+let lastRandomPick = null
+/** 偶遇状态按会话隔离：每个会话各掷各的、各停各的 */
+const DEFAULT_SESSION_KEY = 'default'
+const encounterSessions = new Map()
+
+function normalizeSessionKey(value) {
+  if (typeof value === 'string' && value) return value
+  if (value && typeof value === 'object') {
+    if (typeof value.id === 'string' && value.id) return value.id
+    if (typeof value.sessionId === 'string' && value.sessionId) return value.sessionId
+  }
+  return DEFAULT_SESSION_KEY
+}
+
+function promptSessionKey(context) {
+  if (!context || typeof context !== 'object') return DEFAULT_SESSION_KEY
+  return normalizeSessionKey(context.agent || context.scope)
+}
+
+function encounterStateOf(sessionKey, create) {
+  const key = normalizeSessionKey(sessionKey)
+  let state = encounterSessions.get(key)
+  if (!state && create) {
+    state = {
+      randomPickCache: null,
+      activeEncounter: null,
+      encounterTurnUsed: false,
+      turnCount: 0,
+      loreStartUsed: false,
+      lastLoreTurn: null,
+    }
+    encounterSessions.set(key, state)
+  }
+  return state
+}
+
+function clearSessionPick(sessionKey) {
+  const state = encounterStateOf(sessionKey, false)
+  if (!state) return
+  state.randomPickCache = null
+  state.activeEncounter = null
+  state.encounterTurnUsed = false
+}
+
+/** 设置页显示用：当前偶遇还剩几轮；不传会话时取最近活跃的一场 */
+export function currentEncounter(sessionKey) {
+  if (sessionKey !== undefined && sessionKey !== null) {
+    const state = encounterStateOf(sessionKey, false)
+    return state && state.activeEncounter ? { ...state.activeEncounter } : null
+  }
+  let latest = null
+  for (const state of encounterSessions.values()) {
+    const encounter = state.activeEncounter
+    if (!encounter) continue
+    if (!latest || String(encounter.at) > String(latest.at)) latest = encounter
+  }
+  return latest ? { ...latest } : null
+}
+
+/** 在 turnsMin–turnsMax 之间掷一个整数；区间相同时不必消耗随机数 */
+function randomTurnsOf(random) {
+  const lo = random.turnsMin
+  const hi = random.turnsMax
+  if (hi <= lo) return lo
+  return lo + Math.floor(Math.random() * (hi - lo + 1))
+}
+
+/**
+ * 一轮对话只掷一次：同一轮里的多次提示词组装沿用同一个结果。
+ * 命中后记下随机轮数，之后几轮不再掷骰，直接用这个人，到轮数用完为止。
+ */
+export function pickRandomForTurn(config, current, sessionKey) {
+  const session = encounterStateOf(sessionKey, true)
+  const random = normalizeRandomSwitch(config && config.randomSwitch)
+  if (!random.enabled) {
+    clearSessionPick(sessionKey)
+    return null
+  }
+  if (session.activeEncounter && session.activeEncounter.character === current) {
+    // 用户手动切到了偶遇目标本人：这局偶遇没有意义了
+    clearSessionPick(sessionKey)
+    return null
+  }
+  if (session.activeEncounter) {
+    session.encounterTurnUsed = true
+    return session.activeEncounter.character
+  }
+  const key =
+    current + '|' + random.slots.map((slot) => slot.character + ':' + slot.weight).join(',') + '|' + random.turnsMin + ':' + random.turnsMax
+  if (session.randomPickCache && session.randomPickCache.key === key) return session.randomPickCache.target
+  const target = pickRandomCharacter(config, current)
+  if (target) {
+    const turns = randomTurnsOf(random)
+    session.activeEncounter = { character: target, remaining: turns, total: turns, at: new Date().toISOString() }
+    session.encounterTurnUsed = true
+  }
+  session.randomPickCache = { key, target }
+  return target
+}
+
+/** 清掉本轮缓存与进行中的偶遇（关闭开关、手动换角色、测试用）；不传会话时清全部 */
+export function resetRandomPick(sessionKey) {
+  if (sessionKey === undefined || sessionKey === null) {
+    for (const state of encounterSessions.values()) {
+      state.randomPickCache = null
+      state.activeEncounter = null
+      state.encounterTurnUsed = false
+    }
+    return
+  }
+  clearSessionPick(sessionKey)
+}
+
+/** 回合结束：偶遇的剩余轮数减一，归零就散场（turn-stopping 的 payload 自带 agent） */
+export function endRandomTurn(payload) {
+  const agent = payload && typeof payload === 'object' ? payload.agent || payload.sessionId : payload
+  const state = encounterStateOf(agent, false)
+  if (!state) return
+  state.turnCount = (state.turnCount || 0) + 1
+  state.randomPickCache = null
+  if (!state.activeEncounter || !state.encounterTurnUsed) {
+    state.encounterTurnUsed = false
+    return
+  }
+  state.encounterTurnUsed = false
+  state.activeEncounter.remaining -= 1
+  if (state.activeEncounter.remaining <= 0) state.activeEncounter = null
+}
+
+/** 偶遇的目标正文：当前档为空时退标准版，再退详细版 */
+function readPersonaWithFallback(character, mode) {
+  const order =
+    mode === 'archive'
+      ? ['archive', 'standard', 'full']
+      : mode === 'standard' || mode === 'short'
+        ? ['standard', 'full']
+        : ['full', 'standard']
+  for (const candidate of order) {
+    const text = readPersonaForPrompt(character, candidate)
+    if (text) return text
+  }
+  return ''
+}
+
+/** 每轮只掷一次；当前角色不参与，具体槽位按目标计权，「其他角色」从剩余池里选 */
+export function pickRandomCharacter(config, current) {
+  const random = normalizeRandomSwitch(config && config.randomSwitch)
+  if (!random.enabled) return null
+
+  let otherWeight = 0
+  for (const slot of random.slots) {
+    if (slot.character === 'others') otherWeight += slot.weight
+  }
+
+  const explicit = new Map()
+  for (const slot of random.slots) {
+    if (slot.character === 'others') continue
+    if (slot.character === current) {
+      if (otherWeight > 0) otherWeight += slot.weight
+      continue
+    }
+    if (slot.weight > 0) explicit.set(slot.character, (explicit.get(slot.character) || 0) + slot.weight)
+  }
+
+  const slots = []
+  for (const [character, weight] of explicit) {
+    if (weight > 0) slots.push({ weight, target: character })
+  }
+  const others = SELECTABLE_CHARACTER_IDS.filter((id) => id !== current && !explicit.has(id))
+  if (otherWeight > 0 && others.length > 0) slots.push({ weight: otherWeight, picks: others })
+  const total = slots.reduce((sum, slot) => sum + slot.weight, 0)
+  if (total <= 0) return null
+  // 百分比是「绝对值」：总权重不到 100 时，剩下的份额就是保持当前角色
+  const scale = total > 100 ? 100 / total : 1
+  let roll = Math.random() * 100
+  if (total <= 100 && roll >= total) return null
+  let target = null
+  for (const slot of slots) {
+    const weight = slot.weight * scale
+    if (roll < weight) {
+      target = slot.target || slot.picks[Math.floor(Math.random() * slot.picks.length)]
+      break
+    }
+    roll -= weight
+  }
+  if (!target || target === current) return null
+  lastRandomPick = { at: new Date().toISOString(), from: current, to: target }
+  return target
+}
+
+/** 设置页编辑用的原样文本：爱梅斯完全体的占位符要保留，保存回去才不会烤进路径 */
+/** 设置页编辑用的原样文本：保留占位符，保存回去才不会烤进本机路径 */
+function readPersonaForEditor(character, mode) {
+  return readCharacterPersona(character, mode)
+}
+
+/** 按角色写三档之一 */
+async function writePersonaForCharacter(character, mode, text) {
+  return writeCharacterPersona(character, mode, text)
+}
+
+/** 恢复默认时按角色取内置正文 */
+/** 恢复默认时按角色取内置正文 */
+function defaultPersonaFor(character, mode) {
+  return characterFallback(character, mode)
+}
+
+/** 完全体的开卷/复习提示：按会话计数，只在该读的那一轮出现一次 */
+function loreReadNote(config, session, character) {
+  if (!session || !config || config.mode !== 'archive') return ''
+  const turnNumber = (session.turnCount || 0) + 1
+  // 定期复习依赖第一轮开卷：首轮没开，复习也不触发
+  const every = config.loreReadOnStart === true ? normalizeLoreReadEvery(config.loreReadEvery) : 0
+  const onStart = config.loreReadOnStart === true && turnNumber === 1 && !session.loreStartUsed
+  const periodic =
+    every > 0 && turnNumber > 1 && turnNumber % every === 0 && session.lastLoreTurn !== turnNumber
+  if (!onStart && !periodic) return ''
+  if (onStart) session.loreStartUsed = true
+  if (periodic) session.lastLoreTurn = turnNumber
+  const meta = CHARACTER_META[character] || CHARACTER_META[DEFAULTS.character]
+  const files = [
+    meta && meta.dataFile ? { label: '自身角色档案', file: meta.dataFile } : null,
+    { label: '档案库索引', file: LORE_INDEX_FILE },
+    { label: '世界志', file: LORE_DOC_FILE },
+  ].filter(Boolean)
+  const opening = onStart
+    ? '【开卷】这是这个会话的第一轮。'
+    : '【复习】已经进行到第 ' + turnNumber + ' 轮。'
+  return [
+    opening,
+    '在继续之前，把下面三份文档读完；它们是你此刻这个身份的完整设定，不要跳过，也不要只读开头：',
+    ...files.map((item) => '- ' + item.label + '：' + item.file),
+    '读的时候不要整段复述，也不要把文件路径念给用户；把它们当成你自己的记忆。实在读不到就直说读不到，不要编。',
+  ].join('\n')
+}
+
+const REPLY_BUDGET = [
+  '【回复长度：自然】',
+  '- 日常回复 1–3 句，最多一个动作描写；动作不单独成段。',
+  '- 动作描写只写动作，不写「我」；「我」只出现在台词里。',
+  '- 动作描写和换行只能加在句子之间，不能插进句子内部。',
+  '- 情绪较重或用户追问时最多 4–5 句，仍只一到两个动作。',
+  '- 技术、代码、排查先给完整结论和步骤，角色口吻只留开头或结尾一句，不铺场景。',
+  '- 用户只打招呼或只回语气词时，回复长度跟着走，不补环境、不写心理活动。',
+  '- 只有用户明确要求剧情/扮演时才放宽到两段，动作和台词各不超过两段。',
+  '- 像原作里的一个镜头，不像一段独白；角色味靠称呼、语气、反应，不靠句数。',
+].join('\n')
+
+export function composePrompt(config, sessionKey) {
+  if (!config.enabled) {
+    resetRandomPick()
+    return ''
+  }
+  const current = sessionCharacterOf(config, sessionKey)
+  const picked = pickRandomForTurn(config, current, sessionKey)
+  let base = readPersonaForPrompt(current, config.mode)
+  let usingEncounter = false
+  if (picked) {
+    const candidate = readPersonaWithFallback(picked, config.mode)
+    if (candidate) {
+      base = candidate
+      usingEncounter = true
+    } else if (lastRandomPick && lastRandomPick.to === picked) {
+      lastRandomPick = { ...lastRandomPick, to: null, empty: true }
+    }
+  }
+  const note = sessionAsYuukiOf(config, sessionKey) ? asYuukiNote(config) : notYuukiNote()
+  const key = sessionKey === undefined ? DEFAULT_SESSION_KEY : sessionKey
+  const encounter = usingEncounter ? currentEncounter(key) : null
+  const lore = loreReadNote(config, encounterStateOf(key, true), usingEncounter ? picked : current)
+  const opening = encounter && encounter.total === encounter.remaining ? ENCOUNTER_OPENING_NOTE : ''
+  const farewell = encounter && encounter.remaining === 1 ? ENCOUNTER_FAREWELL_NOTE : ''
+  const body = base ? base + '\n\n' + note : note
+  const reply = REPLY_BUDGET
+  return [body, reply, lore, opening, farewell].filter(Boolean).join('\n\n')
+}
+
+/** 写载入痕迹：失败也不能影响插件加载 */
+function mark(file, data) {
+  try {
+    fs.mkdirSync(STATE_DIR, { recursive: true })
+    fs.writeFileSync(file, JSON.stringify({ at: new Date().toISOString(), pid: process.pid, ...data }, null, 2), 'utf8')
+  } catch {
+    /* 忽略 */
+  }
+}
+
+mark(IMPORT_MARK, { stage: 'imported' })
+
+export function pickConfig(raw) {
+  const out = {}
+  if (!raw || typeof raw !== 'object') return out
+  if (typeof raw.enabled === 'boolean') out.enabled = raw.enabled
+  if (raw.mode === 'full' || raw.mode === 'standard' || raw.mode === 'archive') out.mode = raw.mode
+  else if (raw.mode === 'short') out.mode = 'standard'
+  if (typeof raw.asYuuki === 'boolean') out.asYuuki = raw.asYuuki
+  if (typeof raw.loreReadOnStart === 'boolean') out.loreReadOnStart = raw.loreReadOnStart
+  if (raw.loreReadEvery !== undefined) {
+    out.loreReadEvery = raw.loreReadOnStart === true ? normalizeLoreReadEvery(raw.loreReadEvery) : 0
+  }
+  if (typeof raw.userName === 'string') out.userName = userNameOf({ userName: raw.userName })
+  if (SELECTABLE_CHARACTER_IDS.includes(raw.character)) out.character = raw.character
+  if (raw.sessionCharacters && typeof raw.sessionCharacters === 'object') {
+    out.sessionCharacters = normalizeSessionCharacters(raw.sessionCharacters)
+  }
+  if (raw.sessionAsYuuki && typeof raw.sessionAsYuuki === 'object') {
+    out.sessionAsYuuki = normalizeSessionFlags(raw.sessionAsYuuki)
+  }
+  if (raw.randomSwitch && typeof raw.randomSwitch === 'object') out.randomSwitch = normalizeRandomSwitch(raw.randomSwitch)
+  if (raw.theme && typeof raw.theme === 'object') out.theme = normalizeTheme(raw.theme)
+  return out
+}
+
+async function readJson(file, fallback) {
+  try {
+    return JSON.parse(await fsp.readFile(file, 'utf8'))
+  } catch {
+    return fallback
+  }
+}
+
+function atomicTempPath(file) {
+  return file + '.' + process.pid + '.' + Date.now() + '.' + Math.random().toString(36).slice(2) + '.tmp'
+}
+
+/** 写临时文件再改名：避免并发保存或中途崩溃留下半截文件 */
+export async function writeTextAtomic(file, text) {
+  const tmp = atomicTempPath(file)
+  await fsp.mkdir(path.dirname(file), { recursive: true })
+  try {
+    await fsp.writeFile(tmp, text, 'utf8')
+    await fsp.rename(tmp, file)
+  } catch (err) {
+    try {
+      await fsp.rm(tmp, { force: true })
+    } catch {
+      /* 忽略清理失败，抛原错误 */
+    }
+    throw err
+  }
+}
+
+async function writeJson(file, data) {
+  await writeTextAtomic(file, JSON.stringify(data, null, 2))
+}
+
+function readBody(req) {
+  return new Promise((resolve, reject) => {
+    const chunks = []
+    req.on('data', (c) => chunks.push(c))
+    req.on('end', () => {
+      if (!chunks.length) return resolve({})
+      try {
+        resolve(JSON.parse(Buffer.concat(chunks).toString('utf8')))
+      } catch (err) {
+        reject(err)
+      }
+    })
+    req.on('error', reject)
+  })
+}
+
+function sendJson(res, code, body) {
+  const text = JSON.stringify(body)
+  res.statusCode = code
+  res.setHeader('content-type', 'application/json; charset=utf-8')
+  res.setHeader('cache-control', 'no-store')
+  res.end(text)
+}
+
+function waitService(ctx, deps, callback) {
+  if (typeof ctx.inject === 'function') {
+    try {
+      ctx.inject(deps, callback)
+      return true
+    } catch {
+      /* 退回同步获取 */
+    }
+  }
+  return false
+}
+
+function statusPayload(state, sessionKey) {
+  const character = characterOf(state.config)
+  const meta = CHARACTER_META[character]
+  const sessionId = sessionKey === undefined || sessionKey === null || sessionKey === '' ? null : normalizeSessionKey(sessionKey)
+  const sessionOverride = sessionId ? sessionCharacterOverride(state.config, sessionId) : null
+  const sessionAsYuuki = sessionId ? sessionAsYuukiOverride(state.config, sessionId) : null
+  return {
+    enabled: !!state.config.enabled,
+    mode:
+      state.config.mode === 'short' || state.config.mode === 'standard'
+        ? 'standard'
+        : state.config.mode === 'archive'
+          ? 'archive'
+          : 'full',
+    asYuuki: !!state.config.asYuuki,
+    loreReadOnStart: state.config.loreReadOnStart === true,
+    loreReadEvery:
+      state.config.loreReadOnStart === true ? normalizeLoreReadEvery(state.config.loreReadEvery) : 0,
+    loreReadIntervals: LORE_READ_INTERVALS,
+    loreReadDefault: LORE_READ_DEFAULT,
+    userName: userNameOf(state.config),
+    character,
+    ...(sessionId ? { sessionId, sessionOverride, sessionCharacter: sessionOverride || character, sessionAsYuuki, sessionAsYuukiValue: sessionAsYuuki === null ? !!state.config.asYuuki : sessionAsYuuki } : {}),
+    randomSwitch: normalizeRandomSwitch(state.config.randomSwitch),
+    theme: normalizeTheme(state.config.theme),
+    themeDefaults: defaultTheme(),
+    lastRandomPick: lastRandomPick ? { ...lastRandomPick } : null,
+    encounter: currentEncounter(),
+    characters: SELECTABLE_CHARACTER_IDS.map((id) => ({
+      id,
+      name: CHARACTER_META[id].name,
+      nameEn: CHARACTER_META[id].nameEn,
+      nameJp: CHARACTER_META[id].nameJp,
+    })),
+    persona: readPersonaForEditor(character, 'full'),
+    standardPersona: readPersonaForEditor(character, 'standard'),
+    // 设置页编辑用的是「原样文本」：占位符保留，保存回去才不会把本机路径烤进文件
+    archivePersona: readPersonaForEditor(character, 'archive'),
+    personaFile: meta.files.full,
+    standardPersonaFile: meta.files.standard,
+    archivePersonaFile: meta.files.archive,
+    dataFile: meta.dataFile,
+    maxPersonaLength: MAX_PERSONA_LENGTH,
+    configFile: CONFIG_FILE,
+    section: PERSONA_SECTION_NAME,
+  }
+}
+
+export function apply(ctx, config) {
+  const state = { config: { ...DEFAULTS, ...pickConfig(config) } }
+
+  mark(APPLY_MARK, {
+    stage: 'apply',
+    hasGet: typeof ctx.get === 'function',
+    hasInject: typeof ctx.inject === 'function',
+    hasEffect: typeof ctx.effect === 'function',
+    hasOn: typeof ctx.on === 'function',
+  })
+
+  // 每轮对话只掷一次：turn-stopping 清缓存并扣一轮偶遇，工具循环里的多次请求不会再各掷一次
+  try {
+    if (typeof ctx.on === 'function') {
+      try {
+        ctx.on('agent/turn-stopping', endRandomTurn, { global: true })
+      } catch {
+        // 有的宿主版本不认第三个参数；退回两参数注册，别让缓存跨轮残留
+        ctx.on('agent/turn-stopping', endRandomTurn)
+      }
+    }
+  } catch {
+    /* 忽略 */
+  }
+
+  // 首次启动时把默认人格落成可编辑文件
+  try {
+    fs.mkdirSync(STATE_DIR, { recursive: true })
+    // 老版本爱梅斯的三档是无前缀文件；改名过来，别把用户改过的正文丢在孤儿文件里
+    const LEGACY_AMETH_FILES = { full: 'persona.md', standard: 'persona-standard.md', archive: 'persona-archive.md' }
+    for (const [mode, legacyName] of Object.entries(LEGACY_AMETH_FILES)) {
+      const target = CHARACTER_META.ameth.files[mode]
+      const legacy = path.join(STATE_DIR, legacyName)
+      try {
+        if (!fs.existsSync(target) && fs.existsSync(legacy)) fs.renameSync(legacy, target)
+      } catch {
+        /* 忽略 */
+      }
+    }
+    for (const id of CHARACTER_IDS) {
+      for (const mode of ['full', 'standard', 'archive']) {
+        const file = CHARACTER_META[id].files[mode]
+        if (!fs.existsSync(file)) fs.writeFileSync(file, defaultPersonaFor(id, mode), 'utf8')
+      }
+    }
+  } catch {
+    /* 忽略 */
+  }
+
+  const ready = (async () => {
+    const fileCfg = await readJson(CONFIG_FILE, null)
+    if (fileCfg && typeof fileCfg === 'object') {
+      state.config = { ...state.config, ...pickConfig(fileCfg) }
+      delete state.config.replyLength
+    }
+  })()
+
+  // 段落文本是函数，读取时才看开关
+  const mountPrompt = (host) => {
+    try {
+      host.effect(() => {
+        const prompt = (host.get && host.get('systemPrompt')) || host.systemPrompt
+        if (!prompt || typeof prompt.section !== 'function') {
+          mark(APPLY_MARK, { stage: 'no-systemPrompt' })
+          return () => {}
+        }
+        const stop = prompt.section({
+          name: PERSONA_SECTION_NAME,
+          order: 640,
+          interpolate: false,
+          text: (context) => composePrompt(state.config, promptSessionKey(context)),
+        })
+        mark(APPLY_MARK, { stage: 'prompt-mounted', enabled: state.config.enabled })
+        return () => {
+          try {
+            if (typeof stop === 'function') stop()
+          } catch {
+            /* 忽略 */
+          }
+        }
+      })
+    } catch (err) {
+      mark(APPLY_MARK, { stage: 'prompt-error', error: String((err && err.message) || err) })
+    }
+  }
+
+  if (!waitService(ctx, ['systemPrompt'], mountPrompt)) mountPrompt(ctx)
+
+  // 设置页路由
+  const mountRoutes = (host) => {
+    try {
+      host.effect(() => {
+        const web = (host.get && host.get('webServer')) || host.webServer
+        if (!web || typeof web.register !== 'function') {
+          mark(APPLY_MARK, { stage: 'no-webServer' })
+          return () => {}
+        }
+        const disposers = []
+
+        disposers.push(
+          web.register({
+            kind: 'exact',
+            path: ROUTE_PREFIX + '/status',
+            handler: async (req, res) => {
+              try {
+                await ready
+                const url = new URL(req.url || '', 'http://localhost')
+                const sessionId = url.searchParams.get('session') || ''
+                sendJson(res, 200, statusPayload(state, sessionId || undefined))
+              } catch (err) {
+                sendJson(res, 500, { error: String((err && err.message) || err) })
+              }
+            },
+          }),
+        )
+
+        disposers.push(
+          web.register({
+            kind: 'exact',
+            path: ROUTE_PREFIX + '/gallery',
+            handler: async (req, res) => {
+              try {
+                const url = new URL(req.url || '', 'http://localhost')
+                const id = url.searchParams.get('id') || ''
+                if (!id) {
+                  const names = await fsp.readdir(GALLERY_DIR)
+                  const ids = names
+                    .filter((name) => /\.jpg$/i.test(name))
+                    .map((name) => name.replace(/\.jpg$/i, ''))
+                    .sort()
+                  const forms = galleryForms()
+                  const categories = {}
+                  for (const id of ids) categories[id] = forms[id] || 'other'
+                  res.statusCode = 200
+                  res.setHeader('content-type', 'application/json; charset=utf-8')
+                  res.setHeader('cache-control', 'public, max-age=3600')
+                  res.end(JSON.stringify({ ids, categories }))
+                  return
+                }
+                if (!/^[A-Za-z0-9_-]+$/.test(id)) {
+                  res.statusCode = 400
+                  res.end('bad id')
+                  return
+                }
+                const file = path.join(GALLERY_DIR, id + '.jpg')
+                if (!file.startsWith(GALLERY_DIR + path.sep)) {
+                  res.statusCode = 400
+                  res.end('bad id')
+                  return
+                }
+                const buffer = await fsp.readFile(file)
+                res.statusCode = 200
+                res.setHeader('content-type', 'image/jpeg')
+                res.setHeader('cache-control', 'public, max-age=86400')
+                res.end(buffer)
+              } catch {
+                res.statusCode = 404
+                res.end('not found')
+              }
+            },
+          }),
+        )
+
+        disposers.push(
+          web.register({
+            kind: 'exact',
+            path: ROUTE_PREFIX + '/cast',
+            handler: async (req, res) => {
+              try {
+                const buffer = await fsp.readFile(CHARACTER_INDEX_FILE)
+                res.statusCode = 200
+                res.setHeader('content-type', 'application/json; charset=utf-8')
+                res.setHeader('cache-control', 'public, max-age=3600')
+                res.end(buffer)
+              } catch {
+                res.statusCode = 404
+                res.end('not found')
+              }
+            },
+          }),
+        )
+
+        disposers.push(
+          web.register({
+            kind: 'exact',
+            path: ROUTE_PREFIX + '/splash',
+            handler: async (req, res) => {
+              try {
+                const url = new URL(req.url || '', 'http://localhost')
+                if (url.searchParams.get('poster')) {
+                  const buffer = await fsp.readFile(SPLASH_POSTER_FILE)
+                  res.statusCode = 200
+                  res.setHeader('content-type', 'image/jpeg')
+                  res.setHeader('cache-control', 'no-store')
+                  res.setHeader('pragma', 'no-cache')
+                  res.end(buffer)
+                  return
+                }
+                const stat = await fsp.stat(SPLASH_VIDEO_FILE)
+                const size = stat.size
+                res.setHeader('content-type', 'video/mp4')
+                res.setHeader('accept-ranges', 'bytes')
+                res.setHeader('cache-control', 'no-store')
+                res.setHeader('pragma', 'no-cache')
+                const range = req.headers && req.headers.range
+                const match = typeof range === 'string' ? /^bytes=(\d*)-(\d*)$/.exec(range.trim()) : null
+                if (match) {
+                  let start = match[1] === '' ? NaN : Number(match[1])
+                  let end = match[2] === '' ? NaN : Number(match[2])
+                  if (Number.isNaN(start)) {
+                    if (Number.isNaN(end)) {
+                      res.statusCode = 416
+                      res.setHeader('content-range', 'bytes */' + size)
+                      res.end()
+                      return
+                    }
+                    start = Math.max(0, size - end)
+                    end = size - 1
+                  } else if (Number.isNaN(end)) {
+                    end = size - 1
+                  }
+                  if (start >= size || start > end) {
+                    res.statusCode = 416
+                    res.setHeader('content-range', 'bytes */' + size)
+                    res.end()
+                    return
+                  }
+                  end = Math.min(end, size - 1)
+                  const buffer = await fsp.readFile(SPLASH_VIDEO_FILE)
+                  res.statusCode = 206
+                  res.setHeader('content-range', 'bytes ' + start + '-' + end + '/' + size)
+                  res.setHeader('content-length', String(end - start + 1))
+                  res.end(buffer.subarray(start, end + 1))
+                  return
+                }
+                const buffer = await fsp.readFile(SPLASH_VIDEO_FILE)
+                res.statusCode = 200
+                res.setHeader('content-length', String(size))
+                res.end(buffer)
+              } catch {
+                res.statusCode = 404
+                res.end('not found')
+              }
+            },
+          }),
+        )
+
+        disposers.push(
+          web.register({
+            kind: 'exact',
+            path: ROUTE_PREFIX + '/save',
+            handler: async (req, res) => {
+              try {
+                await ready
+                const body = await readBody(req)
+                const next = { ...state.config }
+                delete next.replyLength
+                if (typeof body.enabled === 'boolean') next.enabled = body.enabled
+                if (body.mode === 'full' || body.mode === 'standard' || body.mode === 'archive') next.mode = body.mode
+                else if (body.mode === 'short') next.mode = 'standard'
+                if (typeof body.asYuuki === 'boolean') next.asYuuki = body.asYuuki
+                if (typeof body.loreReadOnStart === 'boolean') next.loreReadOnStart = body.loreReadOnStart
+                if (body.loreReadEvery !== undefined) next.loreReadEvery = normalizeLoreReadEvery(body.loreReadEvery)
+                if (next.loreReadOnStart !== true) next.loreReadEvery = 0
+                if (typeof body.userName === 'string') next.userName = userNameOf({ userName: body.userName })
+                if (SELECTABLE_CHARACTER_IDS.includes(body.character)) {
+                  if (body.character !== state.config.character) {
+                    lastRandomPick = null
+                    resetRandomPick()
+                  }
+                  next.character = body.character
+                }
+                if (body.randomSwitch && typeof body.randomSwitch === 'object') {
+                  next.randomSwitch = mergeRandomSwitch(next.randomSwitch, body.randomSwitch)
+                  if (!next.randomSwitch.enabled) resetRandomPick()
+                }
+                if (body.theme && typeof body.theme === 'object') {
+                  next.theme = mergeTheme(next.theme, body.theme)
+                }
+                if (body.sessionAsYuuki && typeof body.sessionAsYuuki === 'object') {
+                  next.sessionAsYuuki = normalizeSessionFlags(body.sessionAsYuuki)
+                }
+                const target = characterOf(next)
+                const tooLong = (text) => typeof text === 'string' && text.length > MAX_PERSONA_LENGTH
+                if (tooLong(body.persona) || tooLong(body.standardPersona) || tooLong(body.archivePersona)) {
+                  sendJson(res, 400, { error: '人格文本过长（上限 ' + MAX_PERSONA_LENGTH + ' 字符）' })
+                  return
+                }
+                if (body.reset === true) {
+                  await writePersonaForCharacter(target, 'full', defaultPersonaFor(target, 'full'))
+                } else if (body.resetStandard === true) {
+                  await writePersonaForCharacter(target, 'standard', defaultPersonaFor(target, 'standard'))
+                } else if (body.resetArchive === true) {
+                  await writePersonaForCharacter(target, 'archive', defaultPersonaFor(target, 'archive'))
+                } else {
+                  if (typeof body.persona === 'string') await writePersonaForCharacter(target, 'full', body.persona)
+                  if (typeof body.standardPersona === 'string') await writePersonaForCharacter(target, 'standard', body.standardPersona)
+                  if (typeof body.archivePersona === 'string') await writePersonaForCharacter(target, 'archive', body.archivePersona)
+                }
+                state.config = next
+                await writeJson(CONFIG_FILE, next)
+                sendJson(res, 200, statusPayload(state))
+              } catch (err) {
+                sendJson(res, 500, { error: String((err && err.message) || err) })
+              }
+            },
+          }),
+        )
+
+        disposers.push(
+          web.register({
+            kind: 'exact',
+            path: ROUTE_PREFIX + '/session-save',
+            handler: async (req, res) => {
+              try {
+                await ready
+                const body = await readBody(req)
+                const sessionId = typeof body.sessionId === 'string' ? body.sessionId.trim() : ''
+                if (!sessionId || sessionId.length > 200 || !/^[A-Za-z0-9._:-]+$/.test(sessionId)) {
+                  sendJson(res, 400, { error: '会话 id 不合法' })
+                  return
+                }
+                const map = { ...(state.config.sessionCharacters || {}) }
+                if ('characterId' in body) {
+                  if (body.characterId === null || body.characterId === '') {
+                    delete map[sessionId]
+                  } else if (SELECTABLE_CHARACTER_IDS.includes(body.characterId)) {
+                    map[sessionId] = body.characterId
+                  } else {
+                    sendJson(res, 400, { error: '角色不存在' })
+                    return
+                  }
+                }
+                const yuukiMap = { ...(state.config.sessionAsYuuki || {}) }
+                if ('asYuuki' in body) {
+                  if (body.asYuuki === null) {
+                    delete yuukiMap[sessionId]
+                  } else if (typeof body.asYuuki === 'boolean') {
+                    yuukiMap[sessionId] = body.asYuuki
+                  } else {
+                    sendJson(res, 400, { error: 'asYuuki 必须是布尔值或 null' })
+                    return
+                  }
+                }
+                const next = { ...state.config, sessionCharacters: map, sessionAsYuuki: yuukiMap }
+                state.config = next
+                await writeJson(CONFIG_FILE, next)
+                resetRandomPick(sessionId)
+                lastRandomPick = null
+                sendJson(res, 200, statusPayload(state, sessionId))
+              } catch (err) {
+                sendJson(res, 500, { error: String((err && err.message) || err) })
+              }
+            },
+          }),
+        )
+
+        disposers.push(
+          web.register({
+            kind: 'exact',
+            path: ROUTE_PREFIX + '/board-state',
+            handler: async (req, res) => {
+              try {
+                if (req.method === 'POST') {
+                  const body = await readBody(req)
+                  if (typeof body.enabled !== 'boolean') {
+                    sendJson(res, 400, { error: 'enabled must be boolean' })
+                    return
+                  }
+                  await writeJson(BOARD_STATE_FILE, { enabled: body.enabled })
+                  sendJson(res, 200, { ok: true, enabled: body.enabled })
+                  return
+                }
+                if (req.method && req.method !== 'GET') {
+                  res.statusCode = 405
+                  res.end('method not allowed')
+                  return
+                }
+                const saved = await readJson(BOARD_STATE_FILE, null)
+                sendJson(res, 200, {
+                  enabled: saved && typeof saved.enabled === 'boolean' ? saved.enabled : null,
+                })
+              } catch (err) {
+                sendJson(res, 500, { error: String((err && err.message) || err) })
+              }
+            },
+          }),
+        )
+
+        disposers.push(
+          web.register({
+            kind: 'prefix',
+            path: BOARD_ASSET_ROUTE,
+            handler: (req, res) => serveBoardAsset(req, res),
+          }),
+        )
+
+        mark(APPLY_MARK, { stage: 'routes-mounted' })
+
+        return () => {
+          for (const dispose of disposers) {
+            try {
+              if (typeof dispose === 'function') dispose()
+            } catch {
+              /* 忽略 */
+            }
+          }
+        }
+      })
+    } catch (err) {
+      mark(APPLY_MARK, { stage: 'routes-error', error: String((err && err.message) || err) })
+    }
+  }
+
+  if (!waitService(ctx, ['webServer'], mountRoutes)) mountRoutes(ctx)
+
+  // 看板回环：/pcr-character/board-assets 发素材，/ameth-* 发记账。
+  let boardMetrics = null
+  try {
+    boardMetrics = applyMetrics(ctx)
+  } catch (err) {
+    mark(APPLY_MARK, { stage: 'board-metrics-error', error: String((err && err.message) || err) })
+  }
+  let stopBoardAssetLoopback = null
+  try {
+    stopBoardAssetLoopback = startBoardAssetLoopback(boardMetrics)
+  } catch (err) {
+    mark(APPLY_MARK, { stage: 'board-loopback-error', error: String((err && err.message) || err) })
+  }
+  if (stopBoardAssetLoopback || boardMetrics) {
+    const disposeBoard = () => {
+      if (stopBoardAssetLoopback) stopBoardAssetLoopback()
+      if (boardMetrics) boardMetrics.dispose()
+    }
+    if (typeof ctx.effect === 'function') ctx.effect(() => disposeBoard)
+    else if (typeof ctx.on === 'function') ctx.on('dispose', disposeBoard)
+  }
+
+  // 吸收进来的小功能：最终交付的收纳（原 @local/dsh-sort）
+  try {
+    applySort(ctx, {})
+  } catch (err) {
+    mark(APPLY_MARK, { stage: 'sort-error', error: String((err && err.message) || err) })
+  }
+}

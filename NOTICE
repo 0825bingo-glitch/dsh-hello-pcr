@@ -1,0 +1,14 @@
+# 素材与版权声明
+
+本仓库的**代码**（`index.js`、`client.js`、`lib/`、`board/src/` 等）以 MIT 许可发布，见 `LICENSE`。
+
+下列内容**不在** MIT 许可范围内：
+
+- `board/assets/spine/` 下的角色立绘、骨骼与动画资源
+- `lore/` 下的剧情文本、CG、图鉴卡面
+- `lore/assets/splash.mp4`、`lore/assets/splash-poster.jpg`
+- 以及任何来自《プリンセスコネクト！Re:Dive》的文本、图像、音频
+
+这些素材版权归 Cygames, Inc. 及原权利人所有。本仓库仅以非商业同人方式引用，不主张任何权利，也不随代码许可授予再分发权。若权利人提出异议，将立即移除相关素材。
+
+使用者请自行遵守所在地区法律与权利人的使用条款。

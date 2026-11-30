@@ -1,0 +1,10 @@
+# pcr-character bundle patch（插件显示名：Hello~PCR~）
+#
+# 必须是顶层数组：每个元素是一条 loader patch（insert / patch / disable）。
+# 之前写成顶层 mapping（直接 insert: ...），宿主校验失败，启动时会被直接拒绝加载。
+#
+# 宿主半（exports "."）注册 systemPrompt 段落，浏览器半（exports "./client"）
+# 渲染「设置 → Hello~PCR~」面板。
+- insert:
+    - id: pcr-character
+      name: 'dsh-hello-pcr'
