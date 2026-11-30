@@ -18460,6 +18460,10 @@ function amethPlugin(React, SP, boardPaletteFor, storage) {
   var WB_DAILY_WARN_KEY = 'ameth.companion.wbDailyWarn.v1';   // WorkBuddy 今日总饭量提醒：{ date }
   var WB_BALANCE_WARN_KEY = 'ameth.companion.wbBalanceWarn.v1'; // WorkBuddy 白饭不足提醒：{ date, low }
   var STILL_BASE_PHYS = 480;                    // 立绘 100% 时的物理高度
+  // 立绘三件套第一次要由宿主去源站补下载；这段单独等，别算进 boot 的 15 秒上限。
+  var STILL_WARM_MS = 60000;
+  // 失败提示只挂一会儿：err 会压住气泡和演出，粘住就等于整块看板点不动。
+  var ERR_HINT_MS = 8000;
   // 授权/失败是「会话名 + 固定状态 + 角色台词」三行；没有台词时只显示前两行。
   var APPROVAL_WAIT_TEXT = '正在等待授权';
 var QUESTION_WAIT_TEXT = '想听你的选择';
@@ -18940,6 +18944,23 @@ var QUESTION_WAIT_TEXT = '想听你的选择';
       }
       step(0);
     });
+  }
+
+  // 立绘三件套（skel/atlas/png）第一次要由宿主去源站补下载。
+  // 先单独把它们要一遍，下载完再进 boot —— boot 的 15 秒就只算本地解码，
+  // 慢网下最多是「多等一会儿」，不会再变成「加载超时 + 一块空画布」。
+  function warmStillAssets(id) {
+    if (!id) return Promise.resolve(false);
+    var rels = ['still/' + id + '.skel', 'still/' + id + '.atlas', 'still/' + id + '.png'];
+    var all = Promise.all(rels.map(function (rel) {
+      return assetGet(rel, 'no-cache').then(function () { return true; }).catch(function () { return false; });
+    })).then(function (list) {
+      // Promise.all 交出来的是数组，不是 true；不折成布尔的话这里永远判失败。
+      for (var i = 0; i < list.length; i++) { if (list[i] !== true) return false; }
+      return true;
+    });
+    var timer = new Promise(function (resolve) { setTimeout(function () { resolve(false); }, STILL_WARM_MS); });
+    return Promise.race([all, timer]).then(function (v) { return v === true; });
   }
 
   // ---------- 中文名 ----------
@@ -19494,6 +19515,36 @@ var QUESTION_WAIT_TEXT = '想听你的选择';
     var errState = React.useState(null);
     var err = errState[0];
     var setErr = errState[1];
+    // 错误提示的自动撤牌计时器：err 只是「提示 + 短暂停摆」，不是永久死状态。
+    var errTimerRef = React.useRef(0);
+
+    // 提示一条错误，过一会儿自己撤掉；任何新的操作也会把它顶掉。
+    function failHint(msg) {
+      if (errTimerRef.current) { clearTimeout(errTimerRef.current); errTimerRef.current = 0; }
+      setErr(msg);
+      errTimerRef.current = setTimeout(function () {
+        errTimerRef.current = 0;
+        setErr(null);
+      }, ERR_HINT_MS);
+    }
+
+    // 立绘素材补齐失败：撤加载牌、回滚选中项、清换挡锚点。
+    // 一次下载失败绝不允许把看板锁死：错误挂 ERR_HINT_MS 就撤，点一下人物即重试。
+    function rollbackWarm(prevStill, prevMode) {
+      setWarmNote('');
+      setBusy(false);
+      if (prevStill !== undefined) { setStillId(prevStill); writeJSON(STILL_KEY, prevStill); }
+      if (prevMode) { setMode(prevMode); writeJSON(MODE_KEY, prevMode); }
+      anchorRef.current = null;
+      if (busyAnchorRef) busyAnchorRef.current = null;
+      failHint('立绘素材下载失败或超时，请再试一次');
+    }
+
+    // 立绘素材首次下载的提示：下载在 boot 之外等，牌子上的字要跟着变，
+    // 否则慢网时只剩一个不动的「加载中…」，看着像卡死。
+    var warmNoteState = React.useState('');
+    var warmNote = warmNoteState[0];
+    var setWarmNote = warmNoteState[1];
 
     // 角色按钮专用的独立选择菜单。
     var pickerState = React.useState(false);
@@ -20423,7 +20474,7 @@ var QUESTION_WAIT_TEXT = '想听你的选择';
           setPos(prevPos);
         }
         setBusy(false);
-        setErr('加载失败：' + (e && e.message ? e.message : e));
+        failHint('加载失败：' + (e && e.message ? e.message : e));
       }
       // dims/modeOverride 可选：换挡/切形态/换角色时立刻用新值启动，不等下一次渲染
       // （setMode/setScale/setUnitId 都要等重渲染，闭包里的 mode/CHAR_H/unitId 还是旧值）
@@ -20467,7 +20518,7 @@ var QUESTION_WAIT_TEXT = '想听你的选择';
           setPos(prevPos);
         }
         setBusy(false);
-        setErr('加载超时，请再试一次');
+        failHint('加载超时，请再试一次');
       }, 15000);
 
       var scene;
@@ -20684,7 +20735,7 @@ var QUESTION_WAIT_TEXT = '想听你的选择';
         .catch(function (e) {
           if (!alive) return;
           setBusy(false);
-          setErr('取清单失败：' + (e && e.message ? e.message : e));
+          failHint('取清单失败：' + (e && e.message ? e.message : e));
         });
       return function () { alive = false; };
     }, []);
@@ -21251,6 +21302,17 @@ var QUESTION_WAIT_TEXT = '想听你的选择';
         }
       }
       if (!d.moved) {
+        // 上一次加载失败时，点一下人物就是重试：先撤掉错误，再按当前形态重跑一次。
+        // 没有这一下，err 挂着会把气泡和演出全压住，看着就是「点不动」。
+        if (err) {
+          if (errTimerRef.current) { clearTimeout(errTimerRef.current); errTimerRef.current = 0; }
+          setErr(null);
+          setPickerOpen(false);
+          setLedgerOpen(false);
+          setActionOpen(false);
+          boot(unitsState[0]);
+          return;
+        }
         // 点一下：立绘播 2.5 秒害羞，小人播受伤；同时收起已经打开的独立菜单
         if (mode === 'still') {
           if (!busy) {
@@ -21567,30 +21629,40 @@ var QUESTION_WAIT_TEXT = '想听你的选择';
     function chooseStill(id) {
       if (busy || !id) return;
       // 换立绘 = 整场重启加载，锚点保持「底边中点」不动
+      var prevStill = stillId;
       anchorRef.current = captureAnchor();
       setStillId(id);
       writeJSON(STILL_KEY, id);
-      // 先清掉上一张立绘的画面与点击区：下载间隙里只显示「加载中」，不会新旧叠着
-      var sc = sceneApiRef.current;
-      if (sc && sc.clearCanvas) sc.clearCanvas();
-      setHitPath('');
-      setContent(null);
-      contentRef.current = null;
+      // 先把三件套下载好，旧画面一直留着；下载完才清场进 boot。
       // 不等重渲染：闭包里的 stillId 还是旧立绘，必须把新 id 显式交给 boot
       busyAnchorRef.current = anchorRef.current;
       busyBodyHRef.current = bodyHeightFor('still');
-      // 这里必须给全目标尺寸：只传 mode/still 会让 boot 读到 undefined 的 charH/w/h，
-      // 场景可能卡在建好之前，表现就是“切换后一直加载中、按钮栏/对话框掉到左下角”。
-      var dprS = (typeof window !== 'undefined' && window.devicePixelRatio) || 1;
-      var stHS = Math.round((STILL_BASE_PHYS / dprS) * scale);
-      var aspS = stillAspect > 0.2 ? stillAspect : 1.394;
-      boot(unitsState[0], {
-        mode: 'still',
-        still: id,
-        charH: stHS,
-        w: Math.round(stHS * aspS),
-        h: stHS,
-        anchor: 1
+      setBusy(true);
+      setErr(null);
+      setWarmNote('首次下载立绘素材，请稍候…');
+      warmStillAssets(id).catch(function () { return false; }).then(function (ok) {
+        setWarmNote('');
+        if (!ok) { rollbackWarm(prevStill); return; }
+        // 下载完了才清场：这一刻起旧图与新图不会叠在一起
+        if (!canvasRef.current) { setBusy(false); return; }
+        var sc = sceneApiRef.current;
+        if (sc && sc.clearCanvas) sc.clearCanvas();
+        setHitPath('');
+        setContent(null);
+        contentRef.current = null;
+        // 这里必须给全目标尺寸：只传 mode/still 会让 boot 读到 undefined 的 charH/w/h，
+        // 场景可能卡在建好之前，表现就是“切换后一直加载中、按钮栏/对话框掉到左下角”。
+        var dprS = (typeof window !== 'undefined' && window.devicePixelRatio) || 1;
+        var stHS = Math.round((STILL_BASE_PHYS / dprS) * scale);
+        var aspS = stillAspect > 0.2 ? stillAspect : 1.394;
+        boot(unitsState[0], {
+          mode: 'still',
+          still: id,
+          charH: stHS,
+          w: Math.round(stHS * aspS),
+          h: stHS,
+          anchor: 1
+        });
       });
       if (!pickerOpen) closeMenu();
     }
@@ -21609,16 +21681,27 @@ var QUESTION_WAIT_TEXT = '想听你的选择';
         // 绑对象：这一边是哪个角色哪个形态，另一边就跟着换 ——
         // 「可可萝·夏日小人 → 立绘」应该落到可可萝夏日的立绘，而不是默认那张
         var tgtStill = stillForUnit(names, unitId, units, stillId);
+        var prevMode = mode;
+        var prevStill = stillId;
         setStillId(tgtStill);
         writeJSON(STILL_KEY, tgtStill);
-        var stH = Math.round((STILL_BASE_PHYS / dprT) * scale);
-        boot(unitsState[0], {
-          mode: 'still',
-          still: tgtStill,
-          charH: stH,
-          w: Math.round(stH * (stillAspect > 0.2 ? stillAspect : 1.394)),
-          h: stH,
-          anchor: 1
+        // 同上：素材先落地，再进 boot；下载期间小人还在原处站着
+        setBusy(true);
+        setErr(null);
+        setWarmNote('首次下载立绘素材，请稍候…');
+        warmStillAssets(tgtStill).catch(function () { return false; }).then(function (ok) {
+          setWarmNote('');
+          if (!ok) { rollbackWarm(prevStill, prevMode); return; }
+          if (!canvasRef.current) { setBusy(false); return; }
+          var stH = Math.round((STILL_BASE_PHYS / dprT) * scale);
+          boot(unitsState[0], {
+            mode: 'still',
+            still: tgtStill,
+            charH: stH,
+            w: Math.round(stH * (stillAspect > 0.2 ? stillAspect : 1.394)),
+            h: stH,
+            anchor: 1
+          });
         });
       } else {
         var tgtUnitId = unitForStill(names, stillId);
@@ -23849,7 +23932,7 @@ var QUESTION_WAIT_TEXT = '想听你的选择';
         background: 'rgba(120,20,40,0.9)',
         color: '#ffe6f0', fontSize: '10px', pointerEvents: 'none', zIndex: 9999
       }
-    }, err) : null;
+    }, err + '（点人物重试）') : null;
 
     // 加载中：浮在人物原地（换挡锚点或旧位置），玻璃牌 + 转圈圈。
     // anchorRef 在动画帧里会被清空，所以换立绘/换角色要先把它抄进 ref，
@@ -23890,7 +23973,7 @@ var QUESTION_WAIT_TEXT = '想听你的选择';
             display: 'inline-block', animation: 'ameth-spin 0.9s linear infinite'
           }
         }),
-        '加载中…');
+        warmNote || '加载中…');
     }
 
     return renderRoot();
