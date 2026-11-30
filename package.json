@@ -1,6 +1,6 @@
 {
   "name": "dsh-hello-pcr",
-  "version": "1.1.4",
+  "version": "1.1.5",
   "private": false,
   "type": "module",
   "description": "公主连结Re!Dive的对话角色设定、DSH界面主题、会记账的看板娘。Princess Connect! Re:Dive dialogue character settings, DSH UI themes, and a bookkeeping board companion.",
