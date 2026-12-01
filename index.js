@@ -44,7 +44,16 @@ const THEME_PALETTES = ['ameth', 'tia', 'kokkoro', 'neneka', 'houou', 'kyaru', '
 const THEME_OVERLAY_COLORS = ['black', 'white']
 const THEME_ROTATION_SECONDS = [30, 60, 300, 600, 1800]
 const THEME_FORM_CATEGORIES = ['base', 'swim', 'festival', 'special', 'roleplay', 'other', 'self']
-const THEME_TEXT_COLORS = ['role', 'black', 'gray', 'white', 'red', 'orange', 'yellow', 'green', 'cyan', 'blue', 'purple']
+// 宿主校验和客户端 THEME_TEXT_COLORS 必须同一份名单：多一个 id 在客户端能选、到这儿被
+// normalizeTheme 打回 role，用户会看见颜色自己跳回去。
+const THEME_TEXT_COLORS = [
+  'role',
+  'black', 'gray', 'white',
+  'red', 'vermilion', 'orange', 'amber', 'yellow',
+  'lime', 'grass', 'emerald', 'green', 'spring', 'mint',
+  'cyan', 'sky', 'blue', 'royal', 'indigo',
+  'purple', 'violet', 'magenta', 'rose', 'sakura',
+]
 const THEME_LEGACY_BACKGROUNDS = { dream: '123001', forest: '105901', feast: '105801' }
 const THEME_DEFAULT_BACKGROUND = 'self'
 const THEME_DEFAULTS = {
@@ -56,6 +65,8 @@ const THEME_DEFAULTS = {
   rotationSeconds: 300,
   categories: ['swim'],
   textColor: 'role',
+  textColorSidebar: true,
+  textColorUser: true,
   overlay: 15,
   blur: 2,
   surfaceOpacity: 30,
@@ -250,6 +261,7 @@ export function normalizeTheme(raw) {
     if (picked.length) out.categories = picked
   }
   if (THEME_TEXT_COLORS.includes(raw.textColor)) out.textColor = raw.textColor
+  for (const k of ['textColorSidebar','textColorUser']) if (typeof raw[k] === 'boolean') out[k] = raw[k]
   out.overlay = themeNumber(raw.overlay, 0, 100, out.overlay)
   out.blur = themeNumber(raw.blur, 0, 24, out.blur)
   out.surfaceOpacity = themeNumber(raw.surfaceOpacity, 30, 100, out.surfaceOpacity)
@@ -275,6 +287,7 @@ export function mergeTheme(current, patch) {
     if (picked.length) out.categories = picked
   }
   if (THEME_TEXT_COLORS.includes(patch.textColor)) out.textColor = patch.textColor
+  for (const k of ['textColorSidebar','textColorUser']) if (typeof patch[k] === 'boolean') out[k] = patch[k]
   if (patch.overlay !== undefined) out.overlay = themeNumber(patch.overlay, 0, 100, out.overlay)
   if (patch.blur !== undefined) out.blur = themeNumber(patch.blur, 0, 24, out.blur)
   if (patch.surfaceOpacity !== undefined) out.surfaceOpacity = themeNumber(patch.surfaceOpacity, 30, 100, out.surfaceOpacity)

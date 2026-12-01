@@ -781,6 +781,30 @@ window.__ModuleLoader__.load({
         borderTop: '1px solid var(--dsw-alias-border-l1)',
       },
       themeRow: { display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' },
+      themeFold: { display: 'flex', flexDirection: 'column', gap: 6 },
+      foldHead: {
+        display: 'flex',
+        alignItems: 'center',
+        gap: 8,
+        width: '100%',
+        padding: '4px 6px',
+        borderRadius: 8,
+        border: '1px solid transparent',
+        background: 'transparent',
+        color: 'var(--dsw-alias-label-primary)',
+        fontFamily: 'inherit',
+        textAlign: 'left',
+        cursor: 'pointer',
+      },
+      foldCaret: {
+        fontSize: 11,
+        lineHeight: 1,
+        color: 'var(--dsw-alias-label-secondary)',
+        transition: 'transform 120ms ease',
+      },
+      foldValue: { fontSize: 12, color: 'var(--dsw-alias-label-secondary)' },
+      foldHint: { marginLeft: 'auto', fontSize: 11.5, color: 'var(--dsw-alias-label-tertiary)' },
+      colorGrid: { display: 'flex', flexWrap: 'wrap', gap: 6, paddingLeft: 20 },
       swatch: {
         width: 12,
         height: 12,
@@ -898,18 +922,38 @@ window.__ModuleLoader__.load({
     ]
     const THEME_ALL_CATEGORIES = THEME_CATEGORIES.map((item) => item.id)
     const THEME_TEXT_COLORS = [
-      { id: 'role', zh: '角色色', en: 'Role', swatch: null },
-      { id: 'black', zh: '黑色', en: 'Black', swatch: '#111111' },
-      { id: 'gray', zh: '灰色', en: 'Gray', swatch: '#808080' },
-      { id: 'white', zh: '白色', en: 'White', swatch: '#ffffff' },
-      { id: 'red', zh: '红色', en: 'Red', swatch: '#e5484d' },
-      { id: 'orange', zh: '橙色', en: 'Orange', swatch: '#f08c00' },
-      { id: 'yellow', zh: '黄色', en: 'Yellow', swatch: '#d4a017' },
-      { id: 'green', zh: '绿色', en: 'Green', swatch: '#2f9e44' },
-      { id: 'cyan', zh: '青色', en: 'Cyan', swatch: '#0c8599' },
-      { id: 'blue', zh: '蓝色', en: 'Blue', swatch: '#1c7ed6' },
-      { id: 'purple', zh: '紫色', en: 'Purple', swatch: '#7048e8' },
+      { id: 'role', zh: '角色色', en: 'Role', group: 'role', swatch: null },
+      { id: 'black', zh: '黑色', en: 'Black', group: 'mono', swatch: '#111111' },
+      { id: 'gray', zh: '灰色', en: 'Gray', group: 'mono', swatch: '#808080' },
+      { id: 'white', zh: '白色', en: 'White', group: 'mono', swatch: '#ffffff' },
+      { id: 'red', zh: '红色', en: 'Red', lightHex: '#c43140', group: 'color', swatch: '#e5484d' },
+      { id: 'vermilion', zh: '朱红', en: 'Vermilion', lightHex: '#a83e1e', group: 'color', swatch: '#d86441' },
+      { id: 'orange', zh: '橙色', en: 'Orange', lightHex: '#a35a00', group: 'color', swatch: '#f08c00' },
+      { id: 'amber', zh: '琥珀', en: 'Amber', lightHex: '#8a5a00', group: 'color', swatch: '#d89941' },
+      { id: 'yellow', zh: '黄色', en: 'Yellow', lightHex: '#7a5c00', group: 'color', swatch: '#d4a017' },
+      { id: 'lime', zh: '黄绿', en: 'Lime', lightHex: '#5c6e00', group: 'color', swatch: '#a3b62b' },
+      { id: 'grass', zh: '草绿', en: 'Grass', lightHex: '#3f7a00', group: 'color', swatch: '#75b62b' },
+      { id: 'emerald', zh: '翠绿', en: 'Emerald', lightHex: '#237a12', group: 'color', swatch: '#3db62b' },
+      { id: 'green', zh: '绿色', en: 'Green', lightHex: '#1f7a35', group: 'color', swatch: '#2f9e44' },
+      { id: 'spring', zh: '春绿', en: 'Spring', lightHex: '#0e7a4e', group: 'color', swatch: '#29ae76' },
+      { id: 'mint', zh: '薄荷', en: 'Mint', lightHex: '#0a7a68', group: 'color', swatch: '#24bca8' },
+      { id: 'cyan', zh: '青色', en: 'Cyan', lightHex: '#0a6b7d', group: 'color', swatch: '#0c8599' },
+      { id: 'sky', zh: '天蓝', en: 'Sky', lightHex: '#166a8f', group: 'color', swatch: '#248fbc' },
+      { id: 'blue', zh: '蓝色', en: 'Blue', lightHex: '#15609f', group: 'color', swatch: '#1c7ed6' },
+      { id: 'royal', zh: '宝蓝', en: 'Royal', darkHex: '#6c8cff', group: 'color', swatch: '#2f5ada' },
+      { id: 'indigo', zh: '靛蓝', en: 'Indigo', darkHex: '#8a8aff', group: 'color', swatch: '#2f2fda' },
+      { id: 'purple', zh: '紫色', en: 'Purple', darkHex: '#9b6cff', group: 'color', swatch: '#7048e8' },
+      { id: 'violet', zh: '紫罗兰', en: 'Violet', lightHex: '#8a2bb8', group: 'color', swatch: '#9b41d8' },
+      { id: 'magenta', zh: '品红', en: 'Magenta', lightHex: '#a828a8', group: 'color', swatch: '#d341d8' },
+      { id: 'rose', zh: '玫红', en: 'Rose', lightHex: '#b02b7d', group: 'color', swatch: '#d945a7' },
+      { id: 'sakura', zh: '樱粉', en: 'Sakura', lightHex: '#b62b5e', group: 'color', swatch: '#d9457b' },
     ]
+    const textSwatchFor = (item, scheme) =>
+      item && item.group === 'color'
+        ? scheme === 'light'
+          ? item.lightHex || item.swatch
+          : item.darkHex || item.swatch
+        : item.swatch
     const CHARACTER_JP_NAMES = {
       ameth: 'アメス',
       tia: 'ティア',
@@ -935,6 +979,8 @@ window.__ModuleLoader__.load({
       rotationSeconds: 300,
       categories: ['swim'],
       textColor: 'role',
+      textColorSidebar: true,
+      textColorUser: true,
       overlay: 15,
       blur: 2,
       surfaceOpacity: 30,
@@ -1516,6 +1562,7 @@ window.__ModuleLoader__.load({
         if (picked.length) out.categories = picked
       }
       if (THEME_TEXT_COLORS.some((item) => item.id === raw.textColor)) out.textColor = raw.textColor
+      for (const k of ['textColorSidebar','textColorUser']) if (typeof raw[k] === 'boolean') out[k] = raw[k]
       out.overlay = themeNumber(raw.overlay, 0, 100, out.overlay)
       out.blur = themeNumber(raw.blur, 0, 24, out.blur)
       out.surfaceOpacity = themeNumber(raw.surfaceOpacity, 30, 100, out.surfaceOpacity)
@@ -1563,9 +1610,12 @@ window.__ModuleLoader__.load({
               '  --dsw-alias-fill-strong: rgb(var(--pcr-subtle-rgb) / var(--pcr-elevated-alpha));',
               '  --dsw-alias-border-l1: ' + c.border1 + ';',
               '  --dsw-alias-border-l2: ' + c.border2 + ';',
-              '  --dsw-alias-label-primary: var(--pcr-text-color, ' + c.text + ');',
-              '  --dsw-alias-label-secondary: var(--pcr-text-color, ' + c.secondary + ');',
-              '  --dsw-alias-label-tertiary: var(--pcr-text-color, ' + c.tertiary + ');',
+              '  --pcr-plt-text: ' + c.text + ';',
+              '  --pcr-plt-secondary: ' + c.secondary + ';',
+              '  --pcr-plt-tertiary: ' + c.tertiary + ';',
+              '  --dsw-alias-label-primary: ' + c.text + ';',
+              '  --dsw-alias-label-secondary: ' + c.secondary + ';',
+              '  --dsw-alias-label-tertiary: ' + c.tertiary + ';',
               '  --dsw-alias-label-caption: ' + c.secondary + ';',
               '  --dsw-alias-label-dimmed: ' + c.tertiary + ';',
               '  --dsw-alias-label-primary-dimmed: color-mix(in srgb, ' + c.text + ' 84%, ' + c.base + ');',
@@ -1588,8 +1638,8 @@ window.__ModuleLoader__.load({
               '  --dsw-alias-bg-layer-1: rgb(var(--pcr-base-rgb) / var(--pcr-sidebar-alpha));',
               '  --dsw-alias-fill-subtle: rgb(var(--pcr-subtle-rgb) / var(--pcr-sidebar-alpha));',
               '  --dsw-alias-label-primary: ' + c.text + ';',
-              '  --dsw-alias-label-secondary: ' + c.secondary + ';',
-              '  --dsw-alias-label-tertiary: ' + c.tertiary + ';',
+              '  --dsw-alias-label-secondary: color-mix(in srgb, ' + c.secondary + ' 76%, ' + c.base + ');',
+              '  --dsw-alias-label-tertiary: color-mix(in srgb, ' + c.tertiary + ' 58%, ' + c.base + ');',
               '  --dsw-alias-label-caption: ' + c.secondary + ';',
               '  --dsw-alias-label-dimmed: ' + c.tertiary + ';',
               '  --dsw-alias-label-primary-dimmed: color-mix(in srgb, ' + c.text + ' 84%, ' + c.base + ');',
@@ -1687,10 +1737,9 @@ window.__ModuleLoader__.load({
       ':root[data-pcr-theme] body > span[style*="--dsw-specific-sidebar-fill"] {',
       '  --dsw-specific-sidebar-fill: transparent;',
       '}',
-      ':root[data-pcr-theme][data-pcr-text-custom],',
-      ':root[data-pcr-theme][data-pcr-text-custom] body,',
-      ':root[data-pcr-theme][data-pcr-text-custom] #root,',
-      ':root[data-pcr-theme][data-pcr-text-custom] #app {',
+      // The text color only paints the two areas that have a switch. Agent
+      // messages and the rest of the chrome keep the palette's own colors.
+      ':root[data-pcr-theme][data-pcr-text-custom]:not([data-pcr-tx-noside]) [class*="sidebarCol"] {',
       '  --dsw-alias-label-primary: var(--pcr-text-color);',
       '  --dsw-alias-label-secondary: color-mix(in srgb, var(--pcr-text-color) 76%, var(--pcr-base));',
       '  --dsw-alias-label-tertiary: color-mix(in srgb, var(--pcr-text-color) 58%, var(--pcr-base));',
@@ -1701,8 +1750,32 @@ window.__ModuleLoader__.load({
       '  --dsw-alias-label-deep-diving: color-mix(in srgb, var(--pcr-text-color) 88%, var(--pcr-base));',
       '  --dsw-alias-label-deep-diving-shimmer: color-mix(in srgb, var(--pcr-text-color) 58%, var(--pcr-base));',
       '}',
-      ':root[data-pcr-theme][data-pcr-text-custom] header[data-window-drag] button[class*="tabActive"] {',
-      '  color: var(--pcr-text-color);',
+      ':root[data-pcr-theme][data-pcr-text-custom]:not([data-pcr-tx-nouser]) [data-message-bubble] {',
+      '  --dsw-alias-label-primary: var(--pcr-text-color);',
+      '  --dsw-alias-label-secondary: color-mix(in srgb, var(--pcr-text-color) 76%, var(--pcr-base));',
+      '  --dsw-alias-label-tertiary: color-mix(in srgb, var(--pcr-text-color) 58%, var(--pcr-base));',
+      '  --dsw-alias-label-caption: color-mix(in srgb, var(--pcr-text-color) 68%, var(--pcr-base));',
+      '  --dsw-alias-label-dimmed: color-mix(in srgb, var(--pcr-text-color) 48%, var(--pcr-base));',
+      '  --dsw-alias-label-primary-dimmed: color-mix(in srgb, var(--pcr-text-color) 84%, var(--pcr-base));',
+      '  --dsw-alias-label-primary-bluish: color-mix(in srgb, var(--pcr-text-color) 72%, var(--pcr-accent));',
+      '  --dsw-alias-label-deep-diving: color-mix(in srgb, var(--pcr-text-color) 88%, var(--pcr-base));',
+      '  --dsw-alias-label-deep-diving-shimmer: color-mix(in srgb, var(--pcr-text-color) 58%, var(--pcr-base));',
+      '}',
+      '/* Per-area scope switches: data-pcr-tx-noside = left sidebar off, data-pcr-tx-nouser = own bubbles off. */',
+      ':root[data-pcr-theme][data-pcr-text-custom][data-pcr-tx-noside] [class*="sidebarCol"] {',
+      '--dsw-alias-label-primary: var(--pcr-plt-text);',
+      '--dsw-alias-label-secondary: var(--pcr-plt-secondary);',
+      '--dsw-alias-label-tertiary: var(--pcr-plt-tertiary);',
+      '--dsw-alias-label-caption: var(--pcr-plt-secondary);',
+      '--dsw-alias-label-dimmed: var(--pcr-plt-tertiary);',
+      '}',
+      ':root[data-pcr-theme][data-pcr-text-custom][data-pcr-tx-nouser] [data-message-bubble][class*="user"],',
+      ':root[data-pcr-theme][data-pcr-text-custom][data-pcr-tx-nouser] [class*="user"] [data-message-bubble] {',
+      '--dsw-alias-label-primary: var(--pcr-plt-text);',
+      '--dsw-alias-label-secondary: var(--pcr-plt-secondary);',
+      '--dsw-alias-label-tertiary: var(--pcr-plt-tertiary);',
+      '--dsw-alias-label-caption: var(--pcr-plt-secondary);',
+      '--dsw-alias-label-dimmed: var(--pcr-plt-tertiary);',
       '}',
       // The center column's own fill is --dsw-alias-bg-base, which the theme
       // makes transparent, so the opacity slider never reached it. Paint the
@@ -2139,6 +2212,8 @@ window.__ModuleLoader__.load({
           root.style.removeProperty('--pcr-overlay')
           root.style.removeProperty('--pcr-text-color')
           root.removeAttribute('data-pcr-text-custom')
+          root.removeAttribute('data-pcr-tx-noside')
+          root.removeAttribute('data-pcr-tx-nouser')
           this.clearSurfaceVars()
           this.refreshWindowsChrome()
           return
@@ -2159,12 +2234,21 @@ window.__ModuleLoader__.load({
         this.refreshPaletteStyle(config.palette)
         const overlayRgb = config.overlayColor === 'white' ? '255, 255, 255' : '0, 0, 0'
         const selectedTextColor = THEME_TEXT_COLORS.find((item) => item.id === config.textColor)
-        const customTextColor = selectedTextColor && selectedTextColor.id !== 'role' ? selectedTextColor.swatch : ''
+        const rolePalette = THEME_PALETTES[config.palette] || THEME_PALETTES.ameth
+        const customTextColor = selectedTextColor
+          ? selectedTextColor.id === 'role'
+            ? scheme === 'light' ? rolePalette.light.accent : rolePalette.dark.accent
+            : textSwatchFor(selectedTextColor, scheme)
+          : ''
         if (customTextColor) {
           root.setAttribute('data-pcr-text-custom', '')
+          root.toggleAttribute('data-pcr-tx-noside', config.textColorSidebar === false)
+          root.toggleAttribute('data-pcr-tx-nouser', config.textColorUser === false)
         } else {
           root.style.removeProperty('--pcr-text-color')
           root.removeAttribute('data-pcr-text-custom')
+          root.removeAttribute('data-pcr-tx-noside')
+          root.removeAttribute('data-pcr-tx-nouser')
         }
         this.applySurfaceVars({
           alpha: String(alpha),
@@ -3072,6 +3156,7 @@ window.__ModuleLoader__.load({
       const [boardBindCharacter, setBoardBindCharacter] = React.useState(() => boardBindCharacterNow())
       const [randomCharacterOnLoad, setRandomCharacterOnLoad] = React.useState(() => randomCharacterOnLoadNow())
       const [randomThemeOnLoad, setRandomThemeOnLoad] = React.useState(() => randomThemeOnLoadNow())
+      const [textColorsOpen, setTextColorsOpen] = React.useState(false)
       const [boardLedgerNote, setBoardLedgerNote] = React.useState('')
       const [boardLedgerRange, setBoardLedgerRange] = React.useState('today')
       const [boardLedgerGroup, setBoardLedgerGroup] = React.useState('session')
@@ -4492,6 +4577,16 @@ window.__ModuleLoader__.load({
       const themeGalleryCharacter = themeDraft.palette || activeCharacter
       const currentGallery = galleryFor(themeGalleryCharacter)
       const roleSwatch = (THEME_PALETTES[themeDraft.palette] || THEME_PALETTES.ameth).swatch
+      // 折叠菜单闭合时也要看得出现在选的是哪一色，所以标题行自带色块和名字。
+      const textColorCurrent =
+        THEME_TEXT_COLORS.find((item) => item.id === themeDraft.textColor) || THEME_TEXT_COLORS[0]
+      const uiScheme =
+        (typeof document !== 'undefined' && document.documentElement.getAttribute('data-pcr-theme')) || 'dark'
+      const textColorSwatch = textColorCurrent.id === 'role' ? roleSwatch : textSwatchFor(textColorCurrent, uiScheme)
+      const textColorLabel = T(textColorCurrent.zh, textColorCurrent.en)
+      // 收起来时也要说得清一共有多少色：基础色和新增的二十一个彩色分开算。
+      const textColorColorCount = THEME_TEXT_COLORS.filter((item) => item.group === 'color').length
+      const textColorBaseCount = THEME_TEXT_COLORS.length - textColorColorCount
       const backgroundOptions = [
         THEME_BACKGROUND_NONE,
         { ...THEME_BACKGROUND_SELF, previewId: currentGallery[0] ? currentGallery[0].id : null },
@@ -4705,19 +4800,80 @@ window.__ModuleLoader__.load({
                 h('span', { style: S.label }, T('随机（每次加载）', 'Random (each load)')),
               ),
             ),
-            h('span', { style: S.label }, T('对话框字体颜色', 'Chat text color')),
             h(
               'div',
-              { style: S.row },
-              ...THEME_TEXT_COLORS.map((item) =>
-                themeChoice(
-                  themeDraft.textColor === item.id,
-                  'text-color-' + item.id,
-                  T(item.zh, item.en),
-                  item.id === 'role' ? roleSwatch : item.swatch,
-                  () => updateTheme({ textColor: item.id }),
+              { style: S.themeFold },
+              h(
+                'button',
+                {
+                  type: 'button',
+                  style: S.foldHead,
+                  'data-ameth-text-colors-toggle': '1',
+                  'aria-expanded': textColorsOpen ? 'true' : 'false',
+                  onClick: () => setTextColorsOpen((prev) => !prev),
+                },
+                h('span', { style: S.foldCaret }, textColorsOpen ? '▾' : '▸'),
+                h('span', { style: { ...S.swatch, background: textColorSwatch } }),
+                h('span', { style: S.label }, T('对话框字体颜色', 'Chat text color')),
+                h('span', { style: S.foldValue }, textColorLabel),
+                h(
+                  'span',
+                  { style: S.foldHint },
+                  textColorsOpen
+                    ? T('收起', 'Collapse')
+                    : T('基础 ' + textColorBaseCount + ' · 彩色 ' + textColorColorCount, textColorColorCount + ' colors'),
                 ),
               ),
+              textColorsOpen
+                ? h(
+                    'div',
+                    { style: S.colorGrid },
+                    ...THEME_TEXT_COLORS.map((item) =>
+                      themeChoice(
+                        themeDraft.textColor === item.id,
+                        'text-color-' + item.id,
+                        T(item.zh, item.en),
+                        item.id === 'role' ? roleSwatch : textSwatchFor(item, uiScheme),
+                        () => updateTheme({ textColor: item.id }),
+                      ),
+                    ),
+                  )
+                : null,              textColorsOpen
+                ? h(
+                    'div',
+                    { style: { ...S.row, gap: 14, marginTop: 6, flexWrap: 'nowrap' } },
+                  h(
+                    'label',
+                    {
+                      style: { ...S.row, gap: 6, cursor: 'pointer' },
+                      'data-ameth-text-toggle': 'textColorSidebar',
+                    },
+                    h('input', {
+                      type: 'checkbox',
+                      style: S.check,
+                      checked: themeDraft.textColorSidebar !== false,
+                      disabled: busy === 'save',
+                      onChange: () => updateTheme({ textColorSidebar: themeDraft.textColorSidebar === false }),
+                    }),
+                    h('span', null, T('左侧菜单适用', 'Apply to sidebar')),
+                  ),
+                  h(
+                    'label',
+                    {
+                      style: { ...S.row, gap: 6, cursor: 'pointer' },
+                      'data-ameth-text-toggle': 'textColorUser',
+                    },
+                    h('input', {
+                      type: 'checkbox',
+                      style: S.check,
+                      checked: themeDraft.textColorUser !== false,
+                      disabled: busy === 'save',
+                      onChange: () => updateTheme({ textColorUser: themeDraft.textColorUser === false }),
+                    }),
+                    h('span', null, T('自己消息适用', 'Apply to your own messages')),
+                  ),
+                )
+                : null,
             ),
           ),
           h(
@@ -8397,7 +8553,6 @@ var TALK_LINES = {
       "怎么了，整个人愣在那里。",
       "──嗨♡喂～你在看哪里啦～♪",
       "难怪会跟那个不妙天使一起玩夫妻游戏。",
-      "那个人也是老样子，原本不会跟你有交集的。",
       "干嘛～？",
       "哟，宅宅君。",
       "有事就说，别磨蹭。",
@@ -8406,7 +8561,8 @@ var TALK_LINES = {
       "我脸上有沾到东西吗～",
       "你盯着我看做什么～",
       "想摸的话，先问过我。",
-      "哎呀，吓了一跳呢。"
+      "哎呀，吓了一跳呢。",
+      "干嘛？我很忙的。"
     ],
     "warn": [
       "把我的饭团还来～！",
@@ -8504,7 +8660,6 @@ var TALK_LINES = {
       "怎么了？",
       "重新自我介绍一下…",
       "再说，那个不管怎么看都是冒牌货。",
-      "啊～那个人是我的亲戚啦～我们有那么像吗？",
       "怎么了，找我有事？",
       "哎呀，吓我一跳呢。",
       "点到我了？",
@@ -8515,7 +8670,8 @@ var TALK_LINES = {
       "手指，别戳魔导具。",
       "这样盯着看，很失礼呢。",
       "我脸上沾了什么吗？",
-      "原来是叫我来着。"
+      "原来是叫我来着。",
+      "呵呵，有事吗？"
     ],
     "warn": [
       "好吃吗？",
@@ -9049,8 +9205,6 @@ var TALK_LINES = {
       "那个──",
       "那个 其实我…",
       "啊！佑树！早安！",
-      "那个人到底是怎样啊？",
-      "如果那个人是我的骑士就好了…",
       "其实，那个传说的水果我也是第一次听说呢。",
       "佑树！你来了☆",
       "哎呀，吓我一跳♪",
@@ -9060,7 +9214,9 @@ var TALK_LINES = {
       "在的在的，我在这儿☆",
       "你、你靠这么近做什么。",
       "有什么事尽管说♪",
-      "啊，正好想找你聊天呢。"
+      "啊，正好想找你聊天呢。",
+      "怎么了？肚子饿了吗～？",
+      "哇！吓我一跳～♪"
     ],
     "warn": [
       "吃饭的话…",
@@ -9595,17 +9751,17 @@ var TALK_LINES = {
       "来得正好！",
       "哥哥，早上好！",
       "不过没有发生什么事情耶？",
-      "能感受到那个人的可疑视线？",
       "哥哥放的那个也很漂亮呢──！",
       "哈哈哈哈哈，吓到了吗？一定吓到了吧？",
-      "为了能让那个人教我学习，我要好好预习！",
       "难道说…你们对那个任务感兴趣?想要拜师吗",
       "哥哥！叫我干嘛～",
       "咦，被发现了！",
       "嗨嗨，禊在这里呦！",
       "呀！吓我一跳！",
       "哥哥一直看禊，好奇怪～",
-      "哥哥找禊，是不是有好事～"
+      "哥哥找禊，是不是有好事～",
+      "哇！？吓我一跳——！",
+      "嗯？要一起玩吗？"
     ],
     "warn": [
       "有好多点心！",
@@ -9812,7 +9968,6 @@ var TALK_LINES = {
       "可是，那个…",
       "哎呀、怎么了吗？",
       "脸红的哥哥也很可爱呢。",
-      "她生性害羞，对自己没什么自信…",
       "不管是要拍手还是跳舞都非常欢迎！",
       "快看，姐姐！那个是拉菲的弓箭～！",
       "那个啊，我和姐姐之中哥哥觉得哪一个…",
@@ -9823,7 +9978,8 @@ var TALK_LINES = {
       "咦，叫人家做什么？",
       "哥哥在看茜里吗？",
       "今天也很精神哦♪",
-      "怎么啦，脸凑这么近。"
+      "怎么啦，脸凑这么近。",
+      "呀！？吓我一跳～！"
     ],
     "warn": [
       "肚子鼓鼓的…",
@@ -9923,7 +10079,6 @@ var TALK_LINES = {
       "真是的，什么事…",
       "又没有什么好害羞的。",
       "怎么了，你居然在这里。",
-      "那个人这次会怎样夸奖我呢？",
       "那个呀，你是想和我一起走的对吧？",
       "……嗯？怎么了佑树。为何盯著我看呢？",
       "嗯？叫我吗？",
@@ -9932,7 +10087,8 @@ var TALK_LINES = {
       "哎呀，被吓到了呢。",
       "真是的，叫我有何贵干。",
       "我在哦，说吧。",
-      "呵呵，别一直看啦。"
+      "呵呵，别一直看啦。",
+      "嗯？找我吗？"
     ],
     "warn": [
       "不过肚子饿了…",
@@ -10250,7 +10406,6 @@ var TALK_LINES = {
       "啊啊～那个…",
       "诶嘿嘿，好害羞啊…",
       "啊哈哈，吓我一跳呢。",
-      "我觉得姐姐和那个人很像…",
       "哇～，总觉得突然变得好害羞～！",
       "啊，怎么了？",
       "诶嘿嘿，被你叫到了♪",
@@ -10259,7 +10414,8 @@ var TALK_LINES = {
       "嗯？有事跟我说吗？",
       "脸好烫，别看了啦…",
       "正好，我正要去寻你呢♪",
-      "别、别贴这么近说话嘛。"
+      "别、别贴这么近说话嘛。",
+      "闪亮亮～！怎么了吗？"
     ],
     "warn": [
       "好好吃！",
@@ -10903,7 +11059,6 @@ var TALK_LINES = {
       "脸红通通的…",
       "没、没什么事！",
       "你们两位，早安～！",
-      "我想她大概是害羞吧？",
       "没、没事，什么事都没有！",
       "哎呀，怎么了？刚刚上的课有不懂的地方吗？",
       "哎呀，是有事找老师吗？",
@@ -10913,7 +11068,8 @@ var TALK_LINES = {
       "我在唷，有事吗？",
       "啊……你来了呢。",
       "别、别突然凑过来啦。",
-      "嗯？脸上有东西吗？"
+      "嗯？脸上有东西吗？",
+      "哎呀，怎么了？"
     ],
     "warn": [
       "饭有好好吃吗？",
@@ -11011,7 +11167,6 @@ var TALK_LINES = {
       "那个呀…",
       "哥哥，什么事？",
       "哥哥你怎么了？",
-      "能感受到那个人的可疑视线？",
       "哇哇？吓一跳……怎么了吗？",
       "哥哥～叫美美吗？",
       "欸？怎么啦～",
@@ -11022,7 +11177,8 @@ var TALK_LINES = {
       "嘿嘿，被发现了～",
       "美美一直在等你喔～",
       "脸有点热热的…奇怪。",
-      "呀…别、别戳美美啦。"
+      "呀…别、别戳美美啦。",
+      "哇！？吓美美一跳～！"
     ],
     "warn": [
       "好美味♪",
@@ -11772,16 +11928,16 @@ var TALK_LINES = {
     ],
     "click": [
       "怎么了？",
-      "非常地害羞！",
+      "久等了～！",
+      "你、你千万不要误会喔！？",
       "怎、怎么了吗！",
       "那、那个，对了！",
       "这是怎么回事──？",
       "你说的告白是指那个吧？",
       "怎、怎么了？有突发状况？",
       "比起那个，在讨论味道如何之前…",
-      "请问，这个孩子……她怎么了吗？",
-      "到底怎么回事! 她平时都吃得很少的",
-      "那么，我们可以从那个人身上问出什么吗？",
+      "呜哇！？你、你什么时候来的！",
+      "嗯？有事情要找我吗♪",
       "总觉得自己无论什么事都会不经意地说出口♪",
       "怎么了，叫我？",
       "啊，你来啦♪",
@@ -11994,16 +12150,16 @@ var TALK_LINES = {
       "什么事、都没有…",
       "那、那个……佑树？",
       "呵呵，你好像很高兴呢。",
-      "所以，他们才会找我过来。",
       "啊，佑树，你好。我正在等你呢。",
       "原来如此……所以才会找我们来是吗。",
-      "这应该是因为那个恶灵会附身到他身上。",
       "不管是什么事情，都有好的一面和坏的一面…",
       "啊…你来了。",
       "咦，怎么了？",
       "那个…有什么事吗？",
       "吓了我一小跳…",
-      "嗯…我在看着你哦。"
+      "嗯…我在看着你哦。",
+      "唔……怎么了？",
+      "幽、幽灵……没、没什么。"
     ],
     "warn": [
       "哇，好多点心…",
@@ -12105,14 +12261,14 @@ var TALK_LINES = {
       "这是那个、不是这样的！",
       "那么，请问找我有什么事呢？",
       "一直盯着我的话，我会害羞的…",
-      "……那个，老板，我也要转一次！",
-      "那个温柔的他，虽然会跟在我身旁…",
+      "……那个，下一位客人，轮到我了哦！",
       "有什么事吗，朋友？",
       "诶，你叫我？",
       "那、那个，怎么了！",
       "啊，请别突然靠近！",
       "我正在想事情呢。",
-      "早安，今天也一起努力吧！"
+      "早安，今天也一起努力吧！",
+      "呵呵，找我有事吗？"
     ],
     "warn": [
       "明明如此美味…",
@@ -12431,15 +12587,15 @@ var TALK_LINES = {
       "具、具体而言，那个…",
       "不！那个！那是、呃……！",
       "这股力量，就是那个意思吧。",
-      "而且，还是来自那个人的邀约。",
       "脸红的话肯定是因为这个原因吧。",
-      "所以现在看到他会觉得很害羞就是了。",
       "佑树，我记得你好像还满会玩游戏的嘛。",
       "所以很担心，想说你是不是发生了什么事呢。",
       "哟，等你好久了！",
       "嗯？叫我有事？",
       "哎呀，别突然拍我肩♪",
-      "正好，我正想找你呢！"
+      "正好，我正想找你呢！",
+      "嗯？找我吗？",
+      "怎么啦，有事就说。"
     ],
     "warn": [
       "唔~好好吃♪",
@@ -12536,7 +12692,6 @@ var TALK_LINES = {
     "click": [
       "怎么了？",
       "那个，那个？",
-      "姐姐和那个人…",
       "那个，这个给你。",
       "我那个时候试图拉弓…",
       "喵特？那里有什么在吗？",
@@ -12548,7 +12703,8 @@ var TALK_LINES = {
       "啊，您好……",
       "怎么了呢？",
       "那个，我在的。",
-      "呜……被吓了一下。"
+      "呜……被吓了一下。",
+      "嗯……怎么了？"
     ],
     "warn": [
       "好吃吗？",
@@ -12870,12 +13026,12 @@ var TALK_LINES = {
       "我就先从自我介绍开始吧。",
       "怎么了，可不要呆站在那里哦？",
       "你说了那种话，都不会觉得害羞？",
-      "就因为我那个时候没有将他绳之以法…",
       "你说要是给其他客人吃也会大受欢迎吗？",
       "哦，来了啊！",
       "干嘛突然叫我？",
       "有话就说，别拖泥带水。",
-      "喂，别站那儿发呆。"
+      "喂，别站那儿发呆。",
+      "啊？干嘛？"
     ],
     "warn": [
       "好吃吗？",
@@ -13303,7 +13459,6 @@ var TALK_LINES = {
       "找我有事吗，少年。",
       "那个勇气值得尊敬。",
       "那还真是让人害羞啊…",
-      "这次是小智她们叫我放假。",
       "怎么了，还有什么话想说吗？",
       "那个景色就有如夏日度假村一样。",
       "要是有烦恼的话，随时都可以找我商量。",
@@ -13311,7 +13466,8 @@ var TALK_LINES = {
       "！啊，是你啊。",
       "别、别站这么近。",
       "找我，是有什么委托吗。",
-      "我正好想找你。"
+      "我正好想找你。",
+      "嗯？怎么了，有事就说吧。"
     ],
     "warn": [
       "邀请我吃饭？",
@@ -13413,14 +13569,14 @@ var TALK_LINES = {
       "早安，我正等著你喔。",
       "小碧，发生什么事了！？",
       "那个天才应该也不需要担心吧。",
-      "也会有什么事都推给她去做的人出现…",
       "哎呀，工作人员，怎么了？麻烦事……？",
       "那个，等等，不要用那种同情的眼神看我啊！",
       "那个，打扰一下。",
       "早安，今天也拜托了。",
       "嗯？有事找我吗？",
       "哎呀，别这样看我。",
-      "不好意思，吓到你了吗？"
+      "不好意思，吓到你了吗？",
+      "嗯？有事吗？"
     ],
     "warn": [
       "很好吃耶！",
@@ -13522,14 +13678,14 @@ var TALK_LINES = {
       "喂，大海在等你哦。",
       "还以为发生了什么事…",
       "会发生什么事，谁也说不准。",
-      "毕竟那个人的金钱观念很松散啊。",
       "咦咦！？那个魔物从嘴里吐出了液体！",
-      "可是现在我也只能乖乖听那个人的指示了。",
       "怎么了，叫姐姐吗？",
       "我回来啦♪",
       "嗯？找姐姐有事？",
       "啊，别突然冒出来啦。",
-      "姐姐现在有点慌呢♪"
+      "姐姐现在有点慌呢♪",
+      "哎呀，怎么了？",
+      "姐姐在这里哦♪"
     ],
     "warn": [
       "好吃吗？",
@@ -13848,7 +14004,6 @@ var TALK_LINES = {
       "小铃！欢迎回来！",
       "那、那个，就是啊…",
       "小铃真是个害羞鬼呢。",
-      "得好好感谢那个人才行呢。",
       "咦？前方跑过来的那个是……",
       "发生什么事了？全身都变黏糊糊了……",
       "哎呀！你们两个别让人家害羞啦～～！！",
@@ -13856,7 +14011,8 @@ var TALK_LINES = {
       "呀，怎么了呢？",
       "那个…找人家有事吗？",
       "咦，吓人家一跳！",
-      "哇，你在这里呀♪"
+      "哇，你在这里呀♪",
+      "咩～？怎么了吗？"
     ],
     "warn": [
       "吃蛋糕吧♪",
@@ -14063,18 +14219,18 @@ var TALK_LINES = {
       "怎么了？",
       "那、那个害虫。",
       "不，但是，那个…",
-      "那个，强迫他人了。",
+      "别、别乱碰布料啦，会弄皱的！",
       "骑士先生，来得正好。",
       "鬼魂教父，有什么事吗？",
-      "我才不在意那个人的行程呢！",
       "接下来只需要迎接明天的到来…",
       "我要去冲浪了，请你好好加油吧！",
-      "我知道啦～所以，才叫了那个人来？",
       "怎么了，找我？",
       "骑士先生，有事吗？",
       "别、别突然靠近！",
       "你来得比我想的早呢。",
-      "才、才不是一直在等你！"
+      "才、才不是一直在等你！",
+      "呀！？别、别突然叫我啦！",
+      "干、干嘛？我很忙的。"
     ],
     "warn": [
       "这好吃吗？",
@@ -14175,7 +14331,6 @@ var TALK_LINES = {
       "没安排什么事喔。",
       "欢、欢迎光临，您…",
       "呜，不过果然还是有点害羞！",
-      "我也没打算要接受那个人的委托。",
       "呃～那个，我并没有碰到什么麻烦！",
       "咦！？呃、呃……那个、那个啊啊……！",
       "早、早上好！",
@@ -14183,7 +14338,8 @@ var TALK_LINES = {
       "呜哇，吓、吓我一跳！",
       "我、我在这里……",
       "那个，请问有什么事吗？",
-      "欢、欢迎回来……"
+      "欢、欢迎回来……",
+      "前、前辈！？怎么了吗？"
     ],
     "warn": [
       "好好吃…",
@@ -14505,12 +14661,12 @@ var TALK_LINES = {
       "是你说要帮忙找我才跟过来的…",
       "尾狗刀～在吗～！我带伴手礼来啰！",
       "现在的你好说话多了，还真帮了大忙。",
-      "他是个对什么事都怕麻烦，令人火大的家伙。",
       "怎么了？我在呢。",
       "哦，是你啊！",
       "叫我干啥，说吧！",
       "别突然拍我，会吓一跳的。",
-      "嗨！今天也一起走吧！"
+      "嗨！今天也一起走吧！",
+      "嗯？找搭档有事？"
     ],
     "warn": [
       "肚子好饿！",
@@ -14717,9 +14873,7 @@ var TALK_LINES = {
       "怎么了？",
       "那个，佑树。",
       "那个魔法是……",
-      "那、那个人是……！",
       "即便如此，那个时候…",
-      "虽然他叫我别放在心上…",
       "那个，这件事的话，很抱歉。",
       "那个，我只是在想点事情而已。",
       "怎么回事，总觉得有股诡异的气息…",
@@ -14728,7 +14882,9 @@ var TALK_LINES = {
       "呀…你回来了？",
       "那个，我吓到你了？",
       "有、有事的话，请说。",
-      "那个……我脸上沾了什么吗？"
+      "那个……我脸上沾了什么吗？",
+      "啊呣……怎么了？",
+      "嗯？找我有事吗？"
     ],
     "warn": [
       "好吃吗？",
@@ -14937,7 +15093,6 @@ var TALK_LINES = {
       "那个肌肉混蛋…",
       "欢、欢迎光临―……",
       "要说出去啊！那个笨蛋！",
-      "况且那个女生也在等他啊…",
       "咿！？这这这、这是怎么回事！？",
       "要想办法做掉那个上了年纪的老大…",
       "我身边就只有那个总是嘻嘻笑的阿姨啊！",
@@ -14946,7 +15101,8 @@ var TALK_LINES = {
       "哦？叫我有什么事？",
       "干嘛，这么看着我？",
       "哇！别、别突然出声！",
-      "哼哼，找我有事吧？"
+      "哼哼，找我有事吧？",
+      "哇！？吓、吓我一跳！"
     ],
     "warn": [
       "好好吃！",
@@ -15155,16 +15311,16 @@ var TALK_LINES = {
       "我就是在找那个！",
       "啊，不是，那个啊。",
       "是的。就是那个难不成。",
-      "……少年他没有那个意愿吧？",
       "……发生了什么事吗？跟我说说吧。",
-      "就像那个少年一样，让他人展露笑容。",
       "在那个世界发生的任何事情都不是你的责任。",
       "怎么了，少年？",
       "哎呀，少年你真会吓人。",
       "嗯？有事就说吧。",
       "这么盯着我，会不好意思的。",
       "来得正好，我刚想找你。",
-      "别急，慢慢说。"
+      "别急，慢慢说。",
+      "呵呵，找我有什么事？",
+      "哦？有事要拜托我吗？"
     ],
     "warn": [
       "吃得下可丽饼吗？",
@@ -15265,7 +15421,6 @@ var TALK_LINES = {
       "之前的事？什么事？",
       "那个，便是这么一回事唷。",
       "我将会成为那个世界的神。",
-      "那个女的，她把我幽禁起来，鄙视我…",
       "哦？你竟敢唤我。",
       "又要浪费我的时间吗。",
       "嗯？你来做什么。",
@@ -15273,7 +15428,8 @@ var TALK_LINES = {
       "别靠这么近，真是的。",
       "我允许你站在这儿。",
       "有事就快说。",
-      "这样盯着我看，是什么意思。"
+      "这样盯着我看，是什么意思。",
+      "哼……何事？"
     ],
     "warn": [
       "一起来吃饭吧。",
@@ -15461,9 +15617,9 @@ var TALK_LINES = {
       "那个我应该就有办法了！",
       "没～事，什么事也没有♪",
       "该不会，是想要吓我一跳？",
-      "我们也向那个人学习，去打工吧！",
       "咦！？那个，欸？这里是……！？",
-      "看着你的笑容，我就觉得非常安心…"
+      "看着你的笑容，我就觉得非常安心…",
+      "怎么了？"
     ],
     "warn": [
       "肚子饿了呢…",
@@ -15627,12 +15783,12 @@ var TALK_LINES = {
       "那个，佑树。",
       "发生了什么事？",
       "……？怎么了吗？",
-      "……！那个人……！",
       "那、那个……能打扰一下吗？",
-      "我们也向那个人学习，去打工吧！",
       "……咦！？那个，该不会……！！",
       "看着你的笑容，我就觉得非常安心…",
-      "刚才你跟我说，叫我暂时不能进到育幼院里。"
+      "刚才你跟我说，叫我暂时不能进到育幼院里。",
+      "啊……怎么了？",
+      "找、找我有事吗……？"
     ],
     "warn": [
       "这蛋糕……",
@@ -16165,14 +16321,14 @@ var TALK_LINES = {
       "成长完全会发生什么事？",
       "那个，可以问你一个问题吗？",
       "各位，初次见面＆好久不见闪亮亮～！",
-      "那个人有些缺乏身为变态的自知之明呢。",
       "那个会被拆穿，还有更明显的原因就是了。",
-      "欸！那个人好像在碎碎念什么可怕的事耶！？",
       "学长～叫我吗？",
       "切噜☆被发现了！",
       "呀！别突然吓人啦！",
       "干嘛，我脸上有什么？",
-      "这么想见我呀，前辈？"
+      "这么想见我呀，前辈？",
+      "切噜～！怎么了吗？",
+      "叫我？切噜切噜～♪"
     ],
     "warn": [
       "可丽饼真好吃。",
@@ -16273,7 +16429,6 @@ var TALK_LINES = {
       "别说了，我会害羞的。",
       "喂同志，这是怎么回事？",
       "我一直在问自己那个问题。",
-      "她叫我们拿出商业点子是吧。",
       "你好像醒了呢，做了个美梦了吗？",
       "这种经典的欢迎笑话，你别当真啦。",
       "怎、怎么回事，这股心痒难耐的冲动…",
@@ -16281,7 +16436,8 @@ var TALK_LINES = {
       "会被这种东西吓到的，只有小孩子和笨蛋吧。",
       "怎么了，同志。",
       "同志，有何贵干。",
-      "哎呀，吓我一跳。"
+      "哎呀，吓我一跳。",
+      "怎么了，同志？"
     ],
     "warn": [
       "来，这是我最爱吃的营养品。",
@@ -16469,14 +16625,14 @@ var TALK_LINES = {
     "click": [
       "怎么了？",
       "早上好！",
-      "那个人脚程好快…",
-      "那个人，是强盗——！",
       "那个……那些人是谁……？",
       "朝那个方向直直前进就能到了。",
       "咦，冒险者毕业！？发生了什么事吗？",
       "万一传进了你的耳里，可是很害羞的。",
       "那、那个，请不要下跪！我会很困扰的～！",
-      "啊！那个……我好像做了一个很奇怪的梦……"
+      "啊！那个……我好像做了一个很奇怪的梦……",
+      "哇！？吓我一跳～！",
+      "嗯？怎么了吗？"
     ],
     "warn": [
       "好好吃午餐然后下午继续加油吧?",
@@ -16545,14 +16701,14 @@ var TALK_LINES = {
     "click": [
       "怎么了吗？",
       "我在等你呢。",
-      "去问问看他怎么了吧。",
       "嗯！那个……该不会是！",
-      "啊啊，你是在意那个人啊。",
       "一大早难道有什么事情吗？",
       "和大家一起开怀大笑的那个表情…",
       "所以突然叫我出来，有什么事呢？",
       "看你好像很烦恼的样子，请问怎么了吗？",
-      "就算是这样，跑来找我也太莫名其妙了吧……"
+      "就算是这样，跑来找我也太莫名其妙了吧……",
+      "怎么了？",
+      "嗯，找我有事？"
     ],
     "warn": [
       "那么，来和小桩一起做好吃的神奇料理吧！",
@@ -16797,13 +16953,13 @@ var TALK_LINES = {
       "为什么我、就只有主塔会一直不小心弄坏呢…"
     ],
     "click": [
-      "那个人…",
       "那、那个啊…",
       "呃、那个……？",
       "怎、怎么回事……？",
       "我什么事，都做不好…",
       "那、那是……那个。那种、事……",
-      "这个……那个，我、我，该怎么办才好……？"
+      "这个……那个，我、我，该怎么办才好……？",
+      "……怎么了？"
     ],
     "warn": [
       "做得很好吃…",
@@ -17048,7 +17204,6 @@ var TALK_LINES = {
       "什么事都没有。",
       "比起那个，如何？",
       "到底发生什么事了？",
-      "她发生了什么事了吗…",
       "你说那个花朵发饰很可爱？",
       "现在不是顾虑那个的时候吧？",
       "该不会是忘记我了吧，那个家伙。",
@@ -17057,7 +17212,8 @@ var TALK_LINES = {
       "别吓我，吓一跳呢。",
       "嗯？找我有事？",
       "嘿嘿，想我了吧♪",
-      "刚才那下，我记住了♪"
+      "刚才那下，我记住了♪",
+      "嘻嘻～怎么啦？"
     ],
     "warn": [
       "一起吃饭…",
@@ -17155,18 +17311,18 @@ var TALK_LINES = {
       "怎么回事──！",
       "仆从，你怎么了？",
       "仆从，怎么了──？",
-      "而且那个人，和班比有点像嘛。",
       "咦？什么～？这块魔牌怎么了吗？",
       "刚才班比也不小心说了你好像很美味…",
       "欢迎光临～！请问决定好要点什么了吗？",
-      "可是她好啰嗦，老是要班比做这个做那个的！",
       "这是怎么回事～！？班比的家到处都是垃圾！",
       "仆从！叫班比吗？",
       "呀，吓到班比了！",
       "嗯？什么事呀？",
       "班比在这里哦♪",
       "别突然戳班比啦！",
-      "你回来啦，仆从♪"
+      "你回来啦，仆从♪",
+      "嗯？叫班比吗？",
+      "怎么啦～？"
     ],
     "warn": [
       "嗯～好好吃啊♪",
@@ -17363,11 +17519,11 @@ var TALK_LINES = {
       "好、好害羞啊…",
       "刚、刚刚、那个梦是…",
       "没、没有那个的话人家…",
-      "对了，把那个人也叫上吧！",
-      "是那个人拿走老鼠耳朵吗……？",
       "你在对初次见面的国中生说什么啊…",
       "不、不对，对人家来说是很沉重，那个～",
-      "怎么了，小冬……那边的柜子有什么吗……？"
+      "怎么了，小冬……那边的柜子有什么吗……？",
+      "哇！？吓、吓我一跳！",
+      "嗯？找碧卡拉有事吗？"
     ],
     "warn": [
       "所以说，人家没有钱吃饭…",
@@ -17455,7 +17611,6 @@ var TALK_LINES = {
       "那、那个…",
       "璃亚不在吗！",
       "哎呀，这是怎么了…",
-      "或许帮手就会是那个人吗？",
       "请问有什么事能让我们帮忙的吗！",
       "那、那是──那个…………是的……",
       "不，绝非是这么一回事……！那个……",
@@ -17466,7 +17621,8 @@ var TALK_LINES = {
       "您叫我…是有什么事吗？",
       "我、我并没有在发呆…",
       "被您看见这副模样…真羞耻。",
-      "呀…！您、您何时在那里的…"
+      "呀…！您、您何时在那里的…",
+      "嗯？找我有事吗？"
     ],
     "warn": [
       "非、非常美味…",
@@ -17679,12 +17835,12 @@ var TALK_LINES = {
       "？有谁、叫我吗？",
       "是那里的，那个吗？",
       "普蕾西亚。……我的名字。",
-      "这副、模样，吓到……他们了……",
       "哥。早安。之前，救了、我，谢谢。",
       "不对。不是说那个。是我们，要变强。我们。",
       "……嗯？叫我？",
       "吓到。……心跳，很快。",
-      "嗯。你，来了。"
+      "嗯。你，来了。",
+      "……怎么了？"
     ],
     "warn": [
       "好吃吗？",
@@ -18006,12 +18162,12 @@ var TALK_LINES = {
       "难道，那个时候也是──！？",
       "也不知道以后会发生什么事啊。",
       "厨房的话在那边……有什么事吗？",
-      "那个人也是龙人族，然后她很强对吧？",
       "那个那个……！倒、倒不如说正好相反……！",
       "啊，骑士先生！",
       "叫、叫我有什么事吗？",
       "别突然出声，吓我一跳！",
-      "嗯？我手上还有活儿呢。"
+      "嗯？我手上还有活儿呢。",
+      "嗯？有何贵干？"
     ],
     "warn": [
       "好好吃喔…",
@@ -18549,14 +18705,14 @@ var TALK_LINES = {
       "我并没有那个意思──",
       "那时候小子你好像是没有兴趣。",
       "怎么了小子，表情看起来很畅快呢。",
-      "依她那个体型，应该会很引人注目的吧…",
       "──那个狡猾的小偷，正在往这个方向逃呢。",
       "嗯？怎么了？",
       "嗯？叫我干嘛。",
       "──啊？有事说事。",
       "干嘛，我脸上有东西？",
       "别那样看我，怪别扭的。",
-      "哟，来了啊，小子。"
+      "哟，来了啊，小子。",
+      "啊啊？叫我干嘛。"
     ],
     "warn": [
       "我想想，喝个酒睡个午觉…",
@@ -18657,7 +18813,6 @@ var TALK_LINES = {
       "究竟发生什么事了？",
       "啊，那个袋子是……！",
       "请问，我们，在往哪里走呢…",
-      "呀～！？那个人从车上跳下去了！？",
       "待在这里的期间，发生了很多让人害羞的事。",
       "那、那个…你在看什么？",
       "啊，你来了！",
@@ -18665,7 +18820,8 @@ var TALK_LINES = {
       "呀！吓、吓我一跳…",
       "那个，是要找我吗？",
       "请、请问有什么事…",
-      "别、别突然靠这么近啦！"
+      "别、别突然靠这么近啦！",
+      "哇！？吓、吓我一跳！"
     ],
     "warn": [
       "吃晚餐？",
@@ -18876,14 +19032,14 @@ var TALK_LINES = {
       "哈哇哇，抱歉吓到你们了！",
       "对了，请问你喜欢游行吗！？",
       "怎么了？有什么不对劲的地方吗……",
-      "不光是那个人，还有很多人也回去了！",
       "？──好、好的！不管是什么事都请告诉我！",
       "呀啊！别突然出声啊～！",
       "哇啊！怎、怎么了！",
       "是、是叫我吗！？",
       "我在！有什么事呢！",
       "那个……你看着我做什么？",
-      "嗯？怎么了吗！"
+      "嗯？怎么了吗！",
+      "怎么了吗？"
     ],
     "warn": [
       "肚子饿不饿？",
@@ -19056,7 +19212,6 @@ var TALK_LINES = {
       "佑树来找我了！",
       "哎呀，欢迎回来。",
       "佑树，我等你很久了喔♪",
-      "那个人的人气到底是怎样…",
       "咦！我……我在！怎么了吗？",
       "那个啊，我刚才在看的，是这个。",
       "怎么回事……停不、停不、下来……",
@@ -19065,7 +19220,8 @@ var TALK_LINES = {
       "等、等一下等一下等一下，这是怎么回事！",
       "达、达令？怎么了？",
       "哎呀，欢迎回来～♪",
-      "我一直在等你喔。"
+      "我一直在等你喔。",
+      "嗯？找本小姐有事？"
     ],
     "warn": [
       "看起来好好吃！",
@@ -19388,11 +19544,11 @@ var TALK_LINES = {
       "吓到你的脸变得这么红。",
       "刚才那个果然还是不算数。",
       "菫，怎么了？脸色不太好喔。",
-      "老爷子。先把那个人带去谈话室吧。",
       "考虑到芙蕾雅和那个铠甲男在暗中行事…",
       "怎么了，骑士氏。",
       "我在这里，请说吧。",
-      "唔，被你吓了一跳。"
+      "唔，被你吓了一跳。",
+      "怎么了？"
     ],
     "warn": [
       "很好，看来今晚能睡得很香甜。",
@@ -19598,8 +19754,6 @@ var TALK_LINES = {
     "click": [
       "那、那个…",
       "抱歉吓到大家了。",
-      "那个人是在做什么啊？",
-      "那边那个人，是不是──",
       "做、做什么？还有什么事──",
       "反正涅妃‧涅罗也叫我待在这边嘛。",
       "那个能和许多蛇接触的地方很棒耶！",
@@ -19610,7 +19764,9 @@ var TALK_LINES = {
       "叫我做什么？",
       "来得正好，陪我一下。",
       "啧，你就这么闲吗。",
-      "嘿嘿，被我吓到了？"
+      "嘿嘿，被我吓到了？",
+      "怎么了？",
+      "找我？……有什么事。"
     ],
     "warn": [
       "不，这个怎么想都很难吃──",
@@ -19819,7 +19975,6 @@ var TALK_LINES = {
       "你好像也还算是、嗯…",
       "连我都被自己吓到了呢～♪",
       "虽、虽然有那么一～点点害羞啦…",
-      "嗯？那个丑胸针，不是送给他的吗？",
       "受不了，这么随便就直呼我的名字…",
       "你、你该不会又用那个胸针打小报告吧！",
       "尽是动些歪脑筋，用阴险的手段找我麻烦！",
@@ -19828,7 +19983,8 @@ var TALK_LINES = {
       "哼，找本小姐有事？",
       "别吓人，很失礼耶。",
       "本小姐正好有空呢。",
-      "怎么了，阿猫阿马？"
+      "怎么了，阿猫阿马？",
+      "嗯？找本小姐吗？"
     ],
     "warn": [
       "太美味了～！",
@@ -20500,13 +20656,13 @@ var TALK_LINES = {
       "已经不行了啦…",
       "好像，有点寂寞耶…",
       "呜呜、好痛痛痛痛…",
-      "对、对不起，小凤！",
+      "对、对不起，小骑士！",
       "没办法好好地、捡起来…",
       "哔咿咿！对、对不起──！",
       "怎么能在这种地方放弃呢～！",
-      "…………对……对不起，小霞……",
+      "…………对……对不起，小骑士……",
       "拿娜，讨厌疼痛也讨厌难受的事情嘛。",
-      "小霞，要回兰德索尔了吗？好寂寞喔……",
+      "小骑士，要回兰德索尔了吗？好寂寞喔……",
       "呜～失败了啦…",
       "啊呜，没做好…",
       "下次一定要成功～！"
@@ -20537,18 +20693,18 @@ var TALK_LINES = {
       "怎么回事呢？",
       "那个……那个。",
       "那个，是在哪里买的呢？",
-      "小凤……？怎么了吗～？",
+      "咦～？小骑士找拿娜有事吗～♪",
       "嗯……啊！接下来想坐那个！",
       "宝石是糖果……？咦咦？怎么回事？",
       "跟操纵拿娜我们的，那个蜘蛛魔物…",
       "一看到那个丝线，双、双脚就发软了…",
-      "啊，涅罗早安呀♪一起吃早餐吧──♪",
+      "啊，佑树早安呀♪一起吃早餐吧──♪",
       "咦？小骑士看著奇怪的方向，怎么了吗？",
       "啊，小骑士！欢迎回来，厕所上得真快呢。",
-      "咦！？那个人身上的蜘蛛网，逐渐消失了！？",
       "怎么啦～？",
       "哇！吓拿娜一跳～",
-      "嗯？找拿娜吗～♪"
+      "嗯？找拿娜吗～♪",
+      "哇！？吓我一跳～！"
     ],
     "warn": [
       "来，喝水！",
@@ -20556,7 +20712,7 @@ var TALK_LINES = {
       "还是她肚子又饿了呢。",
       "要、要吃甜甜圈对吧！",
       "一个人吃饭也不好吃啊。",
-      "拿娜要跟小阿一起吃甜甜圈…",
+      "拿娜要跟小骑士一起吃甜甜圈…",
       "有很～多看起来很好吃的肉喔？",
       "只有一个甜甜圈，不够吃对不对？",
       "肚子好饿，甜甜圈、甜甜圈在哪啊…",
@@ -20643,8 +20799,6 @@ var TALK_LINES = {
       "困了就睡吧，偶在这儿。"
     ],
     "click": [
-      "那、那个。其实……公主姐接她缩要去巨鲸城……",
-      "请、请都指教……那个，公主姐接，这些人是……？",
       "呜啾！？吓、吓偶一跳！",
       "啊，你来了呀！",
       "那、那个……你好。",
@@ -20657,7 +20811,9 @@ var TALK_LINES = {
       "被这样看着，偶会紧张的。",
       "你好呀，今天也见面了呢。",
       "别、别戳偶啦！",
-      "偶在的，一直都在。"
+      "偶在的，一直都在。",
+      "怎、怎么了呀？",
+      "找璐璐伊有事吗？"
     ],
     "warn": [
       "呜啾……肚子叫了。",
@@ -20764,10 +20920,10 @@ var TALK_LINES = {
       "怎么了，姐姐？",
       "诶嘿嘿，好害羞啊…",
       "哦，有事找我商量？",
-      "我觉得姐姐和那个人很像…",
       "要是有什么事，就尽管来拜托我吧！",
       "因为栞栞的身体状况不错☆怎么了？",
-      "不过，万一有什么事，我要保护她才行！"
+      "嗯？怎么了吗？",
+      "呼……找我们有事吗？"
     ],
     "warn": [
       "和栞栞一起去吃点好吃的吧！",
@@ -27098,6 +27254,8 @@ var QUESTION_WAIT_TEXT = '想听你的选择';
       return amethPlugin(React, spine, boardPaletteFor)
     }
     /* PCR_BOARD_END */
+
+
     const BOARD_SLOT = 'shell.overlay'
     const BOARD_PLUGIN_ID = 'pcr.character.board'
     const BOARD_ORDER = 60
