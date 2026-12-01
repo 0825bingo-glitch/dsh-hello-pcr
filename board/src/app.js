@@ -1005,9 +1005,6 @@ var QUESTION_WAIT_TEXT = '想听你的选择';
       window.addEventListener('pcr-character:palettes', onPaletteChange);
       return function () { window.removeEventListener('pcr-character:palettes', onPaletteChange); };
     }, []);
-    // 先按本形态查，查不到再拿另一形态的 id 兜底。
-    var bubbleAccent = bubbleAccentFor(mode === 'still' ? stillId : unitId) ||
-      bubbleAccentFor(stillId) || bubbleAccentFor(unitId);
 
     var animState = React.useState(function () { return readJSON(ANIM_KEY) || ''; });
     var anim = animState[0];
@@ -1070,6 +1067,11 @@ var QUESTION_WAIT_TEXT = '想听你的选择';
       return group && group.id ? group.id : '';
     }
     // 从当前角色分册里随机取一句；没有分册返回空串。
+    // 台词色按「角色」取：立绘 id 和小人形态 id 不是同一套编号，光拿 id 查不到色板，
+    // 会停在上一套颜色；先查角色组 id，再退回本形态与另一形态的 id。
+    var bubbleAccent = bubbleAccentFor(talkCharacterId()) ||
+      bubbleAccentFor(mode === 'still' ? stillId : unitId) ||
+      bubbleAccentFor(stillId) || bubbleAccentFor(unitId);
     function pickTalkLine(scene) {
       var id = talkCharacterId();
       var pack = id && TALK_LINES[id];
@@ -5767,10 +5769,13 @@ var QUESTION_WAIT_TEXT = '想听你的选择';
     }, []);
 
     // 外部窗口关闭/崩溃后，把它的状态搬回 DSH 页，再重新挂载看板。
+    // 外部窗按「设置」写下的 settingsRequest 也靠这条轮询读，所以它不能再挂在
+    // external 上：DSH 刚被拉起来时页面还没判定成外部模式，请求要等判定完才开始读，
+    // 面板就慢一整拍。非外部模式时把周期拉长到 2 秒，别一直空转。
     React.useEffect(function () {
-      if (!external) return undefined;
       var stopped = false;
       var timer = 0;
+      var interval = external ? 400 : 2000;
       function check() {
         fetchJSON('/ameth-external/status').then(function (status) {
           if (stopped) return;
@@ -5794,13 +5799,13 @@ var QUESTION_WAIT_TEXT = '想听你的选择';
             setReloadKey(function (n) { return n + 1; });
             return;
           }
-          timer = setTimeout(check, 1200);
+          timer = setTimeout(check, interval);
         }).catch(function () {
-          if (!stopped) timer = setTimeout(check, 1500);
+          if (!stopped) timer = setTimeout(check, interval);
         });
       }
       // 刚打开时 helper 还在启动，给它一点时间，别把 starting 当 crashed。
-      timer = setTimeout(check, 2500);
+      timer = setTimeout(check, 120);
       return function () {
         stopped = true;
         if (timer) clearTimeout(timer);

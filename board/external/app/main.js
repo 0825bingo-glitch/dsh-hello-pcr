@@ -688,10 +688,21 @@ ipcMain.on('external:content-box', (event, box) => {
 })
 ipcMain.handle('external:open-dsh', () => focusDshWindow())
 ipcMain.handle('external:get-dsh-state', () => dshState)
-// 外部窗里的「设置」：先用和托盘一样的路径把 DSH 主窗拉回来（单实例锁交给 DSH 自己的
-// show()+focus()），再让 DSH 页读到请求打开设置面板。直接 ShowWindow 一个已隐藏的窗口
-// 有时只捞到 Chromium 辅助窗，弹出来就是死界面。
+// 外部窗里的「设置」：先把请求记到 host，再去把 DSH 主窗拉回来（单实例锁交给 DSH 自己的
+// show()+focus()）。顺序不能反：先拉窗的话要等 launchDshWindow 里那句 900ms 定时器
+// 才发请求，面板就整整慢一拍；先置位计数器，DSH 页一挂载读到它就直接开面板。
+// 直接 ShowWindow 一个已隐藏的窗口有时只捞到 Chromium 辅助窗，弹出来就是死界面，
+// 所以拉窗仍然走 launch / focus 这条老路。
 ipcMain.handle('external:open-settings', async () => {
+  const postSettings = async () => {
+    try {
+      return await postJson('/ameth-external/open-settings', {})
+    } catch (err) {
+      log('open-settings post failed ' + (err && err.message || err))
+      return null
+    }
+  }
+  let response = await postSettings()
   let focused = false
   try {
     const launched = await launchDshWindow()
@@ -703,12 +714,8 @@ ipcMain.handle('external:open-settings', async () => {
       focused = !!(result && result.ok)
     } catch {}
   }
-  let response = null
-  try {
-    response = await postJson('/ameth-external/open-settings', {})
-  } catch (err) {
-    log('open-settings post failed ' + (err && err.message || err))
-  }
+  // 第一次发的时候 host 可能还没起来（DSH 整个进程不在），窗口起来后补发一次。
+  if (!response) response = await postSettings()
   return { ok: !!(response && response.status === 200), focused, status: (response && response.status) || 0 }
 })
 ipcMain.on('external:close', () => {
