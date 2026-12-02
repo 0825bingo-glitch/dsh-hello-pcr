@@ -1008,21 +1008,18 @@ function trackQuestion(ctx, session, event) {
     broadcastSse('question', questionBody());
     return;
   }
+  // 提问是否结束不能只认 callId：PTC 子调用会多出 ':ptc:N' 后缀，回复/结果
+  // 往往对不上，旧提问就会挂到下一次刷新、被 SSE 快照反复重放。同一会话里
+  // 只要出现任何 tool/result 或用户消息，这条提问就已经结束。
   if (event.type === 'tool/result') {
-    const d = event.data || {};
-    const callId = d.message && d.message.toolCallId
-      ? String(d.message.toolCallId)
-      : (d.callId ? String(d.callId) : '');
-    if (pendingQuestion && (!callId || pendingQuestion.callId === callId)) {
+    if (pendingQuestion && pendingQuestion.sessionId === sid) {
       pendingQuestion = null;
       broadcastSse('question', questionBody());
     }
     return;
   }
   if (event.type === 'user/message') {
-    const src = event.data && event.data.source;
-    if (!src || src.kind !== 'user-question-reply') return;
-    if (pendingQuestion && (!src.callId || String(src.callId) === pendingQuestion.callId)) {
+    if (pendingQuestion && pendingQuestion.sessionId === sid) {
       pendingQuestion = null;
       broadcastSse('question', questionBody());
     }
