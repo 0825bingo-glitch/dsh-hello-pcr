@@ -981,6 +981,10 @@ window.__ModuleLoader__.load({
       textColor: 'role',
       textColorSidebar: true,
       textColorUser: true,
+      textColorChrome: true,
+      textColorPlate: true,
+      headerPanel: true,
+      dockPlate: true,
       overlay: 15,
       blur: 2,
       surfaceOpacity: 30,
@@ -1562,7 +1566,9 @@ window.__ModuleLoader__.load({
         if (picked.length) out.categories = picked
       }
       if (THEME_TEXT_COLORS.some((item) => item.id === raw.textColor)) out.textColor = raw.textColor
-      for (const k of ['textColorSidebar','textColorUser']) if (typeof raw[k] === 'boolean') out[k] = raw[k]
+      for (const k of ['textColorSidebar','textColorUser','textColorChrome','textColorPlate']) if (typeof raw[k] === 'boolean') out[k] = raw[k]
+      if (typeof raw.headerPanel === 'boolean') out.headerPanel = raw.headerPanel
+      if (typeof raw.dockPlate === 'boolean') out.dockPlate = raw.dockPlate
       out.overlay = themeNumber(raw.overlay, 0, 100, out.overlay)
       out.blur = themeNumber(raw.blur, 0, 24, out.blur)
       out.surfaceOpacity = themeNumber(raw.surfaceOpacity, 30, 100, out.surfaceOpacity)
@@ -1761,7 +1767,26 @@ window.__ModuleLoader__.load({
       '  --dsw-alias-label-deep-diving: color-mix(in srgb, var(--pcr-text-color) 88%, var(--pcr-base));',
       '  --dsw-alias-label-deep-diving-shimmer: color-mix(in srgb, var(--pcr-text-color) 58%, var(--pcr-base));',
       '}',
-      '/* Per-area scope switches: data-pcr-tx-noside = left sidebar off, data-pcr-tx-nouser = own bubbles off. */',
+      // The composer capsule paints its own tint, so the reading colour has to reach
+      // it too - otherwise the input line stays DSH's default grey and the "own
+      // messages" switch only becomes visible after sending. Mirrors the bubble
+      // block above; falls back to the palette when the switch is off.
+      ':root[data-pcr-theme][data-pcr-text-custom]:not([data-pcr-tx-nouser]) [data-composer-card] {',
+      '  --dsw-alias-label-primary: var(--pcr-text-color);',
+      '  --dsw-alias-label-secondary: color-mix(in srgb, var(--pcr-text-color) 76%, var(--pcr-base));',
+      '  --dsw-alias-label-tertiary: color-mix(in srgb, var(--pcr-text-color) 58%, var(--pcr-base));',
+      '  --dsw-alias-label-caption: color-mix(in srgb, var(--pcr-text-color) 68%, var(--pcr-base));',
+      '  --dsw-alias-label-dimmed: color-mix(in srgb, var(--pcr-text-color) 48%, var(--pcr-base));',
+      '  --dsw-alias-label-primary-dimmed: color-mix(in srgb, var(--pcr-text-color) 84%, var(--pcr-base));',
+      '}',
+      ':root[data-pcr-theme][data-pcr-text-custom][data-pcr-tx-nouser] [data-composer-card] {',
+      '  --dsw-alias-label-primary: var(--pcr-plt-text);',
+      '  --dsw-alias-label-secondary: var(--pcr-plt-secondary);',
+      '  --dsw-alias-label-tertiary: var(--pcr-plt-tertiary);',
+      '  --dsw-alias-label-caption: var(--pcr-plt-secondary);',
+      '  --dsw-alias-label-dimmed: var(--pcr-plt-tertiary);',
+      '}',
+      '/* Per-area scope switches: data-pcr-tx-noside = left sidebar off, data-pcr-tx-nouser = own bubbles off, data-pcr-tx-nochrome = assistant reply rows off, data-pcr-tx-noplate = session header and footer bar off. */',
       ':root[data-pcr-theme][data-pcr-text-custom][data-pcr-tx-noside] [class*="sidebarCol"] {',
       '--dsw-alias-label-primary: var(--pcr-plt-text);',
       '--dsw-alias-label-secondary: var(--pcr-plt-secondary);',
@@ -1776,6 +1801,64 @@ window.__ModuleLoader__.load({
       '--dsw-alias-label-tertiary: var(--pcr-plt-tertiary);',
       '--dsw-alias-label-caption: var(--pcr-plt-secondary);',
       '--dsw-alias-label-dimmed: var(--pcr-plt-tertiary);',
+      '}',
+      // Two switches share the centre column. The assistant one paints the agent
+      // reply rows only, so it no longer recolours tool cards and rails; the plate
+      // one paints the session header, the composer dock and the rest of the
+      // column chrome. When a switch is off its own rows are put back on the
+      // palette explicitly - inheritance from the column would otherwise leak the
+      // other switch into them.
+      ':root[data-pcr-theme][data-pcr-text-custom]:not([data-pcr-tx-nochrome]) [data-chat-flow-kind="assistant-step"],',
+      ':root[data-pcr-theme][data-pcr-text-custom]:not([data-pcr-tx-nochrome]) [data-chat-flow-kind="assistant"] {',
+      '  --dsw-alias-label-primary: var(--pcr-text-color);',
+      '  --dsw-alias-label-secondary: color-mix(in srgb, var(--pcr-text-color) 76%, var(--pcr-base));',
+      '  --dsw-alias-label-tertiary: color-mix(in srgb, var(--pcr-text-color) 58%, var(--pcr-base));',
+      '  --dsw-alias-label-caption: color-mix(in srgb, var(--pcr-text-color) 68%, var(--pcr-base));',
+      '  --dsw-alias-label-dimmed: color-mix(in srgb, var(--pcr-text-color) 48%, var(--pcr-base));',
+      '  --dsw-alias-label-primary-dimmed: color-mix(in srgb, var(--pcr-text-color) 84%, var(--pcr-base));',
+      '  --dsw-alias-label-primary-bluish: color-mix(in srgb, var(--pcr-text-color) 72%, var(--pcr-accent));',
+      '  --dsw-alias-label-deep-diving: color-mix(in srgb, var(--pcr-text-color) 88%, var(--pcr-base));',
+      '  --dsw-alias-label-deep-diving-shimmer: color-mix(in srgb, var(--pcr-text-color) 58%, var(--pcr-base));',
+      '}',
+      ':root[data-pcr-theme][data-pcr-text-custom][data-pcr-tx-nochrome] [data-chat-flow-kind="assistant-step"],',
+      ':root[data-pcr-theme][data-pcr-text-custom][data-pcr-tx-nochrome] [data-chat-flow-kind="assistant"] {',
+      '  --dsw-alias-label-primary: var(--pcr-plt-text);',
+      '  --dsw-alias-label-secondary: var(--pcr-plt-secondary);',
+      '  --dsw-alias-label-tertiary: var(--pcr-plt-tertiary);',
+      '  --dsw-alias-label-caption: var(--pcr-plt-secondary);',
+      '  --dsw-alias-label-dimmed: var(--pcr-plt-tertiary);',
+      '}',
+      ':root[data-pcr-theme][data-pcr-text-custom]:not([data-pcr-tx-noplate]) [class*="centerCol"],',
+      ':root[data-pcr-theme][data-pcr-text-custom]:not([data-pcr-tx-noplate]) [class*="mainPanel"],',
+      ':root[data-pcr-theme][data-pcr-text-custom]:not([data-pcr-tx-noplate]) [data-window-drag]:has(> [data-conversation-header-leading]),',
+      ':root[data-pcr-theme][data-pcr-text-custom]:not([data-pcr-tx-noplate]) [data-composer-dock] {',
+      '  --dsw-alias-label-primary: var(--pcr-text-color);',
+      '  --dsw-alias-label-secondary: color-mix(in srgb, var(--pcr-text-color) 76%, var(--pcr-base));',
+      '  --dsw-alias-label-tertiary: color-mix(in srgb, var(--pcr-text-color) 58%, var(--pcr-base));',
+      '  --dsw-alias-label-caption: color-mix(in srgb, var(--pcr-text-color) 68%, var(--pcr-base));',
+      '  --dsw-alias-label-dimmed: color-mix(in srgb, var(--pcr-text-color) 48%, var(--pcr-base));',
+      '  --dsw-alias-label-primary-dimmed: color-mix(in srgb, var(--pcr-text-color) 84%, var(--pcr-base));',
+      '  --dsw-alias-label-primary-bluish: color-mix(in srgb, var(--pcr-text-color) 72%, var(--pcr-accent));',
+      '  --dsw-alias-label-deep-diving: color-mix(in srgb, var(--pcr-text-color) 88%, var(--pcr-base));',
+      '  --dsw-alias-label-deep-diving-shimmer: color-mix(in srgb, var(--pcr-text-color) 58%, var(--pcr-base));',
+      '}',
+      ':root[data-pcr-theme][data-pcr-text-custom][data-pcr-tx-noplate] [class*="centerCol"],',
+      ':root[data-pcr-theme][data-pcr-text-custom][data-pcr-tx-noplate] [class*="mainPanel"],',
+      ':root[data-pcr-theme][data-pcr-text-custom][data-pcr-tx-noplate] [data-window-drag]:has(> [data-conversation-header-leading]),',
+      ':root[data-pcr-theme][data-pcr-text-custom][data-pcr-tx-noplate] [data-composer-dock] {',
+      '  --dsw-alias-label-primary: var(--pcr-plt-text);',
+      '  --dsw-alias-label-secondary: var(--pcr-plt-secondary);',
+      '  --dsw-alias-label-tertiary: var(--pcr-plt-tertiary);',
+      '  --dsw-alias-label-caption: var(--pcr-plt-secondary);',
+      '  --dsw-alias-label-dimmed: var(--pcr-plt-tertiary);',
+      '}',
+      ':root[data-pcr-theme][data-pcr-text-custom][data-pcr-tx-nouser] [data-message-bubble],',
+      ':root[data-pcr-theme][data-pcr-text-custom][data-pcr-tx-nouser] [data-composer-card] {',
+      '  --dsw-alias-label-primary: var(--pcr-plt-text);',
+      '  --dsw-alias-label-secondary: var(--pcr-plt-secondary);',
+      '  --dsw-alias-label-tertiary: var(--pcr-plt-tertiary);',
+      '  --dsw-alias-label-caption: var(--pcr-plt-secondary);',
+      '  --dsw-alias-label-dimmed: var(--pcr-plt-tertiary);',
       '}',
       // The center column's own fill is --dsw-alias-bg-base, which the theme
       // makes transparent, so the opacity slider never reached it. Paint the
@@ -1806,6 +1889,32 @@ window.__ModuleLoader__.load({
       // account row. Drop it; the sidebar fill itself is uniform.
       ':root[data-pcr-theme] [class*="scrollFade"] {',
       '  display: none !important;',
+      '}',
+      // The window's top title strip (the band that holds the sidebar toggle)
+      // was fully transparent, so the artwork ran straight through it and the
+      // menu text sat on whatever happened to be behind. Give it the same tint
+      // the sidebar column uses, so the top band reads as its own surface.
+      ':root[data-pcr-theme] [class*="topStrip"] {',
+      '  background: rgb(var(--pcr-base-rgb) / var(--pcr-sidebar-alpha));',
+      '}',
+      // The conversation column's own header - the session title row plus the
+      // view tab strip - is host chrome (ui-conversation's ConversationRoot
+      // .header) and used to sit straight on the artwork. Give that band the
+      // same tinted surface the sidebar column uses. It is the only drag band
+      // that owns the header-leading cluster, so this cannot catch the
+      // sidebar's topStrip or the settings/plugin surfaces' drag bands.
+      ':root[data-pcr-theme]:not([data-pcr-tx-noheader]) [data-window-drag]:has(> [data-conversation-header-leading]) {',
+      '  background: rgb(var(--pcr-base-rgb) / var(--pcr-sidebar-alpha));',
+      '}',
+      // The statistics row under the composer (turns/steps, tokens, context
+      // meter) sits bare on the artwork. Wrap it in a pill so the readings have
+      // their own surface; the dock shrinks to its content, so the tint hugs
+      // the numbers instead of banding across the footer.
+      ':root[data-pcr-theme]:not([data-pcr-tx-nodock]) [data-composer-dock] {',
+      '  background: rgb(var(--pcr-base-rgb) / var(--pcr-sidebar-alpha));',
+      '  border-radius: 999px;',
+      '  padding: 2px 12px;',
+      '  margin-top: 2px;',
       '}',
       // The conversation body already carries the surface fill, so the
       // composer seat must stay clear instead of stacking a second tint over
@@ -2214,6 +2323,10 @@ window.__ModuleLoader__.load({
           root.removeAttribute('data-pcr-text-custom')
           root.removeAttribute('data-pcr-tx-noside')
           root.removeAttribute('data-pcr-tx-nouser')
+          root.removeAttribute('data-pcr-tx-nochrome')
+          root.removeAttribute('data-pcr-tx-noplate')
+          root.removeAttribute('data-pcr-tx-noheader')
+          root.removeAttribute('data-pcr-tx-nodock')
           this.clearSurfaceVars()
           this.refreshWindowsChrome()
           return
@@ -2231,6 +2344,10 @@ window.__ModuleLoader__.load({
         root.setAttribute('data-pcr-theme', scheme)
         root.setAttribute('data-pcr-palette', config.palette)
         root.setAttribute('data-pcr-background', background)
+        // The session header's translucent plate is a surface switch, not a text
+        // one: it applies whether or not the reading colour is customised.
+        root.toggleAttribute('data-pcr-tx-noheader', config.headerPanel === false)
+        root.toggleAttribute('data-pcr-tx-nodock', config.dockPlate === false)
         this.refreshPaletteStyle(config.palette)
         const overlayRgb = config.overlayColor === 'white' ? '255, 255, 255' : '0, 0, 0'
         const selectedTextColor = THEME_TEXT_COLORS.find((item) => item.id === config.textColor)
@@ -2244,11 +2361,15 @@ window.__ModuleLoader__.load({
           root.setAttribute('data-pcr-text-custom', '')
           root.toggleAttribute('data-pcr-tx-noside', config.textColorSidebar === false)
           root.toggleAttribute('data-pcr-tx-nouser', config.textColorUser === false)
+          root.toggleAttribute('data-pcr-tx-nochrome', config.textColorChrome === false)
+          root.toggleAttribute('data-pcr-tx-noplate', config.textColorPlate === false)
         } else {
           root.style.removeProperty('--pcr-text-color')
           root.removeAttribute('data-pcr-text-custom')
           root.removeAttribute('data-pcr-tx-noside')
           root.removeAttribute('data-pcr-tx-nouser')
+          root.removeAttribute('data-pcr-tx-nochrome')
+          root.removeAttribute('data-pcr-tx-noplate')
         }
         this.applySurfaceVars({
           alpha: String(alpha),
@@ -4841,7 +4962,10 @@ window.__ModuleLoader__.load({
                 : null,              textColorsOpen
                 ? h(
                     'div',
-                    { style: { ...S.row, gap: 14, marginTop: 6, flexWrap: 'nowrap' } },
+                    { style: { ...S.row, flexDirection: 'column', alignItems: 'flex-start', gap: 8, marginTop: 6 } },
+                  h(
+                    'div',
+                    { style: { ...S.row, gap: 14, flexWrap: 'wrap' } },
                   h(
                     'label',
                     {
@@ -4871,6 +4995,71 @@ window.__ModuleLoader__.load({
                       onChange: () => updateTheme({ textColorUser: themeDraft.textColorUser === false }),
                     }),
                     h('span', null, T('自己消息适用', 'Apply to your own messages')),
+                  ),
+                  h(
+                    'label',
+                    {
+                      style: { ...S.row, gap: 6, cursor: 'pointer' },
+                      'data-ameth-text-toggle': 'textColorChrome',
+                    },
+                    h('input', {
+                      type: 'checkbox',
+                      style: S.check,
+                      checked: themeDraft.textColorChrome !== false,
+                      disabled: busy === 'save',
+                      onChange: () => updateTheme({ textColorChrome: themeDraft.textColorChrome === false }),
+                    }),
+                    h('span', null, T('助手消息适用', 'Apply to assistant messages')),
+                  ),
+                  h(
+                    'label',
+                    {
+                      style: { ...S.row, gap: 6, cursor: 'pointer' },
+                      'data-ameth-text-toggle': 'textColorPlate',
+                    },
+                    h('input', {
+                      type: 'checkbox',
+                      style: S.check,
+                      checked: themeDraft.textColorPlate !== false,
+                      disabled: busy === 'save',
+                      onChange: () => updateTheme({ textColorPlate: themeDraft.textColorPlate === false }),
+                    }),
+                    h('span', null, T('会话窗顶/底栏适用', 'Apply to session header and footer')),
+                  ),
+                  ),
+                  h(
+                    'div',
+                    { style: { ...S.row, gap: 14, flexWrap: 'wrap' } },
+                  h(
+                    'label',
+                    {
+                      style: { ...S.row, gap: 6, cursor: 'pointer' },
+                      'data-ameth-text-toggle': 'headerPanel',
+                    },
+                    h('input', {
+                      type: 'checkbox',
+                      style: S.check,
+                      checked: themeDraft.headerPanel !== false,
+                      disabled: busy === 'save',
+                      onChange: () => updateTheme({ headerPanel: themeDraft.headerPanel === false }),
+                    }),
+                    h('span', null, T('会话窗顶栏半透明底板', 'Session header plate')),
+                  ),
+                  h(
+                    'label',
+                    {
+                      style: { ...S.row, gap: 6, cursor: 'pointer' },
+                      'data-ameth-text-toggle': 'dockPlate',
+                    },
+                    h('input', {
+                      type: 'checkbox',
+                      style: S.check,
+                      checked: themeDraft.dockPlate !== false,
+                      disabled: busy === 'save',
+                      onChange: () => updateTheme({ dockPlate: themeDraft.dockPlate === false }),
+                    }),
+                    h('span', null, T('会话窗底栏半透明底板', 'Session footer plate')),
+                  ),
                   ),
                 )
                 : null,
@@ -14111,7 +14300,7 @@ var TALK_LINES = {
       "把那个给我！",
       "请求？什么事？",
       "那个笑容是怎样…",
-      "这肯定会大受欢迎哪。",
+      "这肯定会大受欢迎呐。",
       "你是有什么事在烦恼吧？",
       "到底那个恶代官是什么人啊？",
       "嗯！？怎么了，发生了什么事！？",

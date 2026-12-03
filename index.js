@@ -67,6 +67,10 @@ const THEME_DEFAULTS = {
   textColor: 'role',
   textColorSidebar: true,
   textColorUser: true,
+  textColorChrome: true,
+  textColorPlate: true,
+  headerPanel: true,
+  dockPlate: true,
   overlay: 15,
   blur: 2,
   surfaceOpacity: 30,
@@ -261,7 +265,9 @@ export function normalizeTheme(raw) {
     if (picked.length) out.categories = picked
   }
   if (THEME_TEXT_COLORS.includes(raw.textColor)) out.textColor = raw.textColor
-  for (const k of ['textColorSidebar','textColorUser']) if (typeof raw[k] === 'boolean') out[k] = raw[k]
+  for (const k of ['textColorSidebar','textColorUser','textColorChrome','textColorPlate']) if (typeof raw[k] === 'boolean') out[k] = raw[k]
+  if (typeof raw.headerPanel === 'boolean') out.headerPanel = raw.headerPanel
+  if (typeof raw.dockPlate === 'boolean') out.dockPlate = raw.dockPlate
   out.overlay = themeNumber(raw.overlay, 0, 100, out.overlay)
   out.blur = themeNumber(raw.blur, 0, 24, out.blur)
   out.surfaceOpacity = themeNumber(raw.surfaceOpacity, 30, 100, out.surfaceOpacity)
@@ -287,7 +293,9 @@ export function mergeTheme(current, patch) {
     if (picked.length) out.categories = picked
   }
   if (THEME_TEXT_COLORS.includes(patch.textColor)) out.textColor = patch.textColor
-  for (const k of ['textColorSidebar','textColorUser']) if (typeof patch[k] === 'boolean') out[k] = patch[k]
+  for (const k of ['textColorSidebar','textColorUser','textColorChrome','textColorPlate']) if (typeof patch[k] === 'boolean') out[k] = patch[k]
+  if (typeof patch.headerPanel === 'boolean') out.headerPanel = patch.headerPanel
+  if (typeof patch.dockPlate === 'boolean') out.dockPlate = patch.dockPlate
   if (patch.overlay !== undefined) out.overlay = themeNumber(patch.overlay, 0, 100, out.overlay)
   if (patch.blur !== undefined) out.blur = themeNumber(patch.blur, 0, 24, out.blur)
   if (patch.surfaceOpacity !== undefined) out.surfaceOpacity = themeNumber(patch.surfaceOpacity, 30, 100, out.surfaceOpacity)
