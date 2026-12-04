@@ -2089,6 +2089,13 @@ window.__ModuleLoader__.load({
       sessionAvatarIcon: '',
       // 这个会话有没有单独设过角色。没设过就得跟着全局走，不能被缓存的旧脸顶回去。
       sessionOverride: '',
+      // 每条回复的脸：key 是宿主的消息标识（data-chat-node-key），值是当时的头像地址。
+      // 宿主会重挂消息节点，纯挂 DOM 属性会被一起冲掉，所以记忆得存在这里。
+      avatarMemo: null,
+      // 这份记忆属于哪个会话。换了会话就该整屏换人，旧记忆作废。
+      avatarMemoSession: '',
+      // 刚换会话、新脸还没取回来的那段时间：先别记，否则会把上个会话的旧脸记进来。
+      avatarMemoPending: false,
       rotationTimer: null,
       rotationKey: '',
       rotationList: [],
@@ -2298,6 +2305,8 @@ window.__ModuleLoader__.load({
       // 换角色和换头像都走这里：角色由 apply 带进来，头像是同一份素材表里的图。
       setAvatar(avatarIcon) {
         const next = typeof avatarIcon === 'string' && avatarIcon ? avatarUrlOf(avatarIcon) : ''
+        // 换人了：还挂着这张脸的消息继续用旧脸，之后的消息才用新的。
+        this.refreshAvatarMemo()
         if (next === this.avatarUrl) return
         this.avatarUrl = next
         this.paint()
@@ -2327,6 +2336,7 @@ window.__ModuleLoader__.load({
           this.sessionAvatarIcon = next && typeof next.avatarIcon === 'string' ? next.avatarIcon : ''
           this.sessionOverride = next && typeof next.sessionOverride === 'string' ? next.sessionOverride : ''
           this.setAvatar(this.sessionAvatarIcon)
+          this.settleAvatarMemo()
         } catch (error) {
           // 取不到就先留着当前头像；把 sessionId 退掉，下一轮订阅还能再试。
           if (this.sessionId === sid) this.sessionId = ''
@@ -2542,6 +2552,7 @@ window.__ModuleLoader__.load({
         this.showImage(image)
         this.refreshWindowsChrome()
         this.stampAvatars()
+        this.settleAvatarMemo()
       },
 
       refreshWindowsChrome() {
@@ -2550,24 +2561,77 @@ window.__ModuleLoader__.load({
         document.body.style.setProperty('--pcr-windows-titlebar-tick', String(this.chromeTick))
       },
 
-      // 每条回复在第一次出现时把当时的头像写死在自己身上（--pcr-av），
-      // 之后换角色、换会话只影响新消息，历史消息保持原样。
-      stampAvatars() {
-        if (typeof document === 'undefined' || !this.avatarUrl) return
+      // 每条回复的脸。宿主给每个消息节点挂了 data-chat-node-key，
+      // 换个节点重挂 key 也还是同一个，所以按 key 记，别记在节点自己身上。
+      avatarMemoMap() {
+        if (!this.avatarMemo) this.avatarMemo = new Map()
+        return this.avatarMemo
+      },
+
+      // 换脸之前先把这一屏的脸记下来，没记下的用当前这张。
+      refreshAvatarMemo() {
+        if (typeof document === 'undefined' || !this.avatarUrl) return null
+        // 记忆只属于一个会话，换会话就整份作废。
+        if (this.avatarMemoSession !== this.sessionId) {
+          this.avatarMemo = null
+          this.avatarMemoSession = this.sessionId
+        }
+        const memo = this.avatarMemoMap()
+        // 换会话的窗口期：新脸还没回来，这会儿记下来的都是旧会话的人，先不记。
+        if (this.avatarMemoPending) return memo
         const nodes = document.querySelectorAll('[data-chat-flow-kind="assistant-step"]:not([data-chat-group-part="reasoning"])')
         for (const node of nodes) {
-          if (node.hasAttribute('data-pcr-av-stamped')) continue
-          node.setAttribute('data-pcr-av-stamped', '')
-          node.style.setProperty('--pcr-av', 'url("' + this.avatarUrl + '")')
+          const key = node.getAttribute('data-chat-node-key') || ''
+          // 滚出视野的消息节点会被卸载，这里不删它的记忆，滚回来还是那张脸。
+          if (key && !memo.has(key)) memo.set(key, this.avatarUrl)
+        }
+        return memo
+      },
+
+      // 把记忆贴回 DOM：节点重挂也照旧吃自己那条 key 上的脸。
+      stampAvatars() {
+        if (typeof document === 'undefined' || !this.avatarUrl) return
+        const memo = this.refreshAvatarMemo()
+        if (!memo) return
+        const nodes = document.querySelectorAll('[data-chat-flow-kind="assistant-step"]:not([data-chat-group-part="reasoning"])')
+        for (const node of nodes) {
+          const key = node.getAttribute('data-chat-node-key') || ''
+          const url = key ? memo.get(key) : ''
+          const paint = url || this.avatarUrl
+          if (node.style.getPropertyValue('--pcr-av') && node.getAttribute('data-pcr-av-url') === paint) continue
+          node.setAttribute('data-pcr-av-url', paint)
+          node.style.setProperty('--pcr-av', 'url("' + paint + '")')
         }
       },
 
-      // 换会话时整屏历史都换了人，旧的冻结值要清掉重盖。
-      resetAvatars() {
-        if (typeof document === 'undefined') return
-        const nodes = document.querySelectorAll('[data-pcr-av-stamped]')
+      // 画完之后把这一屏没记过的消息按当前这张脸记下来。只有新消息会进来，
+      // 已经记过的照旧，所以换角色不会回头改历史。
+      settleAvatarMemo() {
+        if (typeof document === 'undefined' || !this.avatarUrl) return
+        // 记忆只认一个会话，换会话就整份作废。
+        if (this.avatarMemoSession !== this.sessionId) {
+          this.avatarMemo = null
+          this.avatarMemoSession = this.sessionId
+        }
+        const memo = this.avatarMemoMap()
+        // 新脸已经画上去了，从现在起按这张脸重建这一屏的记忆。
+        this.avatarMemoPending = false
+        const nodes = document.querySelectorAll('[data-chat-flow-kind="assistant-step"]:not([data-chat-group-part="reasoning"])')
         for (const node of nodes) {
-          node.removeAttribute('data-pcr-av-stamped')
+          const key = node.getAttribute('data-chat-node-key') || ''
+          if (key && !memo.has(key)) memo.set(key, this.avatarUrl)
+        }
+      },
+
+      // 换了会话就整屏换人，旧记忆作废。
+      resetAvatars() {
+        this.avatarMemo = null
+        this.avatarMemoSession = ''
+        this.avatarMemoPending = true
+        if (typeof document === 'undefined') return
+        const nodes = document.querySelectorAll('[data-pcr-av-url]')
+        for (const node of nodes) {
+          node.removeAttribute('data-pcr-av-url')
           node.style.removeProperty('--pcr-av')
         }
       },
@@ -2603,7 +2667,13 @@ window.__ModuleLoader__.load({
         this.listObserver = new MutationObserver(() => {
           if (this.config && this.config.enabled) this.stampAvatars()
         })
-        this.listObserver.observe(document.body, { childList: true, subtree: true })
+        // 除了新消息插进来，宿主重渲染还会把节点上的 inline 样式冲掉，所以也要盯 style。
+        this.listObserver.observe(document.body, {
+          childList: true,
+          subtree: true,
+          attributes: true,
+          attributeFilter: ['style', 'data-chat-node-key'],
+        })
       },
 
       unbindDsh() {
@@ -28417,6 +28487,7 @@ var QUESTION_WAIT_TEXT = '想听你的选择';
           // 只有主视图会话的改动才回写聊天窗头像。
           if (data && typeof data.avatarIcon === 'string' && sessionId === mainViewSessionId()) { /* saveSession */
             Theme.setSessionAvatar(data.avatarIcon, data.sessionOverride || '')
+            Theme.settleAvatarMemo()
           }
           setError('')
         }).catch(function (err) {
@@ -28483,6 +28554,7 @@ var QUESTION_WAIT_TEXT = '想听你的选择';
           setStatus(data)
           if (data && typeof data.avatarIcon === 'string' && sessionId === mainViewSessionId()) { /* pickAvatar */
             Theme.setSessionAvatar(data.avatarIcon, data.sessionOverride || '')
+            Theme.settleAvatarMemo()
           }
           setError('')
         }).catch(function (err) {
@@ -28691,7 +28763,9 @@ var QUESTION_WAIT_TEXT = '想听你的选择';
           ctx.inject(['uiSession', 'sessions'], function (scope) {
             themeSessionScope = scope
             const wake = function () {
-              void Theme.syncSessionAvatar()
+              void Theme.syncSessionAvatar().then(function () {
+                Theme.settleAvatarMemo()
+              })
             }
             const offs = []
             try {
