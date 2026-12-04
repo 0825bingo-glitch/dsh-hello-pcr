@@ -1990,11 +1990,13 @@ window.__ModuleLoader__.load({
       '  width: 38px;',
       '  height: 38px;',
       '  border-radius: 50%;',
-      '  background-image: var(--pcr-assistant-avatar, none);',
+      // 每条回复自己冻结一张脸：换角色只影响之后的消息，历史消息保持原样。
+      '  background-image: var(--pcr-av, var(--pcr-assistant-avatar, none));',
       '  background-size: cover;',
       '  background-position: center top;',
       '  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--dsw-alias-border-l2) 70%, transparent);',
       '}',
+      // 历史消息不动：每条 assistant-step 首次出现时把当时的头像写进 --pcr-av。
       // The New Session row is the sidebar's one raised button. Give it the
       // same raised tint as the composer/bubbles, but only while the sidebar
       // is expanded; the collapsed rail keeps its bare icon.
@@ -2315,6 +2317,8 @@ window.__ModuleLoader__.load({
         const sid = typeof sessionId === 'string' && sessionId ? sessionId : mainViewSessionId()
         if (!sid) return
         if (!force && sid === this.sessionId) return
+        // 换到别的会话了：历史消息的头像要跟着换成那个会话的人。
+        if (this.sessionId && sid !== this.sessionId) this.resetAvatars()
         this.sessionId = sid
         try {
           const next = await callJson(API + '/status?session=' + encodeURIComponent(sid))
@@ -2537,12 +2541,35 @@ window.__ModuleLoader__.load({
         })
         this.showImage(image)
         this.refreshWindowsChrome()
+        this.stampAvatars()
       },
 
       refreshWindowsChrome() {
         if (typeof document === 'undefined' || !document.body) return
         this.chromeTick = (this.chromeTick || 0) + 1
         document.body.style.setProperty('--pcr-windows-titlebar-tick', String(this.chromeTick))
+      },
+
+      // 每条回复在第一次出现时把当时的头像写死在自己身上（--pcr-av），
+      // 之后换角色、换会话只影响新消息，历史消息保持原样。
+      stampAvatars() {
+        if (typeof document === 'undefined' || !this.avatarUrl) return
+        const nodes = document.querySelectorAll('[data-chat-flow-kind="assistant-step"]:not([data-chat-group-part="reasoning"])')
+        for (const node of nodes) {
+          if (node.hasAttribute('data-pcr-av-stamped')) continue
+          node.setAttribute('data-pcr-av-stamped', '')
+          node.style.setProperty('--pcr-av', 'url("' + this.avatarUrl + '")')
+        }
+      },
+
+      // 换会话时整屏历史都换了人，旧的冻结值要清掉重盖。
+      resetAvatars() {
+        if (typeof document === 'undefined') return
+        const nodes = document.querySelectorAll('[data-pcr-av-stamped]')
+        for (const node of nodes) {
+          node.removeAttribute('data-pcr-av-stamped')
+          node.style.removeProperty('--pcr-av')
+        }
       },
 
       bindDsh() {
@@ -2571,6 +2598,12 @@ window.__ModuleLoader__.load({
           attributes: true,
           attributeFilter: ['data-ds-dark-theme'],
         })
+        // 新消息是插进来的，不触发上面那个属性观察器；单独盯节点增减，
+        // 只补头像不重绘，免得和 paint 打架。
+        this.listObserver = new MutationObserver(() => {
+          if (this.config && this.config.enabled) this.stampAvatars()
+        })
+        this.listObserver.observe(document.body, { childList: true, subtree: true })
       },
 
       unbindDsh() {
@@ -2578,6 +2611,10 @@ window.__ModuleLoader__.load({
           this.mediaQuery.removeEventListener('change', this.mediaHandler)
           this.mediaQuery = null
           this.mediaHandler = null
+        }
+        if (this.listObserver) {
+          this.listObserver.disconnect()
+          this.listObserver = null
         }
         if (!this.observer) return
         this.observer.disconnect()
