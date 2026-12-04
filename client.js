@@ -983,6 +983,9 @@ window.__ModuleLoader__.load({
       textColorUser: true,
       textColorChrome: true,
       textColorPlate: true,
+      assistantBubble: true,
+      userAvatar: true,
+      assistantAvatar: true,
       headerPanel: true,
       dockPlate: true,
       overlay: 15,
@@ -1544,6 +1547,11 @@ window.__ModuleLoader__.load({
       return API + '/gallery?id=' + encodeURIComponent(id)
     }
 
+    // 头像和背景图同一套取法：素材由服务端按 icon 发，前端不缓存路径。
+    function avatarUrlOf(icon) {
+      return icon ? API + '/avatar?icon=' + encodeURIComponent(icon) : ''
+    }
+
     function themeNumber(value, min, max, fallback) {
       if (value === null || value === undefined || value === '') return fallback
       const n = typeof value === 'number' ? value : Number(value)
@@ -1569,6 +1577,9 @@ window.__ModuleLoader__.load({
       for (const k of ['textColorSidebar','textColorUser','textColorChrome','textColorPlate']) if (typeof raw[k] === 'boolean') out[k] = raw[k]
       if (typeof raw.headerPanel === 'boolean') out.headerPanel = raw.headerPanel
       if (typeof raw.dockPlate === 'boolean') out.dockPlate = raw.dockPlate
+      if (typeof raw.assistantBubble === 'boolean') out.assistantBubble = raw.assistantBubble
+      if (typeof raw.userAvatar === 'boolean') out.userAvatar = raw.userAvatar
+      if (typeof raw.assistantAvatar === 'boolean') out.assistantAvatar = raw.assistantAvatar
       out.overlay = themeNumber(raw.overlay, 0, 100, out.overlay)
       out.blur = themeNumber(raw.blur, 0, 24, out.blur)
       out.surfaceOpacity = themeNumber(raw.surfaceOpacity, 30, 100, out.surfaceOpacity)
@@ -1929,7 +1940,59 @@ window.__ModuleLoader__.load({
       // User messages join the same raised tint; otherwise every sent line
       // lands as an opaque dark card on top of the artwork.
       ':root[data-pcr-theme] [data-message-bubble] {',
+      '  position: relative;',
+      '  margin-right: 46px;',
       '  background: rgb(var(--pcr-elevated-rgb) / 0.55);',
+      '  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--dsw-alias-border-l2) 70%, transparent);',
+      '}',
+      // The host bubble has no avatar slot, so draw the protagonist portrait
+      // just outside the right edge (user turns are right-aligned).
+      ':root[data-pcr-theme]:not([data-pcr-tx-nouseravatar]) [data-message-bubble]::before {',
+      '  content: "";',
+      '  position: absolute;',
+      '  right: -46px;',
+      '  top: 0;',
+      '  width: 38px;',
+      '  height: 38px;',
+      '  border-radius: 50%;',
+      '  background-image: url("data:image/webp;base64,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");',
+      '  background-size: cover;',
+      '  background-position: center;',
+      '  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--dsw-alias-border-l2) 70%, transparent);',
+      '}',
+      ':root[data-pcr-theme][data-pcr-tx-nouseravatar] [data-message-bubble] {',
+      '  margin-right: 0;',
+      '}',
+      // Assistant replies are host flow rows, not bubbles. The host tags them
+      // data-chat-flow-kind="assistant-step" (reasoning steps carry
+      // data-chat-group-part="reasoning"). Wrap each reply step in a translucent
+      // card so it reads as the counterpart to the user's bubble. Auto height
+      // keeps streaming growth from jittering.
+      ':root[data-pcr-theme]:not([data-pcr-tx-nobubble]) [data-chat-flow-kind="assistant-step"]:not([data-chat-group-part="reasoning"]) {',
+      '  background: rgb(var(--pcr-elevated-rgb) / 0.55);',
+      '  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--dsw-alias-border-l2) 70%, transparent);',
+      '  border-radius: 16px;',
+      '  padding: 10px 16px;',
+      '}',
+      // Reply rows carry no avatar slot either, so the speaker's portrait is
+      // drawn just outside the left edge. The indent lives on the same gated
+      // selector as the portrait, so switching it off or having no artwork
+      // never leaves a 46px hole on the left.
+      ':root[data-pcr-theme]:not([data-pcr-tx-noassistantavatar]) [data-chat-flow-kind="assistant-step"]:not([data-chat-group-part="reasoning"]) {',
+      '  position: relative;',
+      '  margin-left: 46px;',
+      '}',
+      ':root[data-pcr-theme]:not([data-pcr-tx-noassistantavatar]) [data-chat-flow-kind="assistant-step"]:not([data-chat-group-part="reasoning"])::before {',
+      '  content: "";',
+      '  position: absolute;',
+      '  left: -46px;',
+      '  top: 0;',
+      '  width: 38px;',
+      '  height: 38px;',
+      '  border-radius: 50%;',
+      '  background-image: var(--pcr-assistant-avatar, none);',
+      '  background-size: cover;',
+      '  background-position: center top;',
       '  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--dsw-alias-border-l2) 70%, transparent);',
       '}',
       // The New Session row is the sidebar's one raised button. Give it the
@@ -1974,6 +2037,39 @@ window.__ModuleLoader__.load({
       '}',
     ].join('\n')
 
+    // 会话级角色：PCR☆ 里给单个会话设的角色，头像得按会话取，否则气泡
+    // 一直用全局角色的脸。宿主把「正在看的会话」记在 sessions.retainedBy.mainView
+    // 上，uiSession.current 里也有一份，两个地方都认。
+    let themeSessionScope = null
+
+    function mainViewSessionId() {
+      const scope = themeSessionScope
+      if (!scope) return ''
+      try {
+        const source = scope.uiSession && scope.uiSession.current
+        if (source && typeof source.getSnapshot === 'function') {
+          const snapshot = source.getSnapshot()
+          const id = snapshot && (snapshot.key || snapshot.id || (snapshot.value && snapshot.value.key))
+          if (id) return String(id)
+        }
+      } catch (error) {
+        // uiSession 还没就绪，落到 sessions 里找。
+      }
+      try {
+        const list = scope.sessions && scope.sessions.list && scope.sessions.list.getSnapshot()
+        const byId = list && list.byId
+        if (byId) {
+          for (const id of Object.keys(byId)) {
+            const row = byId[id]
+            if (row && row.retainedBy && Number(row.retainedBy.mainView) > 0) return String(id)
+          }
+        }
+      } catch (error) {
+        // 宿主接口变动时保持空值，退回全局头像即可。
+      }
+      return ''
+    }
+
     const Theme = {
       retired: false,
       config: null,
@@ -1982,6 +2078,15 @@ window.__ModuleLoader__.load({
       surfaceStyle: null,
       observer: null,
       character: '',
+      // Which portrait the reply bubbles wear. Fed by the same status payload
+      // that carries the character, so it cannot drift out of sync.
+      avatarUrl: '',
+      // 当前头像对应哪个会话：主题面板改的是全局值，靠它判断要不要按会话补一次。
+      sessionId: '',
+      // 这个会话该用哪张脸。留着它，主题面板改配色时直接还原，不用再发请求。
+      sessionAvatarIcon: '',
+      // 这个会话有没有单独设过角色。没设过就得跟着全局走，不能被缓存的旧脸顶回去。
+      sessionOverride: '',
       rotationTimer: null,
       rotationKey: '',
       rotationList: [],
@@ -2173,14 +2278,55 @@ window.__ModuleLoader__.load({
         this.currentImage = id
       },
 
-      apply(raw, character) {
+      apply(raw, character, avatarIcon, fromSession) {
         if (this.retired || typeof document === 'undefined') return
         if (typeof character === 'string' && character) this.character = character
+        if (typeof avatarIcon === 'string') this.avatarUrl = avatarIcon ? avatarUrlOf(avatarIcon) : ''
+        // 主题面板递进来的是全局角色的脸；这个会话自己选过角色时按会话那张画。
+        if (!fromSession && this.sessionOverride && this.sessionAvatarIcon) {
+          this.avatarUrl = avatarUrlOf(this.sessionAvatarIcon)
+        }
         this.ensureStyle()
         this.config = normalizeThemeClient(raw)
         if (!this.config.enabled) this.dismissSplash()
         this.paint()
         this.bindDsh()
+      },
+
+      // 换角色和换头像都走这里：角色由 apply 带进来，头像是同一份素材表里的图。
+      setAvatar(avatarIcon) {
+        const next = typeof avatarIcon === 'string' && avatarIcon ? avatarUrlOf(avatarIcon) : ''
+        if (next === this.avatarUrl) return
+        this.avatarUrl = next
+        this.paint()
+      },
+
+      // PCR☆ 里改完角色/头像：缓存这个会话该用的脸，再画上去。
+      setSessionAvatar(avatarIcon, override) {
+        this.sessionAvatarIcon = typeof avatarIcon === 'string' ? avatarIcon : ''
+        if (typeof override === 'string') this.sessionOverride = override
+        this.setAvatar(this.sessionAvatarIcon)
+      },
+
+      // 换会话、或在 PCR☆ 里改了这个会话的角色之后，只重取头像，
+      // 主题配置仍旧来自全局，免得把配色一起带偏。
+      async syncSessionAvatar(sessionId, force) {
+        if (this.retired || typeof document === 'undefined') return
+        const sid = typeof sessionId === 'string' && sessionId ? sessionId : mainViewSessionId()
+        if (!sid) return
+        if (!force && sid === this.sessionId) return
+        this.sessionId = sid
+        try {
+          const next = await callJson(API + '/status?session=' + encodeURIComponent(sid))
+          // 中途又换了会话就丢弃这次结果。
+          if (this.sessionId !== sid) return
+          this.sessionAvatarIcon = next && typeof next.avatarIcon === 'string' ? next.avatarIcon : ''
+          this.sessionOverride = next && typeof next.sessionOverride === 'string' ? next.sessionOverride : ''
+          this.setAvatar(this.sessionAvatarIcon)
+        } catch (error) {
+          // 取不到就先留着当前头像；把 sessionId 退掉，下一轮订阅还能再试。
+          if (this.sessionId === sid) this.sessionId = ''
+        }
       },
 
       setCharacter(character) {
@@ -2327,6 +2473,10 @@ window.__ModuleLoader__.load({
           root.removeAttribute('data-pcr-tx-noplate')
           root.removeAttribute('data-pcr-tx-noheader')
           root.removeAttribute('data-pcr-tx-nodock')
+          root.removeAttribute('data-pcr-tx-nobubble')
+          root.removeAttribute('data-pcr-tx-nouseravatar')
+          root.removeAttribute('data-pcr-tx-noassistantavatar')
+          root.style.removeProperty('--pcr-assistant-avatar')
           this.clearSurfaceVars()
           this.refreshWindowsChrome()
           return
@@ -2348,6 +2498,13 @@ window.__ModuleLoader__.load({
         // one: it applies whether or not the reading colour is customised.
         root.toggleAttribute('data-pcr-tx-noheader', config.headerPanel === false)
         root.toggleAttribute('data-pcr-tx-nodock', config.dockPlate === false)
+        root.toggleAttribute('data-pcr-tx-nobubble', config.assistantBubble === false)
+        root.toggleAttribute('data-pcr-tx-nouseravatar', config.userAvatar === false)
+        // No portrait to show means the left indent must go too, otherwise the
+        // reply sits in a hole when the character has no artwork.
+        root.toggleAttribute('data-pcr-tx-noassistantavatar', config.assistantAvatar === false || !this.avatarUrl)
+        if (this.avatarUrl) root.style.setProperty('--pcr-assistant-avatar', 'url("' + this.avatarUrl + '")')
+        else root.style.removeProperty('--pcr-assistant-avatar')
         this.refreshPaletteStyle(config.palette)
         const overlayRgb = config.overlayColor === 'white' ? '255, 255, 255' : '0, 0, 0'
         const selectedTextColor = THEME_TEXT_COLORS.find((item) => item.id === config.textColor)
@@ -2616,7 +2773,9 @@ window.__ModuleLoader__.load({
           const next = await callJson(API + '/status')
           // 主题关着时不拉角色表：/cast 只在需要绘制主题时才取。
           if (next && next.theme && next.theme.enabled === true) await this.ensureCast()
-          this.apply(next.theme, next.character)
+          this.apply(next.theme, next.character, next.avatarIcon, true)
+          // 全局 status 里是全局角色的脸；会话设过角色时要按会话再取一次头像。
+          await this.syncSessionAvatar(undefined, true)
           this.maybeSplash()
           return next.theme
         } catch {
@@ -4337,7 +4496,7 @@ window.__ModuleLoader__.load({
           const theme = themeDraftOf(next)
           setThemeDraft(theme)
           setThemeSaved(theme)
-          Theme.apply(next.theme, next.character)
+          Theme.apply(next.theme, next.character, next.avatarIcon)
         } catch (err) {
           setError(T('读取状态失败：' + err.message, 'Failed to read status: ' + err.message))
         } finally {
@@ -4393,6 +4552,7 @@ window.__ModuleLoader__.load({
             })
             setStatus(next)
             Theme.setCharacter(next.character)
+            Theme.setAvatar(next.avatarIcon)
             setNameDraft(next.userName || '佑树')
             setRandomDraft(randomDraftOf(next, randomCharacterIdsOf(next)))
             setTurnsDraft(randomTurnsOf(next))
@@ -4400,7 +4560,7 @@ window.__ModuleLoader__.load({
               const theme = themeDraftOf(next)
               setThemeDraft(theme)
               setThemeSaved(theme)
-              Theme.apply(next.theme, next.character)
+              Theme.apply(next.theme, next.character, next.avatarIcon)
             }
             const textTouched =
               patch &&
@@ -4509,7 +4669,7 @@ window.__ModuleLoader__.load({
           })
           setStatus(next)
           setThemeSaved(themeDraftOf(next))
-          Theme.apply(next.theme, next.character)
+          Theme.apply(next.theme, next.character, next.avatarIcon)
         } catch (err) {
           setError(T('主题自动保存失败：' + err.message, 'Theme auto-save failed: ' + err.message))
         }
@@ -4528,7 +4688,7 @@ window.__ModuleLoader__.load({
           const next = normalizeThemeClient(merged)
           setThemeDraft(next)
           setNote(null)
-          Theme.apply(next, activeCharacter)
+          Theme.apply(next, activeCharacter, status && status.avatarIcon)
         },
         [themeDraft, activeCharacter],
       )
@@ -5027,42 +5187,92 @@ window.__ModuleLoader__.load({
                     h('span', null, T('会话窗顶/底栏适用', 'Apply to session header and footer')),
                   ),
                   ),
-                  h(
-                    'div',
-                    { style: { ...S.row, gap: 14, flexWrap: 'wrap' } },
-                  h(
-                    'label',
-                    {
-                      style: { ...S.row, gap: 6, cursor: 'pointer' },
-                      'data-ameth-text-toggle': 'headerPanel',
-                    },
-                    h('input', {
-                      type: 'checkbox',
-                      style: S.check,
-                      checked: themeDraft.headerPanel !== false,
-                      disabled: busy === 'save',
-                      onChange: () => updateTheme({ headerPanel: themeDraft.headerPanel === false }),
-                    }),
-                    h('span', null, T('会话窗顶栏半透明底板', 'Session header plate')),
-                  ),
-                  h(
-                    'label',
-                    {
-                      style: { ...S.row, gap: 6, cursor: 'pointer' },
-                      'data-ameth-text-toggle': 'dockPlate',
-                    },
-                    h('input', {
-                      type: 'checkbox',
-                      style: S.check,
-                      checked: themeDraft.dockPlate !== false,
-                      disabled: busy === 'save',
-                      onChange: () => updateTheme({ dockPlate: themeDraft.dockPlate === false }),
-                    }),
-                    h('span', null, T('会话窗底栏半透明底板', 'Session footer plate')),
-                  ),
-                  ),
                 )
                 : null,
+            ),
+          ),
+          h(
+            'div',
+            { style: S.themeGroup },
+            h('span', { style: S.label }, T('会话窗', 'Conversation window')),
+            h(
+              'div',
+              { style: { ...S.row, gap: 14, flexWrap: 'wrap' } },
+              h(
+                'label',
+                {
+                  style: { ...S.row, gap: 6, cursor: 'pointer' },
+                  'data-ameth-text-toggle': 'assistantBubble',
+                },
+                h('input', {
+                  type: 'checkbox',
+                  style: S.check,
+                  checked: themeDraft.assistantBubble !== false,
+                  disabled: busy === 'save',
+                  onChange: () => updateTheme({ assistantBubble: themeDraft.assistantBubble === false }),
+                }),
+                h('span', null, T('助手消息气泡', 'Assistant message bubble')),
+              ),
+              h(
+                'label',
+                {
+                  style: { ...S.row, gap: 6, cursor: 'pointer' },
+                  'data-ameth-text-toggle': 'userAvatar',
+                },
+                h('input', {
+                  type: 'checkbox',
+                  style: S.check,
+                  checked: themeDraft.userAvatar !== false,
+                  disabled: busy === 'save',
+                  onChange: () => updateTheme({ userAvatar: themeDraft.userAvatar === false }),
+                }),
+                h('span', null, T('用户头像', 'User avatar')),
+              ),
+              h(
+                'label',
+                {
+                  style: { ...S.row, gap: 6, cursor: 'pointer' },
+                  'data-ameth-text-toggle': 'assistantAvatar',
+                },
+                h('input', {
+                  type: 'checkbox',
+                  style: S.check,
+                  checked: themeDraft.assistantAvatar !== false,
+                  disabled: busy === 'save',
+                  onChange: () => updateTheme({ assistantAvatar: themeDraft.assistantAvatar === false }),
+                }),
+                h('span', null, T('助手头像', 'Assistant avatar')),
+              ),
+              h(
+                'label',
+                {
+                  style: { ...S.row, gap: 6, cursor: 'pointer' },
+                  'data-ameth-text-toggle': 'headerPanel',
+                },
+                h('input', {
+                  type: 'checkbox',
+                  style: S.check,
+                  checked: themeDraft.headerPanel !== false,
+                  disabled: busy === 'save',
+                  onChange: () => updateTheme({ headerPanel: themeDraft.headerPanel === false }),
+                }),
+                h('span', null, T('会话窗顶栏半透明底板', 'Session header plate')),
+              ),
+              h(
+                'label',
+                {
+                  style: { ...S.row, gap: 6, cursor: 'pointer' },
+                  'data-ameth-text-toggle': 'dockPlate',
+                },
+                h('input', {
+                  type: 'checkbox',
+                  style: S.check,
+                  checked: themeDraft.dockPlate !== false,
+                  disabled: busy === 'save',
+                  onChange: () => updateTheme({ dockPlate: themeDraft.dockPlate === false }),
+                }),
+                h('span', null, T('会话窗底栏半透明底板', 'Session footer plate')),
+              ),
             ),
           ),
           h(
@@ -5550,7 +5760,7 @@ window.__ModuleLoader__.load({
             onClick: () => {
               if (page === 'theme' && id !== 'theme') Theme.dismissSplash()
               setPage(id)
-              Theme.apply(themeDraft, activeCharacter)
+              Theme.apply(themeDraft, activeCharacter, status && status.avatarIcon)
             },
           },
           T(zh, en),
@@ -28167,6 +28377,10 @@ var QUESTION_WAIT_TEXT = '想听你的选择';
           body: JSON.stringify(body),
         }).then(function (data) {
           setStatus(data)
+          // 只有主视图会话的改动才回写聊天窗头像。
+          if (data && typeof data.avatarIcon === 'string' && sessionId === mainViewSessionId()) { /* saveSession */
+            Theme.setSessionAvatar(data.avatarIcon, data.sessionOverride || '')
+          }
           setError('')
         }).catch(function (err) {
           setError(String((err && err.message) || err))
@@ -28219,12 +28433,84 @@ var QUESTION_WAIT_TEXT = '想听你的选择';
         if (busy || !overrideId) return
         void saveSession(id)
       }
+      // 换头像不改角色，只改这个角色用哪一张立绘当头像；服务端按角色存，
+      // 所以下次这个角色一上场，回复气泡自动就是这张脸。
+      const pickAvatar = function (characterId, icon) {
+        if (busy || !status) return Promise.resolve()
+        setBusy(true)
+        return callJson(API + '/avatar-save', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ characterId: characterId, icon: icon, sessionId: sessionId }),
+        }).then(function (data) {
+          setStatus(data)
+          if (data && typeof data.avatarIcon === 'string' && sessionId === mainViewSessionId()) { /* pickAvatar */
+            Theme.setSessionAvatar(data.avatarIcon, data.sessionOverride || '')
+          }
+          setError('')
+        }).catch(function (err) {
+          setError(String((err && err.message) || err))
+        }).then(function () {
+          setBusy(false)
+        })
+      }
       const sessionYuukiOverride = status && typeof status.sessionAsYuuki === 'boolean' ? status.sessionAsYuuki : null
       const sessionYuuki = status ? !!status.sessionAsYuukiValue : !!globalAsYuuki
       const toggleSessionYuuki = function () {
         if (!status || busy) return
         void saveSession(undefined, sessionYuukiOverride === null ? !sessionYuuki : null)
       }
+
+      // 同一角色往往有好几套立绘（本体 / 夏日 / 枪手…）。这里只换「用哪一张
+      // 当头像」，跟换角色走同一条 status 链路：服务端把它算成 avatarIcon 发下来，
+      // 气泡照那个值画，所以角色一换、头像跟着换，不用前端自己盯着谁在说话。
+      const iconOf = function (id) {
+        const entry = characters.find(function (item) { return item.id === id })
+        const picked = status && status.avatarSelections ? status.avatarSelections[id] : ''
+        if (typeof picked === 'string' && picked) return picked
+        return entry && Array.isArray(entry.avatars) && entry.avatars.length ? entry.avatars[0].icon : ''
+      }
+      const activeEntry = characters.find(function (item) { return item.id === activeId })
+      const activeAvatars = activeEntry && Array.isArray(activeEntry.avatars) ? activeEntry.avatars : []
+      const currentAvatarIcon = status && typeof status.avatarIcon === 'string' ? status.avatarIcon : ''
+      const avatarThumb = function (icon, size) {
+        return {
+          width: size,
+          height: size,
+          flex: '0 0 auto',
+          borderRadius: '50%',
+          backgroundImage: icon ? 'url("' + avatarUrlOf(icon) + '")' : 'none',
+          backgroundSize: 'cover',
+          backgroundPosition: 'center top',
+          backgroundColor: 'var(--dsw-alias-fill-subtle)',
+          boxShadow: 'inset 0 0 0 1px var(--dsw-alias-border-l1)',
+        }
+      }
+      const avatarRow = h('div', {
+        style: { display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', minHeight: 44 },
+        'data-ameth-session-avatars': '1',
+      },
+        h('span', { style: S.label }, T('当前角色的头像', 'Avatar for this character')),
+        activeAvatars.length
+          ? h('div', { style: { display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' } },
+              activeAvatars.map(function (item) {
+                const picked = item.icon === currentAvatarIcon
+                return h('button', {
+                  key: item.icon,
+                  type: 'button',
+                  title: [item.zh, item.en].filter(Boolean).join(' / ') || item.icon,
+                  disabled: busy || !status,
+                  onClick: function () { void pickAvatar(activeId, item.icon) },
+                  'data-ameth-session-avatar': item.icon,
+                  style: Object.assign(avatarThumb(item.icon, 42), {
+                    padding: 0,
+                    cursor: busy ? 'default' : 'pointer',
+                    border: '2px solid ' + (picked ? 'var(--dsw-alias-state-business-primary)' : 'transparent'),
+                    opacity: picked ? 1 : 0.7,
+                  }),
+                })
+              }))
+          : h('span', { style: S.themeNote }, T('这个角色还没有头像素材。', 'No avatar artwork for this character.')))
 
       const header = h('div', { style: S.head },
         h('h2', { style: S.title }, 'PCR☆'),
@@ -28262,6 +28548,7 @@ var QUESTION_WAIT_TEXT = '想听你的选择';
           ? h('div', { style: S.themeNote, 'data-ameth-session-yuuki-hint': '1' },
               T('本会话已关闭，下面的聊天不会把对话对象当成佑树。', 'Off for this chat; conversations here will not treat the user as Yuuki.'))
           : null,
+        avatarRow,
         h('input', {
           style: searchStyle,
           value: query,
@@ -28296,6 +28583,7 @@ var QUESTION_WAIT_TEXT = '想听你的选择';
                 onClick: function () { chooseCharacter(item.id) },
                 'data-ameth-session-pick': item.id,
               },
+                h('span', { style: avatarThumb(iconOf(item.id), 22), 'data-ameth-session-row-avatar': '1' }),
                 h('span', { style: { fontWeight: 600, flex: '0 1 auto', minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' } }, item.name || item.id),
                 h('span', { style: { color: 'var(--dsw-alias-label-tertiary)', fontSize: 12, flex: '1 1 auto', minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' } }, [item.nameJp, item.nameEn].filter(Boolean).join(' / ')),
                 h('span', { style: { marginLeft: 'auto', flex: '0 0 auto' } }, isActive
@@ -28361,6 +28649,43 @@ var QUESTION_WAIT_TEXT = '想听你的选择';
         // 页面/插件启动时就把看板总开关同步到服务端，避免换 origin 后
         // 只剩 localStorage，服务端永远没有存档。
         void restoreBoardEnabled()
+        // 会话级角色：宿主一换主视图会话，就按新会话重取头像。
+        try {
+          ctx.inject(['uiSession', 'sessions'], function (scope) {
+            themeSessionScope = scope
+            const wake = function () {
+              void Theme.syncSessionAvatar()
+            }
+            const offs = []
+            try {
+              const source = scope.uiSession && scope.uiSession.current
+              if (source && typeof source.subscribe === 'function') offs.push(source.subscribe(wake))
+            } catch (error) {
+              console.warn('[pcr-character] uiSession subscribe failed', error)
+            }
+            try {
+              const sessions = scope.sessions
+              if (sessions && sessions.list && typeof sessions.list.subscribe === 'function') {
+                offs.push(sessions.list.subscribe(wake))
+              }
+            } catch (error) {
+              console.warn('[pcr-character] sessions subscribe failed', error)
+            }
+            void Theme.syncSessionAvatar()
+            return function () {
+              for (const off of offs) {
+                try {
+                  if (typeof off === 'function') off()
+                } catch (error) {
+                  // 退订失败不影响已经画上的那张图。
+                }
+              }
+              themeSessionScope = null
+            }
+          })
+        } catch (error) {
+          console.warn('[pcr-character] session avatar wiring failed', error)
+        }
         // 角色随机要先落盘，再同步主题，避免主题按上一个角色上色。
         void ensureRandomOnLoad().then(function () {
           return Theme.syncFromServer()

@@ -69,6 +69,9 @@ const THEME_DEFAULTS = {
   textColorUser: true,
   textColorChrome: true,
   textColorPlate: true,
+  assistantBubble: true,
+  userAvatar: true,
+  assistantAvatar: true,
   headerPanel: true,
   dockPlate: true,
   overlay: 15,
@@ -85,6 +88,7 @@ const DEFAULTS = {
   character: 'ameth',
   sessionCharacters: {},
   sessionAsYuuki: {},
+  avatarSelections: {},
   randomSwitch: {
     enabled: false,
     slots: DEFAULT_RANDOM_SLOTS.map((slot) => ({ ...slot })),
@@ -268,6 +272,8 @@ export function normalizeTheme(raw) {
   for (const k of ['textColorSidebar','textColorUser','textColorChrome','textColorPlate']) if (typeof raw[k] === 'boolean') out[k] = raw[k]
   if (typeof raw.headerPanel === 'boolean') out.headerPanel = raw.headerPanel
   if (typeof raw.dockPlate === 'boolean') out.dockPlate = raw.dockPlate
+  if (typeof raw.assistantBubble === 'boolean') out.assistantBubble = raw.assistantBubble
+  if (typeof raw.userAvatar === 'boolean') out.userAvatar = raw.userAvatar
   out.overlay = themeNumber(raw.overlay, 0, 100, out.overlay)
   out.blur = themeNumber(raw.blur, 0, 24, out.blur)
   out.surfaceOpacity = themeNumber(raw.surfaceOpacity, 30, 100, out.surfaceOpacity)
@@ -296,6 +302,8 @@ export function mergeTheme(current, patch) {
   for (const k of ['textColorSidebar','textColorUser','textColorChrome','textColorPlate']) if (typeof patch[k] === 'boolean') out[k] = patch[k]
   if (typeof patch.headerPanel === 'boolean') out.headerPanel = patch.headerPanel
   if (typeof patch.dockPlate === 'boolean') out.dockPlate = patch.dockPlate
+  if (typeof patch.assistantBubble === 'boolean') out.assistantBubble = patch.assistantBubble
+  if (typeof patch.userAvatar === 'boolean') out.userAvatar = patch.userAvatar
   if (patch.overlay !== undefined) out.overlay = themeNumber(patch.overlay, 0, 100, out.overlay)
   if (patch.blur !== undefined) out.blur = themeNumber(patch.blur, 0, 24, out.blur)
   if (patch.surfaceOpacity !== undefined) out.surfaceOpacity = themeNumber(patch.surfaceOpacity, 30, 100, out.surfaceOpacity)
@@ -348,6 +356,8 @@ const GALLERY_DIR = path.join(LORE_DIR, 'assets', 'unit-form-looks')
 const SPLASH_VIDEO_FILE = path.join(LORE_DIR, 'assets', 'splash.mp4')
 const SPLASH_POSTER_FILE = path.join(LORE_DIR, 'assets', 'splash-poster.jpg')
 const CHARACTER_INDEX_FILE = path.join(LORE_DIR, 'assets', 'character-index.json')
+const AVATAR_DIR = path.join(PLUGIN_DIR, 'avatars')
+const AVATAR_MANIFEST_FILE = path.join(AVATAR_DIR, 'manifest.json')
 const DEFAULT_DIR = path.join(PLUGIN_DIR, 'defaults')
 const ARCHIVE_DATA_FILE = path.join(PLUGIN_DIR, 'lore', 'assets', 'Charactor', 'Charactor-Ameth.md')
 const LORE_INDEX_FILE = path.join(LORE_DIR, 'ARCHIVE-INDEX.md')
@@ -741,6 +751,44 @@ export function sessionCharacterOverride(config, sessionKey) {
 /** 当前会话实际使用的角色：会话覆盖优先，否则跟随全局 */
 export function sessionCharacterOf(config, sessionKey) {
   return sessionCharacterOverride(config, sessionKey) || characterOf(config)
+}
+
+function avatarManifest() {
+  if (avatarManifestCache) return avatarManifestCache
+  try {
+    avatarManifestCache = JSON.parse(fs.readFileSync(AVATAR_MANIFEST_FILE, 'utf8')) || {}
+  } catch {
+    avatarManifestCache = {}
+  }
+  return avatarManifestCache
+}
+
+/** 一个角色可选的头像；素材缺失的角色返回空表，前端据此隐藏头像位 */
+export function avatarOptions(characterId) {
+  const list = avatarManifest()[characterId]
+  if (!Array.isArray(list)) return []
+  return list.filter((item) => item && typeof item.icon === 'string' && /^[A-Za-z0-9_-]+$/.test(item.icon)).map((item) => ({ icon: item.icon, zh: item.zh || '', en: item.en || '' }))
+}
+
+/** 头像选择表只保留已登记的角色和该角色真实存在的图标 */
+function normalizeAvatarSelections(raw) {
+  const out = {}
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return out
+  for (const key of Object.keys(raw)) {
+    if (!SELECTABLE_CHARACTER_IDS.includes(key)) continue
+    const icon = raw[key]
+    if (typeof icon !== 'string') continue
+    if (avatarOptions(key).some((item) => item.icon === icon)) out[key] = icon
+  }
+  return out
+}
+
+/** 现在该用哪张头像：选过且还在就用选的，否则回落到第一张；没有素材返回空串 */
+export function avatarIconOf(config, characterId) {
+  const options = avatarOptions(characterId)
+  if (!options.length) return ''
+  const picked = config && config.avatarSelections ? config.avatarSelections[characterId] : ''
+  return typeof picked === 'string' && options.some((item) => item.icon === picked) ? picked : options[0].icon
 }
 
 /** 会话表只保留合法的会话 id 和布尔值；坏数据不参与读取，也不会写回 */
@@ -2147,6 +2195,8 @@ let lastRandomPick = null
 const DEFAULT_SESSION_KEY = 'default'
 const encounterSessions = new Map()
 
+let avatarManifestCache = null
+
 function normalizeSessionKey(value) {
   if (typeof value === 'string' && value) return value
   if (value && typeof value === 'object') {
@@ -2450,6 +2500,9 @@ export function pickConfig(raw) {
   if (raw.sessionAsYuuki && typeof raw.sessionAsYuuki === 'object') {
     out.sessionAsYuuki = normalizeSessionFlags(raw.sessionAsYuuki)
   }
+  if (raw.avatarSelections && typeof raw.avatarSelections === 'object') {
+    out.avatarSelections = normalizeAvatarSelections(raw.avatarSelections)
+  }
   if (raw.randomSwitch && typeof raw.randomSwitch === 'object') out.randomSwitch = normalizeRandomSwitch(raw.randomSwitch)
   if (raw.theme && typeof raw.theme === 'object') out.theme = normalizeTheme(raw.theme)
   return out
@@ -2557,7 +2610,10 @@ function statusPayload(state, sessionKey) {
       name: CHARACTER_META[id].name,
       nameEn: CHARACTER_META[id].nameEn,
       nameJp: CHARACTER_META[id].nameJp,
+      avatars: avatarOptions(id),
     })),
+    avatarIcon: avatarIconOf(state.config, sessionOverride || character),
+    avatarSelections: { ...(state.config.avatarSelections || {}) },
     persona: readPersonaForEditor(character, 'full'),
     standardPersona: readPersonaForEditor(character, 'standard'),
     // 设置页编辑用的是「原样文本」：占位符保留，保存回去才不会把本机路径烤进文件
@@ -2874,6 +2930,71 @@ export function apply(ctx, config) {
                 state.config = next
                 await writeJson(CONFIG_FILE, next)
                 sendJson(res, 200, statusPayload(state))
+              } catch (err) {
+                sendJson(res, 500, { error: String((err && err.message) || err) })
+              }
+            },
+          }),
+        )
+
+        disposers.push(
+          web.register({
+            kind: 'exact',
+            path: ROUTE_PREFIX + '/avatar',
+            handler: async (req, res) => {
+              try {
+                const url = new URL(req.url || '', 'http://localhost')
+                const icon = url.searchParams.get('icon') || ''
+                if (!/^[A-Za-z0-9_-]+$/.test(icon)) {
+                  res.statusCode = 400
+                  res.end('bad icon')
+                  return
+                }
+                const file = path.join(AVATAR_DIR, icon + '.webp')
+                if (!file.startsWith(AVATAR_DIR + path.sep)) {
+                  res.statusCode = 400
+                  res.end('bad icon')
+                  return
+                }
+                const buffer = await fsp.readFile(file)
+                res.statusCode = 200
+                res.setHeader('content-type', 'image/webp')
+                res.setHeader('cache-control', 'public, max-age=86400')
+                res.end(buffer)
+              } catch {
+                res.statusCode = 404
+                res.end('not found')
+              }
+            },
+          }),
+        )
+
+        disposers.push(
+          web.register({
+            kind: 'exact',
+            path: ROUTE_PREFIX + '/avatar-save',
+            handler: async (req, res) => {
+              try {
+                await ready
+                const body = await readBody(req)
+                const characterId = typeof body.characterId === 'string' ? body.characterId.trim() : ''
+                if (!SELECTABLE_CHARACTER_IDS.includes(characterId)) {
+                  sendJson(res, 400, { error: '角色不存在' })
+                  return
+                }
+                const map = { ...(state.config.avatarSelections || {}) }
+                if (body.icon === null || body.icon === '') {
+                  delete map[characterId]
+                } else if (typeof body.icon === 'string' && avatarOptions(characterId).some((item) => item.icon === body.icon)) {
+                  map[characterId] = body.icon
+                } else {
+                  sendJson(res, 400, { error: '头像不存在' })
+                  return
+                }
+                const next = { ...state.config, avatarSelections: map }
+                state.config = next
+                await writeJson(CONFIG_FILE, next)
+                sendJson(res, 200, statusPayload(state, typeof body.sessionId === 'string' ? body.sessionId : undefined))
               } catch (err) {
                 sendJson(res, 500, { error: String((err && err.message) || err) })
               }
