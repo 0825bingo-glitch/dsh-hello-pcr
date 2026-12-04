@@ -2118,6 +2118,9 @@ window.__ModuleLoader__.load({
       // 这个会话该用哪张脸确定了没有。刷新进来的头一帧还不确定，
       // 这会儿记账就等于把整屏历史写成当前角色，所以得等 syncSessionAvatar 结算。
       avatarMemoReady: false,
+      // 当前这张脸属于哪个会话。全局 status 带来的脸不属于任何会话，
+      // 只有按会话取回或 PCR☆ 改过之后才对上号，避免窗口期拿旧脸记新桶。
+      avatarUrlSession: '',
       rotationTimer: null,
       rotationKey: '',
       rotationList: [],
@@ -2313,9 +2316,12 @@ window.__ModuleLoader__.load({
         if (this.retired || typeof document === 'undefined') return
         if (typeof character === 'string' && character) this.character = character
         if (typeof avatarIcon === 'string') this.avatarUrl = avatarIcon ? avatarUrlOf(avatarIcon) : ''
+        // 这张脸来自全局 status，先标成不属于具体会话。
+        this.avatarUrlSession = ''
         // 主题面板递进来的是全局角色的脸；这个会话自己选过角色时按会话那张画。
         if (!fromSession && this.sessionOverride && this.sessionAvatarIcon) {
           this.avatarUrl = avatarUrlOf(this.sessionAvatarIcon)
+          this.avatarUrlSession = this.sessionId
         }
         this.ensureStyle()
         this.config = normalizeThemeClient(raw)
@@ -2338,6 +2344,7 @@ window.__ModuleLoader__.load({
       setSessionAvatar(avatarIcon, override) {
         this.sessionAvatarIcon = typeof avatarIcon === 'string' ? avatarIcon : ''
         if (typeof override === 'string') this.sessionOverride = override
+        this.avatarUrlSession = this.sessionId
         this.setAvatar(this.sessionAvatarIcon)
       },
 
@@ -2351,13 +2358,20 @@ window.__ModuleLoader__.load({
         // 换到别的会话了：历史消息的头像要跟着换成那个会话的人。
         if (this.sessionId && sid !== this.sessionId) this.resetAvatars()
         this.sessionId = sid
+        this.avatarUrlSession = ''
         try {
           const next = await callJson(API + '/status?session=' + encodeURIComponent(sid))
           // 中途又换了会话就丢弃这次结果。
           if (this.sessionId !== sid) return
           this.sessionAvatarIcon = next && typeof next.avatarIcon === 'string' ? next.avatarIcon : ''
           this.sessionOverride = next && typeof next.sessionOverride === 'string' ? next.sessionOverride : ''
+          // 换脸之前这张脸不算属于这个会话，setAvatar 里的记账会被挡住。
+          this.avatarUrlSession = ''
           this.setAvatar(this.sessionAvatarIcon)
+          // 脸已就位，现在才认领给这个会话、开放记账。
+          this.avatarUrlSession = sid
+          this.avatarMemoPending = false
+          this.avatarMemoReady = true
           // 头像和上一张一样时 setAvatar 会提前返回、不重绘，这里补一次：
           // 刷新后 localStorage 里那些旧脸得靠这一趟才贴回历史消息。
           this.stampAvatars()
@@ -2645,7 +2659,7 @@ window.__ModuleLoader__.load({
         const memo = this.avatarMemoForSession()
         // 换会话的窗口期、以及刚刷新还不知道这是谁的头一帧：先别记，
         // 那会儿记下来的全是当前角色，会把整屏历史一起写错。
-        if (this.avatarMemoPending || !this.avatarMemoReady) return memo
+        if (this.avatarMemoPending || !this.avatarMemoReady || (this.sessionId && this.avatarUrlSession !== this.sessionId)) return memo
         const nodes = document.querySelectorAll('[data-chat-flow-kind="assistant-step"]:not([data-chat-group-part="reasoning"])')
         for (const node of nodes) {
           const key = node.getAttribute('data-chat-node-key') || ''
@@ -2678,10 +2692,10 @@ window.__ModuleLoader__.load({
         if (typeof document === 'undefined' || !this.avatarUrl) return
         // 还没确定这是哪个会话：这会儿画上去的是全局那张脸，不能记账。
         if (!this.sessionId) return
+        // 换会话窗口、首帧未结算、或这张脸根本不是这个会话的，都不许记账。
+        // 否则会用上一会话的脸污染这一会话的桶，刷新后就成了串脸。
+        if (this.avatarMemoPending || !this.avatarMemoReady || this.avatarUrlSession !== this.sessionId) return
         const memo = this.avatarMemoForSession()
-        // 新脸已经画上去了，从现在起按这张脸重建这一屏的记忆。
-        this.avatarMemoPending = false
-        this.avatarMemoReady = true
         const nodes = document.querySelectorAll('[data-chat-flow-kind="assistant-step"]:not([data-chat-group-part="reasoning"])')
         for (const node of nodes) {
           const key = node.getAttribute('data-chat-node-key') || ''
@@ -2696,6 +2710,7 @@ window.__ModuleLoader__.load({
         this.avatarMemoSession = ''
         this.avatarMemoPending = true
         this.avatarMemoReady = false
+        this.avatarUrlSession = ''
         if (typeof document === 'undefined') return
         const nodes = document.querySelectorAll('[data-pcr-av-url]')
         for (const node of nodes) {
@@ -28831,9 +28846,9 @@ var QUESTION_WAIT_TEXT = '想听你的选择';
           ctx.inject(['uiSession', 'sessions'], function (scope) {
             themeSessionScope = scope
             const wake = function () {
-              void Theme.syncSessionAvatar().then(function () {
-                Theme.settleAvatarMemo()
-              })
+              // syncSessionAvatar 成功后自己会结算；这里再 settle 只会在换会话
+              // 等待的窗口里拿旧脸记新桶，正是偶发串脸的来源，别多此一举。
+              void Theme.syncSessionAvatar()
             }
             const offs = []
             try {
