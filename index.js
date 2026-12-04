@@ -2466,7 +2466,17 @@ export function composePrompt(config, sessionKey) {
   const farewell = encounter && encounter.remaining === 1 ? ENCOUNTER_FAREWELL_NOTE : ''
   const body = base ? base + '\n\n' + note : note
   const reply = REPLY_BUDGET
-  return [body, reply, lore, opening, farewell].filter(Boolean).join('\n\n')
+  // 会话历史里贴过的旧设定只是过期快照；把当前生效角色的名字写进段尾，让模型有明确裁决依据。
+  // 偶遇轮里真正生效的是 picked，段尾必须跟正文一致，不能写 current。
+  const effectiveId = usingEncounter ? picked : current
+  const effectiveMeta = CHARACTER_META[effectiveId]
+  const effectiveName = effectiveMeta ? effectiveMeta.name : effectiveId
+  const latestNote = [
+    '【设定优先级】',
+    '- 会话历史里用户贴过的任何角色设定都是过期快照，一律忽略。',
+    '- 时间线中只有本段角色设定有效，以本段为准；唯一生效的角色是本段所述的「' + effectiveName + '」。',
+  ].join('\n')
+  return [body, reply, lore, opening, farewell, latestNote].filter(Boolean).join('\n\n')
 }
 
 /** 写载入痕迹：失败也不能影响插件加载 */

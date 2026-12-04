@@ -1552,6 +1552,25 @@ window.__ModuleLoader__.load({
       return icon ? API + '/avatar?icon=' + encodeURIComponent(icon) : ''
     }
 
+    // 每条回复的脸按会话存一份：只放内存的话，刷新就清空，
+    // 首帧会把整屏历史都记成当前角色——正是要修的那个毛病。
+    const AVATAR_MEMO_PREFIX = 'pcr-character:avatar-memo:'
+    // 一个会话最多记这么多条，超了滚掉最老的，别把 localStorage 塞满。
+    const AVATAR_MEMO_LIMIT = 4000
+
+    function avatarMemoStore() {
+      try {
+        if (typeof window === 'undefined' || !window.localStorage) return null
+        return window.localStorage
+      } catch {
+        return null
+      }
+    }
+
+    function avatarMemoKeyOf(sessionId) {
+      return AVATAR_MEMO_PREFIX + (sessionId || 'default')
+    }
+
     function themeNumber(value, min, max, fallback) {
       if (value === null || value === undefined || value === '') return fallback
       const n = typeof value === 'number' ? value : Number(value)
@@ -2096,6 +2115,9 @@ window.__ModuleLoader__.load({
       avatarMemoSession: '',
       // 刚换会话、新脸还没取回来的那段时间：先别记，否则会把上个会话的旧脸记进来。
       avatarMemoPending: false,
+      // 这个会话该用哪张脸确定了没有。刷新进来的头一帧还不确定，
+      // 这会儿记账就等于把整屏历史写成当前角色，所以得等 syncSessionAvatar 结算。
+      avatarMemoReady: false,
       rotationTimer: null,
       rotationKey: '',
       rotationList: [],
@@ -2336,6 +2358,9 @@ window.__ModuleLoader__.load({
           this.sessionAvatarIcon = next && typeof next.avatarIcon === 'string' ? next.avatarIcon : ''
           this.sessionOverride = next && typeof next.sessionOverride === 'string' ? next.sessionOverride : ''
           this.setAvatar(this.sessionAvatarIcon)
+          // 头像和上一张一样时 setAvatar 会提前返回、不重绘，这里补一次：
+          // 刷新后 localStorage 里那些旧脸得靠这一趟才贴回历史消息。
+          this.stampAvatars()
           this.settleAvatarMemo()
         } catch (error) {
           // 取不到就先留着当前头像；把 sessionId 退掉，下一轮订阅还能再试。
@@ -2568,23 +2593,66 @@ window.__ModuleLoader__.load({
         return this.avatarMemo
       },
 
+      // 取这个会话的那份记忆；换会话就换桶，各记各的。
+      avatarMemoForSession() {
+        if (this.avatarMemoSession !== this.sessionId || !this.avatarMemo) {
+          this.avatarMemoSession = this.sessionId
+          this.avatarMemo = this.avatarMemoLoad(this.sessionId)
+        }
+        return this.avatarMemo
+      },
+
+      avatarMemoLoad(sessionId) {
+        const memo = new Map()
+        const store = avatarMemoStore()
+        if (!store) return memo
+        try {
+          const raw = store.getItem(avatarMemoKeyOf(sessionId))
+          if (!raw) return memo
+          const data = JSON.parse(raw)
+          if (!data || typeof data !== 'object' || Array.isArray(data)) return memo
+          for (const key of Object.keys(data)) {
+            const url = data[key]
+            if (key && typeof url === 'string' && url) memo.set(key, url)
+          }
+        } catch {
+          // 存坏了就当没有，重新记一遍即可。
+          return new Map()
+        }
+        return memo
+      },
+
+      avatarMemoSave() {
+        const store = avatarMemoStore()
+        if (!store || !this.avatarMemo) return
+        // 没有会话 id 就不落盘，免得把不相干的消息记到 default 桶里。
+        if (!this.sessionId) return
+        const entries = []
+        for (const entry of this.avatarMemo) entries.push(entry)
+        const kept = entries.length > AVATAR_MEMO_LIMIT ? entries.slice(entries.length - AVATAR_MEMO_LIMIT) : entries
+        const data = {}
+        for (const [key, url] of kept) data[key] = url
+        try {
+          store.setItem(avatarMemoKeyOf(this.sessionId), JSON.stringify(data))
+        } catch {
+          // localStorage 满了或被禁用：这一轮只在内存里生效。
+        }
+      },
+
       // 换脸之前先把这一屏的脸记下来，没记下的用当前这张。
       refreshAvatarMemo() {
         if (typeof document === 'undefined' || !this.avatarUrl) return null
-        // 记忆只属于一个会话，换会话就整份作废。
-        if (this.avatarMemoSession !== this.sessionId) {
-          this.avatarMemo = null
-          this.avatarMemoSession = this.sessionId
-        }
-        const memo = this.avatarMemoMap()
-        // 换会话的窗口期：新脸还没回来，这会儿记下来的都是旧会话的人，先不记。
-        if (this.avatarMemoPending) return memo
+        const memo = this.avatarMemoForSession()
+        // 换会话的窗口期、以及刚刷新还不知道这是谁的头一帧：先别记，
+        // 那会儿记下来的全是当前角色，会把整屏历史一起写错。
+        if (this.avatarMemoPending || !this.avatarMemoReady) return memo
         const nodes = document.querySelectorAll('[data-chat-flow-kind="assistant-step"]:not([data-chat-group-part="reasoning"])')
         for (const node of nodes) {
           const key = node.getAttribute('data-chat-node-key') || ''
           // 滚出视野的消息节点会被卸载，这里不删它的记忆，滚回来还是那张脸。
           if (key && !memo.has(key)) memo.set(key, this.avatarUrl)
         }
+        this.avatarMemoSave()
         return memo
       },
 
@@ -2608,19 +2676,18 @@ window.__ModuleLoader__.load({
       // 已经记过的照旧，所以换角色不会回头改历史。
       settleAvatarMemo() {
         if (typeof document === 'undefined' || !this.avatarUrl) return
-        // 记忆只认一个会话，换会话就整份作废。
-        if (this.avatarMemoSession !== this.sessionId) {
-          this.avatarMemo = null
-          this.avatarMemoSession = this.sessionId
-        }
-        const memo = this.avatarMemoMap()
+        // 还没确定这是哪个会话：这会儿画上去的是全局那张脸，不能记账。
+        if (!this.sessionId) return
+        const memo = this.avatarMemoForSession()
         // 新脸已经画上去了，从现在起按这张脸重建这一屏的记忆。
         this.avatarMemoPending = false
+        this.avatarMemoReady = true
         const nodes = document.querySelectorAll('[data-chat-flow-kind="assistant-step"]:not([data-chat-group-part="reasoning"])')
         for (const node of nodes) {
           const key = node.getAttribute('data-chat-node-key') || ''
           if (key && !memo.has(key)) memo.set(key, this.avatarUrl)
         }
+        this.avatarMemoSave()
       },
 
       // 换了会话就整屏换人，旧记忆作废。
@@ -2628,6 +2695,7 @@ window.__ModuleLoader__.load({
         this.avatarMemo = null
         this.avatarMemoSession = ''
         this.avatarMemoPending = true
+        this.avatarMemoReady = false
         if (typeof document === 'undefined') return
         const nodes = document.querySelectorAll('[data-pcr-av-url]')
         for (const node of nodes) {
