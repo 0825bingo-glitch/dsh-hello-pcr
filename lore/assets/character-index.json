@@ -3517,11 +3517,6 @@
           "id": "125501",
           "zh": "术士",
           "en": "Sorcerer"
-        },
-        {
-          "id": "170101",
-          "zh": "本体",
-          "en": "Base"
         }
       ],
       "palette": {
@@ -3559,6 +3554,66 @@
           "error": "#c4314b",
           "success": "#238c5b",
           "baseRgb": "251 246 247",
+          "elevatedRgb": "255 255 255",
+          "subtleRgb": "244 230 234"
+        }
+      }
+    },
+    {
+      "id": "u170101",
+      "zh": "环奈",
+      "en": "Kanna",
+      "jp": "カンナ",
+      "guild": "联动",
+      "source": "lore/assets/unit-form-looks/170101.jpg",
+      "forms": [
+        {
+          "id": "170101",
+          "zh": "本体",
+          "en": "Base"
+        },
+        {
+          "id": "170201",
+          "zh": "振袖",
+          "en": "Furisode"
+        }
+      ],
+      "palette": {
+        "zh": "环奈",
+        "en": "Kanna",
+        "jp": "カンナ",
+        "swatch": "linear-gradient(135deg, #c8456f 0%, #3a3c63 100%)",
+        "dark": {
+          "base": "#191114",
+          "elevated": "#291b1f",
+          "subtle": "#3a262c",
+          "border1": "#543942",
+          "border2": "#744957",
+          "text": "#f5f2f3",
+          "secondary": "#cfbfc4",
+          "tertiary": "#a38a92",
+          "accent": "#e07b9b",
+          "accentFg": "#1c0d12",
+          "error": "#ff8b9a",
+          "success": "#72dca4",
+          "baseRgb": "25 17 20",
+          "elevatedRgb": "41 27 31",
+          "subtleRgb": "58 38 44"
+        },
+        "light": {
+          "base": "#fbf6f8",
+          "elevated": "#ffffff",
+          "subtle": "#f4e6ea",
+          "border1": "#e6d1d8",
+          "border2": "#cfaab6",
+          "text": "#271b16",
+          "secondary": "#643f4b",
+          "tertiary": "#906472",
+          "accent": "#9d254b",
+          "accentFg": "#ffffff",
+          "error": "#c4314b",
+          "success": "#238c5b",
+          "baseRgb": "251 246 248",
           "elevatedRgb": "255 255 255",
           "subtleRgb": "244 230 234"
         }
@@ -7145,40 +7200,40 @@
       "palette": {
         "zh": "西住美穗",
         "en": "Miho",
-        "swatch": "linear-gradient(135deg, #a87050 0%, #6f9464 100%)",
+        "swatch": "linear-gradient(135deg, #e6a05a 0%, #5f8a5f 100%)",
         "dark": {
-          "base": "#1a1411",
-          "elevated": "#2a201b",
-          "subtle": "#3a2e27",
-          "border1": "#54443b",
-          "border2": "#745b4e",
+          "base": "#1a1611",
+          "elevated": "#2a231b",
+          "subtle": "#3a3127",
+          "border1": "#54483b",
+          "border2": "#74614e",
           "text": "#f5f3f2",
-          "secondary": "#cfc5bf",
-          "tertiary": "#a3938a",
-          "accent": "#cca58f",
-          "accentFg": "#16110e",
+          "secondary": "#cfc7bf",
+          "tertiary": "#a3968a",
+          "accent": "#e0ad7b",
+          "accentFg": "#1c140d",
           "error": "#ff8b9a",
           "success": "#72dca4",
-          "baseRgb": "26 20 17",
-          "elevatedRgb": "42 32 27",
-          "subtleRgb": "58 46 39"
+          "baseRgb": "26 22 17",
+          "elevatedRgb": "42 35 27",
+          "subtleRgb": "58 49 39"
         },
         "light": {
-          "base": "#fbf8f6",
+          "base": "#fbf9f6",
           "elevated": "#ffffff",
-          "subtle": "#f4ebe6",
-          "border1": "#e6d8d1",
-          "border2": "#cfb7aa",
+          "subtle": "#f4ede6",
+          "border1": "#e6dcd1",
+          "border2": "#cfbdaa",
           "text": "#271c16",
-          "secondary": "#644c3f",
-          "tertiary": "#907464",
-          "accent": "#85573c",
+          "secondary": "#64523f",
+          "tertiary": "#907a64",
+          "accent": "#9d6125",
           "accentFg": "#ffffff",
           "error": "#c4314b",
           "success": "#238c5b",
-          "baseRgb": "251 248 246",
+          "baseRgb": "251 249 246",
           "elevatedRgb": "255 255 255",
-          "subtleRgb": "244 235 230"
+          "subtleRgb": "244 237 230"
         }
       }
     },
@@ -7307,40 +7362,40 @@
       "palette": {
         "zh": "阿格莱雅",
         "en": "Aglaia",
-        "swatch": "linear-gradient(135deg, #e8c880 0%, #e8c880 100%)",
+        "swatch": "linear-gradient(135deg, #f0dba8 0%, #c8a667 100%)",
         "dark": {
           "base": "#1a1711",
-          "elevated": "#2a241b",
-          "subtle": "#3a3327",
-          "border1": "#544a3b",
-          "border2": "#74654e",
+          "elevated": "#2a261b",
+          "subtle": "#3a3427",
+          "border1": "#544d3b",
+          "border2": "#74694e",
           "text": "#f5f4f2",
-          "secondary": "#cfc9bf",
-          "tertiary": "#a3998a",
-          "accent": "#e0c17b",
-          "accentFg": "#19150a",
+          "secondary": "#cfcabf",
+          "tertiary": "#a39c8a",
+          "accent": "#e0c27b",
+          "accentFg": "#1c170d",
           "error": "#ff8b9a",
           "success": "#72dca4",
           "baseRgb": "26 23 17",
-          "elevatedRgb": "42 36 27",
-          "subtleRgb": "58 51 39"
+          "elevatedRgb": "42 38 27",
+          "subtleRgb": "58 52 39"
         },
         "light": {
-          "base": "#fbf9f6",
+          "base": "#fbfaf6",
           "elevated": "#ffffff",
-          "subtle": "#f4efe6",
-          "border1": "#e6ded1",
-          "border2": "#cfc1aa",
+          "subtle": "#f4f0e6",
+          "border1": "#e6e0d1",
+          "border2": "#cfc4aa",
           "text": "#272116",
-          "secondary": "#64563f",
-          "tertiary": "#907f64",
-          "accent": "#9d7825",
+          "secondary": "#64593f",
+          "tertiary": "#908364",
+          "accent": "#9d7a25",
           "accentFg": "#ffffff",
           "error": "#c4314b",
           "success": "#238c5b",
-          "baseRgb": "251 249 246",
+          "baseRgb": "251 250 246",
           "elevatedRgb": "255 255 255",
-          "subtleRgb": "244 239 230"
+          "subtleRgb": "244 240 230"
         }
       }
     },
@@ -7361,40 +7416,40 @@
       "palette": {
         "zh": "黄金船",
         "en": "Gold Ship",
-        "swatch": "linear-gradient(135deg, #e8e0e8 0%, #b84a5a 100%)",
+        "swatch": "linear-gradient(135deg, #c94a58 0%, #ece7ee 100%)",
         "dark": {
-          "base": "#1a1211",
-          "elevated": "#2a1d1b",
-          "subtle": "#3a2927",
-          "border1": "#543e3b",
-          "border2": "#74524e",
+          "base": "#1a1112",
+          "elevated": "#2a1b1d",
+          "subtle": "#3a2729",
+          "border1": "#543b3e",
+          "border2": "#744e52",
           "text": "#f5f2f2",
-          "secondary": "#cfc1bf",
-          "tertiary": "#a38d8a",
-          "accent": "#c695c6",
-          "accentFg": "#150f15",
+          "secondary": "#cfbfc1",
+          "tertiary": "#a38a8d",
+          "accent": "#e07b86",
+          "accentFg": "#1c0d0f",
           "error": "#ff8b9a",
           "success": "#72dca4",
-          "baseRgb": "26 18 17",
-          "elevatedRgb": "42 29 27",
-          "subtleRgb": "58 41 39"
+          "baseRgb": "26 17 18",
+          "elevatedRgb": "42 27 29",
+          "subtleRgb": "58 39 41"
         },
         "light": {
-          "base": "#fbf7f6",
+          "base": "#fbf6f7",
           "elevated": "#ffffff",
-          "subtle": "#f4e8e6",
-          "border1": "#e6d3d1",
-          "border2": "#cfafaa",
+          "subtle": "#f4e6e8",
+          "border1": "#e6d1d3",
+          "border2": "#cfaaae",
           "text": "#271816",
-          "secondary": "#64443f",
-          "tertiary": "#906a64",
-          "accent": "#824082",
+          "secondary": "#643f43",
+          "tertiary": "#906469",
+          "accent": "#9d2532",
           "accentFg": "#ffffff",
           "error": "#c4314b",
           "success": "#238c5b",
-          "baseRgb": "251 247 246",
+          "baseRgb": "251 246 247",
           "elevatedRgb": "255 255 255",
-          "subtleRgb": "244 232 230"
+          "subtleRgb": "244 230 232"
         }
       }
     },
@@ -7561,6 +7616,60 @@
       }
     },
     {
+      "id": "u180801",
+      "zh": "未奏希＆美美＆镜华",
+      "en": "Misogi&Mimi&Kyouka",
+      "jp": "ミソギ＆ミミ＆キョウカ",
+      "guild": "小小甜心",
+      "source": "lore/assets/unit-form-looks/180801.jpg",
+      "forms": [
+        {
+          "id": "180801",
+          "zh": "本体",
+          "en": "Base"
+        }
+      ],
+      "palette": {
+        "zh": "未奏希＆美美＆镜华",
+        "en": "Misogi&Mimi&Kyouka",
+        "swatch": "linear-gradient(135deg, #ef9b63 0%, #9d93e6 100%)",
+        "dark": {
+          "base": "#1a1511",
+          "elevated": "#2a211b",
+          "subtle": "#3a2f27",
+          "border1": "#54453b",
+          "border2": "#745d4e",
+          "text": "#f2f2f5",
+          "secondary": "#cfc5bf",
+          "tertiary": "#a3948a",
+          "accent": "#e0a37b",
+          "accentFg": "#1c130d",
+          "error": "#ff8b9a",
+          "success": "#72dca4",
+          "baseRgb": "26 21 17",
+          "elevatedRgb": "42 33 27",
+          "subtleRgb": "58 47 39"
+        },
+        "light": {
+          "base": "#fbf8f6",
+          "elevated": "#ffffff",
+          "subtle": "#f4ece6",
+          "border1": "#e6d9d1",
+          "border2": "#cfb9aa",
+          "text": "#191627",
+          "secondary": "#644e3f",
+          "tertiary": "#907664",
+          "accent": "#9d5525",
+          "accentFg": "#ffffff",
+          "error": "#c4314b",
+          "success": "#238c5b",
+          "baseRgb": "251 248 246",
+          "elevatedRgb": "255 255 255",
+          "subtleRgb": "244 236 230"
+        }
+      }
+    },
+    {
       "id": "u180901",
       "zh": "秋乃＆咲恋",
       "en": "Akino&Saren",
@@ -7665,6 +7774,60 @@
           "baseRgb": "251 249 246",
           "elevatedRgb": "255 255 255",
           "subtleRgb": "244 238 230"
+        }
+      }
+    },
+    {
+      "id": "u181101",
+      "zh": "静流＆璃乃",
+      "en": "Shizuru&Rino",
+      "jp": "シズル＆リノ",
+      "guild": "拉比林斯",
+      "source": "lore/assets/unit-form-looks/181101.jpg",
+      "forms": [
+        {
+          "id": "181101",
+          "zh": "本体",
+          "en": "Base"
+        }
+      ],
+      "palette": {
+        "zh": "静流＆璃乃",
+        "en": "Shizuru&Rino",
+        "swatch": "linear-gradient(135deg, #a8a4e8 0%, #e8a878 100%)",
+        "dark": {
+          "base": "#12111a",
+          "elevated": "#1c1b2a",
+          "subtle": "#28273a",
+          "border1": "#3c3b54",
+          "border2": "#504e74",
+          "text": "#f2f2f5",
+          "secondary": "#c0bfcf",
+          "tertiary": "#8b8aa3",
+          "accent": "#817be0",
+          "accentFg": "#0e0d1c",
+          "error": "#ff8b9a",
+          "success": "#72dca4",
+          "baseRgb": "18 17 26",
+          "elevatedRgb": "28 27 42",
+          "subtleRgb": "40 39 58"
+        },
+        "light": {
+          "base": "#f6f6fb",
+          "elevated": "#ffffff",
+          "subtle": "#e7e6f4",
+          "border1": "#d2d1e6",
+          "border2": "#acaacf",
+          "text": "#191627",
+          "secondary": "#413f64",
+          "tertiary": "#676490",
+          "accent": "#2c259d",
+          "accentFg": "#ffffff",
+          "error": "#c4314b",
+          "success": "#238c5b",
+          "baseRgb": "246 246 251",
+          "elevatedRgb": "255 255 255",
+          "subtleRgb": "231 230 244"
         }
       }
     }

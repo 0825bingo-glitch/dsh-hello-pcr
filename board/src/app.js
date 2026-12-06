@@ -577,6 +577,33 @@ var QUESTION_WAIT_TEXT = '想听你的选择';
     return Promise.race([all, timer]).then(function (v) { return v === true; });
   }
 
+  // 小人素材也要在进 boot 之前先拉齐：首次选新角色时宿主从源站懒拉
+  // cysp/atlas/png + base/class 骨骼，挤进 boot 的 15 秒超时就会「加载不出来」。
+  // 这里和立绘一样在外面等，旧画面一直留着，拉完再清场 boot。
+  function warmUnitAssets(u) {
+    if (!u || !u.files) return Promise.resolve(false);
+    var f = u.files;
+    var rels = [
+      f.base || 'common/000000_CHARA_BASE.cysp',
+      f.class || 'common/' + String(u.type).padStart(2, '0') + '_COMMON_BATTLE.cysp',
+      f.cysp, f.atlas, f.png
+    ];
+    // 没有专属骨骼的单位还要 6 个公共附加动作；少了它们公共动作菜单会空。
+    if (!f.own) {
+      ['DEAR', 'NO_WEAPON', 'POSING', 'RACE', 'RUN_JUMP', 'SMILE'].forEach(function (n) {
+        rels.push('common/000000_' + n + '.cysp');
+      });
+    }
+    var all = Promise.all(rels.map(function (rel) {
+      return assetGet(rel, 'force-cache').then(function () { return true; }).catch(function () { return false; });
+    })).then(function (list) {
+      for (var i = 0; i < list.length; i++) { if (list[i] !== true) return false; }
+      return true;
+    });
+    var timer = new Promise(function (resolve) { setTimeout(function () { resolve(false); }, STILL_WARM_MS); });
+    return Promise.race([all, timer]).then(function (v) { return v === true; });
+  }
+
   // ---------- 中文名 ----------
   function labelOf(names, id, jp) {
     var zh = names && names[id];
@@ -738,6 +765,28 @@ var QUESTION_WAIT_TEXT = '想听你的选择';
       if (units[k] && units[k].ok) return units[k];
     }
     return null;
+  }
+
+  // 立绘 id 反查同角色组里可用的小人 id。立绘和小人是两套编号，只认同组：
+  // 找不到就返回空串，绝不能退到别的角色——那等于把设置页的下拉换成别人。
+  function unitIdForStillSibling(names, units, sid) {
+    var hit = findGroup('stills', names, sid);
+    if (!hit) return '';
+    var gid = hit.group.id;
+    var want = normForm(hit.item.form);
+    var groups = (names && names.groups) || [];
+    for (var i = 0; i < groups.length; i++) {
+      if (groups[i].id !== gid) continue;
+      var items = groups[i].items || [];
+      var ordered = items.filter(function (it) { return normForm(it.form) === want; })
+        .concat(items.filter(function (it) { return /本体/.test(it.form || ''); }))
+        .concat(items);
+      for (var j = 0; j < ordered.length; j++) {
+        var u = unitById(units, ordered[j].id);
+        if (u) return u.id;
+      }
+    }
+    return '';
   }
 
   // 页面每次加载时抽一次：form 只换当前角色下的形态，character 换到任意角色任意形态。
@@ -1061,6 +1110,13 @@ var QUESTION_WAIT_TEXT = '想听你的选择';
       if (form && (many || form !== '本体')) return base + '（' + form + '）';
       return base;
     }
+    // 老存档里换立绘只写了 stillId，unitId 还停在旧角色：这里补一次反查，
+    // 免得设置页的下拉永远停在与画面不符的那个人身上。
+    React.useEffect(function () {
+      if (mode !== 'still' || !stillId || !names) return;
+      var paired = unitIdForStillSibling(names, units, stillId);
+      if (paired && paired !== unitId) { setUnitId(paired); writeJSON(UNIT_KEY, paired); }
+    }, [mode, stillId, unitId, names, units]);
     // 当前角色对应哪本台词册：角色组 id 就是 ameth / kokkoro / kyaru。
     function talkCharacterId() {
       var group = mode === 'still' ? stillGroupOf[stillId] : unitGroupOf[unitId];
@@ -1146,14 +1202,16 @@ var QUESTION_WAIT_TEXT = '想听你的选择';
 
     // 立绘素材补齐失败：撤加载牌、回滚选中项、清换挡锚点。
     // 一次下载失败绝不允许把看板锁死：错误挂 ERR_HINT_MS 就撤，点一下人物即重试。
-    function rollbackWarm(prevStill, prevMode) {
+    function rollbackWarm(prevStill, prevMode, prevUnit) {
       setWarmNote('');
       setBusy(false);
       if (prevStill !== undefined) { setStillId(prevStill); writeJSON(STILL_KEY, prevStill); }
       if (prevMode) { setMode(prevMode); writeJSON(MODE_KEY, prevMode); }
+      // 换立绘时顺手换过的小人也要退回去，否则画面回到旧角色、下拉停在新角色。
+      if (prevUnit !== undefined) { setUnitId(prevUnit); writeJSON(UNIT_KEY, prevUnit); }
       anchorRef.current = null;
       if (busyAnchorRef) busyAnchorRef.current = null;
-      failHint('立绘素材下载失败或超时，请再试一次');
+      failHint('素材下载失败或超时，请再试一次');
     }
 
     // 立绘素材首次下载的提示：下载在 boot 之外等，牌子上的字要跟着变，
@@ -1874,6 +1932,17 @@ var QUESTION_WAIT_TEXT = '想听你的选择';
       wbCreditsRef.current = wbCredits;
       maybeWorkBuddyWarnings();
     }, [wbCredits]);
+    // 设置面板「按模型」也要看 WorkBuddy 余额：Companion 挂载时主动拉一次（沿用 5 分钟节流），
+    // 拿到后随 wbCredits 状态一起派发；面板侧只读 ameth-companion:state，不跨作用域调这里的函数。
+    React.useEffect(function () {
+      if (typeof window === 'undefined') return undefined;
+      if (wbCredits !== null) return undefined;
+      var stop = false;
+      loadWorkBuddyCredits().then(function (wb) {
+        if (!stop && wb !== undefined) setWbCredits(wb);
+      }).catch(function () {});
+      return function () { stop = true; };
+    }, []);
 
     var ledgerSaveState = React.useState({ saving: false, note: '' });
     var ledgerSave = ledgerSaveState[0];
@@ -3231,13 +3300,27 @@ var QUESTION_WAIT_TEXT = '想听你的选择';
     function chooseUnit(u) {
       if (busy || !u || !u.ok) return;
       // 换角色 = 整场重启加载，锚点保持「底边中点」不动
+      var prevUnit = unitId;
       anchorRef.current = captureAnchor();
       setUnitId(u.id);
       writeJSON(UNIT_KEY, u.id);
-      // 不等重渲染：闭包里的 unitId 还是旧角色，必须把新角色显式交给 boot
+      // 素材先在 boot 之外拉齐，旧画面留着；拉完才清场 boot，避免首次加载超时。
       busyAnchorRef.current = anchorRef.current;
       busyBodyHRef.current = bodyHeightFor(mode);
-      boot(unitsState[0], null, u);
+      setBusy(true);
+      setErr(null);
+      setWarmNote('首次下载角色素材，请稍候…');
+      warmUnitAssets(u).catch(function () { return false; }).then(function (ok) {
+        setWarmNote('');
+        if (!ok) { rollbackWarm(undefined, undefined, prevUnit); return; }
+        if (!canvasRef.current) { setBusy(false); return; }
+        var sc = sceneApiRef.current;
+        if (sc && sc.clearCanvas) sc.clearCanvas();
+        setHitPath('');
+        setContent(null);
+        contentRef.current = null;
+        boot(unitsState[0], null, u);
+      });
       // 独立角色菜单里选人时保持菜单；点到菜单外才收起。
       if (!pickerOpen) closeMenu();
     }
@@ -3246,9 +3329,17 @@ var QUESTION_WAIT_TEXT = '想听你的选择';
       if (busy || !id) return;
       // 换立绘 = 整场重启加载，锚点保持「底边中点」不动
       var prevStill = stillId;
+      var prevUnit = unitId;
       anchorRef.current = captureAnchor();
       setStillId(id);
       writeJSON(STILL_KEY, id);
+      // 设置页「角色」下拉读的是 unitId：换立绘必须把同角色的小人一并换过去，
+      // 不然画面已是新角色，下拉还停在旧角色（切铃莓、面板显示可可萝）。
+      var pairedUnit = unitIdForStillSibling(names, unitsState[0], id);
+      if (pairedUnit && pairedUnit !== prevUnit) {
+        setUnitId(pairedUnit);
+        writeJSON(UNIT_KEY, pairedUnit);
+      }
       // 先把三件套下载好，旧画面一直留着；下载完才清场进 boot。
       // 不等重渲染：闭包里的 stillId 还是旧立绘，必须把新 id 显式交给 boot
       busyAnchorRef.current = anchorRef.current;
@@ -3258,7 +3349,7 @@ var QUESTION_WAIT_TEXT = '想听你的选择';
       setWarmNote('首次下载立绘素材，请稍候…');
       warmStillAssets(id).catch(function () { return false; }).then(function (ok) {
         setWarmNote('');
-        if (!ok) { rollbackWarm(prevStill); return; }
+        if (!ok) { rollbackWarm(prevStill, undefined, prevUnit); return; }
         // 下载完了才清场：这一刻起旧图与新图不会叠在一起
         if (!canvasRef.current) { setBusy(false); return; }
         var sc = sceneApiRef.current;
@@ -3285,6 +3376,9 @@ var QUESTION_WAIT_TEXT = '想听你的选择';
 
     function toggleMode(next) {
       if (busy || next === mode) return;
+      // 没有对应形态的角色不切：宁可停在原形态，也不能把画面换成别人。
+      if (next === 'still' && !pairedId('stills', names, unitId)) return;
+      if (next === 'chibi' && !unitIdForStillSibling(names, unitsState[0], stillId)) return;
       // 形态切换 = 整场重启加载；「底边中点」锚点交给 boot 重放。
       // boot 必须被告知目标形态：setMode 要等下一次渲染，闭包里的 mode 还是旧的
       anchorRef.current = captureAnchor();
@@ -3650,7 +3744,7 @@ var QUESTION_WAIT_TEXT = '想听你的选择';
           try { delete window.__amethCompanion; } catch (e) { window.__amethCompanion = null; }
         }
       };
-    }, [mode, unitId, stillId, scale, busy, err, units, names, bindCharacter]);
+    }, [mode, unitId, stillId, scale, busy, err, units, names, bindCharacter, wbCredits]);
 
     // ---------- 样式 ----------
     var spriteStyle = {

@@ -4581,7 +4581,7 @@
   {
    "id": "180801",
    "name": "ミソギ＆ミミ＆キョウカ",
-   "type": "0",
+   "type": "34",
    "skel": "180811",
    "files": {
     "cysp": "unit/180801_BATTLE.cysp",
@@ -4617,7 +4617,7 @@
   {
    "id": "181101",
    "name": "シズル＆リノ",
-   "type": "0",
+   "type": "34",
    "skel": "181111",
    "files": {
     "cysp": "unit/181101_BATTLE.cysp",
@@ -4763,6 +4763,150 @@
     "atlas": null,
     "png": null
    }
+  },
+  {
+   "id": "140401",
+   "name": "リーザ",
+   "type": "0",
+   "skel": "140411",
+   "files": {
+    "cysp": "unit/140401_BATTLE.cysp",
+    "atlas": "unit/140411.atlas",
+    "png": "unit/140411.png"
+   },
+   "ok": true
+  },
+  {
+   "id": "140501",
+   "name": "ヴルム",
+   "type": "0",
+   "skel": "140511",
+   "files": {
+    "cysp": "unit/140501_BATTLE.cysp",
+    "atlas": "unit/140511.atlas",
+    "png": "unit/140511.png"
+   },
+   "ok": true
+  },
+  {
+   "id": "140601",
+   "name": "クローチェ",
+   "type": "0",
+   "skel": "140611",
+   "files": {
+    "cysp": "unit/140601_BATTLE.cysp",
+    "atlas": "unit/140611.atlas",
+    "png": "unit/140611.png"
+   },
+   "ok": true
+  },
+  {
+   "id": "140701",
+   "name": "サレン",
+   "type": "0",
+   "skel": "140711",
+   "files": {
+    "cysp": "unit/140701_BATTLE.cysp",
+    "atlas": "unit/140711.atlas",
+    "png": "unit/140711.png"
+   },
+   "ok": true
+  },
+  {
+   "id": "140801",
+   "name": "アメス",
+   "type": "0",
+   "skel": "140811",
+   "files": {
+    "cysp": "unit/140801_BATTLE.cysp",
+    "atlas": "unit/140811.atlas",
+    "png": "unit/140811.png"
+   },
+   "ok": true
+  },
+  {
+   "id": "140901",
+   "name": "アグライア",
+   "type": "0",
+   "skel": "140911",
+   "files": {
+    "cysp": "unit/140901_BATTLE.cysp",
+    "atlas": "unit/140911.atlas",
+    "png": "unit/140911.png"
+   },
+   "ok": true
+  },
+  {
+   "id": "141001",
+   "name": "ゴールドシップ",
+   "type": "0",
+   "skel": "141011",
+   "files": {
+    "cysp": "unit/141001_BATTLE.cysp",
+    "atlas": "unit/141011.atlas",
+    "png": "unit/141011.png"
+   },
+   "ok": true
+  },
+  {
+   "id": "141101",
+   "name": "アーモンドアイ",
+   "type": "0",
+   "skel": "141111",
+   "files": {
+    "cysp": "unit/141101_BATTLE.cysp",
+    "atlas": "unit/141111.atlas",
+    "png": "unit/141111.png"
+   },
+   "ok": true
+  },
+  {
+   "id": "141201",
+   "name": "ラッキーライラック",
+   "type": "0",
+   "skel": "141211",
+   "files": {
+    "cysp": "unit/141201_BATTLE.cysp",
+    "atlas": "unit/141211.atlas",
+    "png": "unit/141211.png"
+   },
+   "ok": true
+  },
+  {
+   "id": "141301",
+   "name": "デアリングタクト",
+   "type": "0",
+   "skel": "141311",
+   "files": {
+    "cysp": "unit/141301_BATTLE.cysp",
+    "atlas": "unit/141311.atlas",
+    "png": "unit/141311.png"
+   },
+   "ok": true
+  },
+  {
+   "id": "141901",
+   "name": "クルル",
+   "type": "0",
+   "skel": "141911",
+   "files": {
+    "cysp": "unit/141901_BATTLE.cysp",
+    "atlas": "unit/141911.atlas",
+    "png": "unit/141911.png"
+   },
+   "ok": true
+  },
+  {
+   "id": "170201",
+   "name": "ジータ",
+   "type": "34",
+   "skel": "170211",
+   "files": {
+    "cysp": "unit/170201_BATTLE.cysp",
+    "atlas": "unit/170211.atlas",
+    "png": "unit/170211.png"
+   },
+   "ok": true
   }
  ]
 }

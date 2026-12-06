@@ -1534,8 +1534,9 @@ window.__ModuleLoader__.load({
 
     function normalizeThemeBackground(value) {
       if (value === 'none' || value === 'self' || value === 'all') return value
-      if (typeof value === 'string' && (/^\d{6}$/.test(value) || THEME_GALLERY_IDS.has(value))) return value
-      if (typeof value === 'string' && THEME_LEGACY_BACKGROUNDS[value]) return THEME_LEGACY_BACKGROUNDS[value]
+      if (typeof value !== 'string') return null
+      if (THEME_LEGACY_BACKGROUNDS[value]) return THEME_LEGACY_BACKGROUNDS[value]
+      if (/^[A-Za-z0-9_-]{3,32}$/.test(value)) return value
       return null
     }
 
@@ -2315,8 +2316,12 @@ window.__ModuleLoader__.load({
       apply(raw, character, avatarIcon, fromSession) {
         if (this.retired || typeof document === 'undefined') return
         if (typeof character === 'string' && character) this.character = character
+        // 换脸之前先把这一屏还挂着旧脸的消息记进桶，之后才画新脸。
+        // 少了这一步：切角色时新脸盖掉历史，还被写进桶锁死——就是串脸的根源。
+        this.refreshAvatarMemo()
         if (typeof avatarIcon === 'string') this.avatarUrl = avatarIcon ? avatarUrlOf(avatarIcon) : ''
         // 这张脸来自全局 status，先标成不属于具体会话。
+        // 绝不认领给会话：认领了记账守卫就会放行，把这张全局脸写进历史消息。
         this.avatarUrlSession = ''
         // 主题面板递进来的是全局角色的脸；这个会话自己选过角色时按会话那张画。
         if (!fromSession && this.sessionOverride && this.sessionAvatarIcon) {
@@ -2421,7 +2426,9 @@ window.__ModuleLoader__.load({
         this.allLoading = true
         callJson(API + '/gallery')
           .then((data) => {
-            const ids = data && Array.isArray(data.ids) ? data.ids.filter((id) => typeof id === 'string' && THEME_GALLERY_IDS.has(id)) : []
+            // 图鉴目录里有什么就收什么：服务端已限定 [A-Za-z0-9_-]+，不再用角色组过滤，
+            // 否则 170201/180801/181101 这类还没有 character-index 条目的卡面永远进不了背景。
+            const ids = data && Array.isArray(data.ids) ? data.ids.filter((id) => typeof id === 'string' && /^[A-Za-z0-9_-]+$/.test(id)) : []
             this.allGallery = ids.map((id) => ({ id }))
             this.allForms = data && data.categories && typeof data.categories === 'object' ? data.categories : {}
             this.allLoading = false
@@ -3626,7 +3633,6 @@ window.__ModuleLoader__.load({
       const [boardBindCharacter, setBoardBindCharacter] = React.useState(() => boardBindCharacterNow())
       const [randomCharacterOnLoad, setRandomCharacterOnLoad] = React.useState(() => randomCharacterOnLoadNow())
       const [randomThemeOnLoad, setRandomThemeOnLoad] = React.useState(() => randomThemeOnLoadNow())
-      const [textColorsOpen, setTextColorsOpen] = React.useState(false)
       const [boardLedgerNote, setBoardLedgerNote] = React.useState('')
       const [boardLedgerRange, setBoardLedgerRange] = React.useState('today')
       const [boardLedgerGroup, setBoardLedgerGroup] = React.useState('session')
@@ -4799,7 +4805,7 @@ window.__ModuleLoader__.load({
               setNote(
                 next.asYuuki
                   ? T('已保存：下一句话起我就叫你「' + called + '」。', 'Saved: from the next turn I call you "' + called + '".')
-                  : T('名字存下了；但「把对话对象当作主人公佑树」关着，暂时用不上。', 'Name saved; it stays unused while "Treat the user as Yuuki" is off.'),
+                  : T('名字存下了；但「把用户当作主人公佑树」关着，暂时用不上。', 'Name saved; it stays unused while "Treat the user as Yuuki" is off.'),
               )
             } else if (patch && patch.randomSwitch) {
               const rs = next.randomSwitch || {}
@@ -5048,16 +5054,8 @@ window.__ModuleLoader__.load({
       const themeGalleryCharacter = themeDraft.palette || activeCharacter
       const currentGallery = galleryFor(themeGalleryCharacter)
       const roleSwatch = (THEME_PALETTES[themeDraft.palette] || THEME_PALETTES.ameth).swatch
-      // 折叠菜单闭合时也要看得出现在选的是哪一色，所以标题行自带色块和名字。
-      const textColorCurrent =
-        THEME_TEXT_COLORS.find((item) => item.id === themeDraft.textColor) || THEME_TEXT_COLORS[0]
       const uiScheme =
         (typeof document !== 'undefined' && document.documentElement.getAttribute('data-pcr-theme')) || 'dark'
-      const textColorSwatch = textColorCurrent.id === 'role' ? roleSwatch : textSwatchFor(textColorCurrent, uiScheme)
-      const textColorLabel = T(textColorCurrent.zh, textColorCurrent.en)
-      // 收起来时也要说得清一共有多少色：基础色和新增的二十一个彩色分开算。
-      const textColorColorCount = THEME_TEXT_COLORS.filter((item) => item.group === 'color').length
-      const textColorBaseCount = THEME_TEXT_COLORS.length - textColorColorCount
       const backgroundOptions = [
         THEME_BACKGROUND_NONE,
         { ...THEME_BACKGROUND_SELF, previewId: currentGallery[0] ? currentGallery[0].id : null },
@@ -5271,34 +5269,14 @@ window.__ModuleLoader__.load({
                 h('span', { style: S.label }, T('随机（每次加载）', 'Random (each load)')),
               ),
             ),
+            // 字体颜色单独成段：从角色选择的框里拿出来，靠 themeGroup 的分隔线和上内边距隔开。
             h(
               'div',
-              { style: S.themeFold },
+              { style: S.themeGroup },
+              h('span', { style: S.label }, T('字体颜色', 'Text color')),
               h(
-                'button',
-                {
-                  type: 'button',
-                  style: S.foldHead,
-                  'data-ameth-text-colors-toggle': '1',
-                  'aria-expanded': textColorsOpen ? 'true' : 'false',
-                  onClick: () => setTextColorsOpen((prev) => !prev),
-                },
-                h('span', { style: S.foldCaret }, textColorsOpen ? '▾' : '▸'),
-                h('span', { style: { ...S.swatch, background: textColorSwatch } }),
-                h('span', { style: S.label }, T('对话框字体颜色', 'Chat text color')),
-                h('span', { style: S.foldValue }, textColorLabel),
-                h(
-                  'span',
-                  { style: S.foldHint },
-                  textColorsOpen
-                    ? T('收起', 'Collapse')
-                    : T('基础 ' + textColorBaseCount + ' · 彩色 ' + textColorColorCount, textColorColorCount + ' colors'),
-                ),
-              ),
-              textColorsOpen
-                ? h(
                     'div',
-                    { style: S.colorGrid },
+                    { style: { ...S.colorGrid, paddingLeft: 0 } },
                     ...THEME_TEXT_COLORS.map((item) =>
                       themeChoice(
                         themeDraft.textColor === item.id,
@@ -5308,9 +5286,8 @@ window.__ModuleLoader__.load({
                         () => updateTheme({ textColor: item.id }),
                       ),
                     ),
-                  )
-                : null,              textColorsOpen
-                ? h(
+                  ),
+              h(
                     'div',
                     { style: { ...S.row, flexDirection: 'column', alignItems: 'flex-start', gap: 8, marginTop: 6 } },
                   h(
@@ -5377,8 +5354,7 @@ window.__ModuleLoader__.load({
                     h('span', null, T('会话窗顶/底栏适用', 'Apply to session header and footer')),
                   ),
                   ),
-                )
-                : null,
+              ),
             ),
           ),
           h(
@@ -6091,7 +6067,7 @@ window.__ModuleLoader__.load({
                     disabled: !status || busy === 'save',
                     onChange: () => void save({ asYuuki: !asYuuki }),
                   }),
-                  h('span', null, T('把对话对象当作主人公佑树', 'Treat the user as the protagonist Yuuki')),
+                  h('span', null, T('把用户当作主人公佑树', 'Treat the user as the protagonist Yuuki')),
                 ),
                 h('span', { style: S.badge(asYuuki) }, asYuuki ? T('已开启', 'On') : T('已关闭', 'Off')),
               ),
@@ -6210,14 +6186,6 @@ window.__ModuleLoader__.load({
                   onChange: (e) => toggleRandomCharacterOnLoad(e.target.checked),
                 }),
                 h('span', { style: S.label }, T('随机（每次加载）', 'Random (each load)')),
-              ),
-            ),
-            h(
-              'div',
-              { style: { ...S.themeNote, marginTop: -6 }, 'data-ameth-random-character-note': '1' },
-              T(
-                '开启后每次加载页面都会更换全局角色，与偶遇无关；看板绑定期间暂停。',
-                'Changes the global character on every page load; unrelated to chance encounters.',
               ),
             ),
             boardBindCharacter
@@ -21424,30 +21392,220 @@ var TALK_LINES = {
   },
   "u139201": {
     "bill": [
+      "成功了。大家的配合真棒。",
+      "作战顺利，太好了。",
+      "接下来也要稳当地走。",
+      "能和大家一起战斗，真好。",
+      "这次也算平安收场呢。",
+      "我把每一步都记在心里了。",
+      "下次也要一起努力。",
+      "这样的结局，我很喜欢。",
+      "谢谢大家陪我到最后。",
+      "一点一点，变强了呢。",
+      "果然，团队的力量最大。",
+      "任务完成，我去汇报。",
+      "这算是一次好训练。",
+      "我学到了很多东西。",
+      "心里有点高兴，真的。"
     ],
     "approval": [
+      "真的可以吗？",
+      "谢谢，我很高兴。",
+      "那我就收下了。",
+      "对这份心意，我郑重道谢。",
+      "抱歉，让你费心了。",
+      "我会好好珍惜的。",
+      "这份好意，我记住了。",
+      "下次换我帮你。",
+      "能这样被对待，有点意外。",
+      "谢谢……我会努力的。",
+      "我不知道该怎么回礼才好。",
+      "那我就恭敬不如从命了。",
+      "你总是这样体贴呢。",
+      "真是帮了大忙。",
+      "这份心意，我收下了。"
     ],
     "failure": [
+      "对不起，是我判断失误。",
+      "没能做好，抱歉。",
+      "这次是我的责任。",
+      "还差一点，我记住了。",
+      "下次我会更冷静。",
+      "对不起，让你担心了。",
+      "我该更早做决定的。",
+      "不甘心……但我不放弃。",
+      "回去之后我要重新想。",
+      "这次不行，再来一次。",
+      "抱歉，拖大家后腿了。",
+      "是我的指挥不够好。",
+      "……我还能做得更好。",
+      "别担心，我会反省的。",
+      "失败也是一种经验。"
     ],
     "idle": [
+      "这里的风很舒服。",
+      "要一起看看风景吗？",
+      "城市里也是处处新奇。",
+      "佩可做的饭真好吃呢。",
+      "你想去哪里走走？",
+      "我想更了解这个世界。",
+      "有大家在，就安心了。",
+      "休息一下也好。",
+      "我的特训还差得远。",
+      "这世界比想象的宽广。",
+      "能来到这儿，真好。",
+      "你累不累？",
+      "稍微坐一会儿吧。",
+      "我不太会说话，抱歉。",
+      "不过，和你聊天很开心。",
+      "再陪我走一段吧。",
+      "天色还早，不急。",
+      "我们慢慢来就好。",
+      "下次一起去看海吧。",
+      "……刚才那句话，当我没说。"
     ],
     "click": [
+      "啊，怎么了？",
+      "你叫我吗？",
+      "我在，有事请说。",
+      "我可以帮上什么忙？",
+      "嗯？我在这儿。",
+      "请讲，我听着。",
+      "吓我一跳……",
+      "怎么了，突然。",
+      "要一起去冒险吗？",
+      "我正好也想找你。",
+      "这样啊，我明白了。",
+      "嗯，交给我吧。",
+      "别站太前面，危险。",
+      "一起走吧。",
+      "今天也请多关照。"
     ],
     "warn": [
+      "肚子有点饿了。",
+      "稍微休息一下吧。",
+      "我还能坚持。",
+      "抱歉，有些疲惫了。",
+      "想要一杯热茶。",
+      "要吃点东西吗？",
+      "补给带够了吗？",
+      "站的姿势都僵了。",
+      "眼睛有点看不清了。",
+      "体力要好好管理。",
+      "一顿饭也很重要。",
+      "中间休息一下吧。",
+      "稍微发一下呆也好。",
+      "我把水留下了。",
+      "累的话，就说出来。"
     ]
   },
   "u139401": {
     "bill": [
+      "结束了。",
+      "干净利落。",
+      "这种事，没什么好说的。",
+      "做得不错。",
+      "收队吧。",
+      "算我欠你一次。",
+      "刀刃没浪费。",
+      "比预想的快。",
+      "跟上来了嘛。",
+      "战场不等人。",
+      "下一场，也这样打。",
+      "算是合格。",
+      "别松懈，还没完。",
+      "我认可你的判断。",
+      "就这样继续。"
     ],
     "approval": [
+      "不必谢。",
+      "知道了。",
+      "那我收下。",
+      "……没想到你会这样。",
+      "记下这份人情。",
+      "下次还你。",
+      "你这人真难懂。",
+      "我没有拒绝的理由。",
+      "谢谢，一句话就够。",
+      "这么客气，我不习惯。",
+      "东西我接了。",
+      "难得被人照顾。",
+      "靠得太近了。",
+      "别这样看我。",
+      "……我记住了。"
     ],
     "failure": [
+      "是我失手。",
+      "……不行。",
+      "判断错了。",
+      "再来！",
+      "这不算完。",
+      "刃太钝了。",
+      "我该更早出手。",
+      "丢人。",
+      "别管我，我还能动。",
+      "下次不会再错。",
+      "退一步，重新来。",
+      "我承认，输了。",
+      "别安慰我。",
+      "这伤不算什么。",
+      "……可恶。"
     ],
     "idle": [
+      "有事？",
+      "发什么呆。",
+      "路还长。",
+      "这里很吵。",
+      "我不擅长闲聊。",
+      "你想说什么？",
+      "站那儿别动。",
+      "风里有别的味道。",
+      "……别靠太近。",
+      "安静一会儿吧。",
+      "手里的刃该磨了。",
+      "我不讨厌这种安静。",
+      "你话真多。",
+      "看着就让人分心。",
+      "……我在听。",
+      "不习惯被人等。",
+      "该走了吧。",
+      "随你便。",
+      "别冷笑，不好看。",
+      "……走了。"
     ],
     "click": [
+      "干什么？",
+      "叫我？",
+      "别突然靠近。",
+      "有事说事。",
+      "我在这。",
+      "回应了，满意吗？",
+      "……吓一跳。",
+      "你总这样。",
+      "再叫我一次试试。",
+      "手别乱碰。",
+      "我很忙。",
+      "有话快说。",
+      "嗯。",
+      "烦死了。",
+      "……陪着也行。"
     ],
     "warn": [
+      "口干了。",
+      "稍微停一下。",
+      "我不需要休息。",
+      "……有点累。",
+      "给我点时间。",
+      "绷得太紧了。",
+      "装备该保养了。",
+      "刀刃要护。",
+      "别盯着我看。",
+      "撑得住。",
+      "水。",
+      "这伤碍事。",
+      "别管，很快就好。",
+      "我坐下歇一会儿。",
+      "……借我靠一下。"
     ]
   },
   "u180701": {
@@ -21615,6 +21773,20 @@ var TALK_LINES = {
     "warn": [
     ]
   },
+  "elder-cloud": {
+    "bill": [
+    ],
+    "approval": [
+    ],
+    "failure": [
+    ],
+    "idle": [
+    ],
+    "click": [
+    ],
+    "warn": [
+    ]
+  },
   "u140901": {
     "bill": [
       "顺利完成了，真是太好了。",
@@ -21726,24 +21898,224 @@ var TALK_LINES = {
   },
   "u141101": {
     "bill": [
-      "赢得胜利这件事啊，真的超级开心！"
+      "赢得胜利这件事啊，真的超级开心！",
+      "如果是和强敌交手，那就更令人兴奋了！",
+      "这次也跑得很痛快！",
+      "还能更快，我感觉得到。",
+      "和强敌交手，最棒了！",
+      "大家都很快呢。",
+      "我还想再多跑一会儿。",
+      "这份心情，忘不掉。",
+      "全力跑完，很满足。",
+      "下次一定赢回来。",
+      "挑战，永远不会结束。",
+      "我还能再往前一点。",
+      "身体轻得像要飞起来。",
+      "谢谢你们陪我跑。",
+      "今天的风，很顺。"
     ],
     "approval": [
       "没想到，居然会变成这样……",
-      "魔法竟然连这种事都能做到啊！谢谢你，那我就收下了。"
+      "魔法竟然连这种事都能做到啊！谢谢你，那我就收下了。",
+      "竟然能收到这个，真开心。",
+      "谢谢你，我会珍惜的。",
+      "这是我努力的证明呢。",
+      "不好意思，我有点紧张。",
+      "那我就收下了！",
+      "这份厚意，我不会忘。",
+      "总觉得，心跳变快了。",
+      "这是我被认可了吗？",
+      "好，接下来更有劲了！",
+      "真没想到会有这一天。",
+      "被这样对待，很温暖。",
+      "谢谢，你总是很温柔。",
+      "我会好好保管的。"
     ],
     "failure": [
-      "又输了！好不甘心啊……！"
+      "又输了！好不甘心啊……！",
+      "这次是我准备不足。",
+      "不甘心……真的不甘心！",
+      "我还不够快。",
+      "差得远呢，我。",
+      "下次绝对不会这样。",
+      "抱歉，让你失望了。",
+      "我想变得更强的。",
+      "……腿还在抖。",
+      "输了就是输了。",
+      "我会记住这种感觉。",
+      "再来，我要再来一次。",
+      "今天，我输得心服口服。",
+      "这种结果，我不接受。",
+      "可我真的很努力了。"
     ],
     "idle": [
+      "这里的风，很舒服呢。",
+      "要一起跑跑看吗？",
+      "我总觉得，还能更快。",
+      "你觉得我哪里还不够？",
+      "跑道在哪里都让人兴奋。",
+      "稍微休息一下吧。",
+      "我在想刚才那一步。",
+      "这世界，跑起来很痛快。",
+      "有人陪着，感觉不一样。",
+      "我啊，喜欢挑战。",
+      "别站着，走走吧。",
+      "下次带我去更远的地方。",
+      "心跳还没平复下来。",
+      "我在听，你继续说。",
+      "……谢谢你陪我。",
+      "今天也努力过了。",
+      "明天也一起吧。",
+      "我不太会停下来的。",
+      "这样安静的时刻，也好。",
+      "我会变得更强，一定。"
     ],
     "click": [
+      "啊，你好。",
+      "怎么了？",
+      "我在，请说。",
+      "要一起吗？",
+      "嗯？找我有事？",
+      "刚才在发呆，抱歉。",
+      "被你叫住，有点高兴。",
+      "我还以为你要跑呢。",
+      "要不要比一场？",
+      "我正准备去训练。",
+      "这么近，会被看到的。",
+      "谢谢你来叫我。",
+      "……别笑我。",
+      "一起走一段吧。",
+      "今天也请多指教。"
     ],
     "warn": [
+      "有点饿了。",
+      "跑完就想吃东西。",
+      "腿有点沉。",
+      "让我喘口气。",
+      "水，有吗？",
+      "体力管理也是训练。",
+      "稍微坐一下就好。",
+      "我还能再跑。",
+      "不过，先休息吧。",
+      "这种时候，要吃甜的。",
+      "脚有点疼，不碍事。",
+      "我是不是太勉强了。",
+      "……就歇一会儿。",
+      "肚子在叫了。",
+      "抱歉，让我停一下。"
     ]
   },
   "u141001": {
     "bill": [
+      "好耶——！我出发啦——！！",
+      "黄金船酱，大胜利～♪",
+      "看吧看吧，果然是我！",
+      "这种程度，轻轻松松嘛！",
+      "哼哼，要给我奖励哦！",
+      "黄金船跃迁，发动——！嘿！",
+      "今天的兆头，超好的！",
+      "地图又填满一块啦！",
+      "这波很赚，很赚！",
+      "干得漂亮，就是我！",
+      "完美！不如说太完美了！",
+      "来，夸我夸我！",
+      "冲啊——！下一个下一个！",
+      "别愣着，跟上黄金船酱！",
+      "我可是最棒的，你知道吗？"
+    ],
+    "approval": [
+      "诶，真的给我？",
+      "那我不客气啦♪",
+      "哇——！是好东西的味道！",
+      "谢谢！我会好好用的！",
+      "这么慷慨，你喜欢我吧？",
+      "……呃，为什么突然。",
+      "哦哦，这可不常见。",
+      "黄金船酱现在很高兴哦！",
+      "记住了，我欠你一次！",
+      "竟然有礼物，兆头真好！",
+      "那我收下了，别后悔！",
+      "你这人真让人搞不懂。",
+      "好耶！今天真是好日子！",
+      "呵，有意思。",
+      "下次换我给你带点什么！"
+    ],
+    "failure": [
+      "啊，糟了。",
+      "诶——！骗人的吧！",
+      "这次不算，再来一次！",
+      "黄金船酱居然会失败……",
+      "是征兆不对，不是我的错！",
+      "呜哇，太丢人了……",
+      "别看我，不许看！",
+      "失败也是浪漫啊……",
+      "没关系，反正还有下次！",
+      "我记住这份不甘心了。",
+      "啊——好烦！重来重来！",
+      "这种时候，笑一笑就过去！",
+      "可恶，就差一点点！",
+      "这不是我的风格啊。",
+      "……下次要认真了。"
+    ],
+    "idle": [
+      "嗯——今天去哪儿？",
+      "我们来赛跑吧！",
+      "黄金船酱有点无聊了。",
+      "你说，兆头这种东西准吗？",
+      "这世界，好大啊！",
+      "我想把地图全填满！",
+      "喂，你不觉得风很舒服吗？",
+      "来聊聊冒险的事吧！",
+      "有你在，倒是挺有意思。",
+      "栗子！去捡栗子吧！",
+      "我可不会安静待着哦。",
+      "你笑什么？别笑啦！",
+      "偶尔发发呆也不错。",
+      "下次去火山看看？",
+      "说好了，要陪我哦！",
+      "……你啊，其实挺可靠。",
+      "有点饿了……不对，是无聊。",
+      "黄金船酱，现在心情很好！",
+      "别走那么快嘛。",
+      "什么都不做，也挺好。"
+    ],
+    "click": [
+      "哟！",
+      "叫黄金船酱有什么事？",
+      "我在这儿呢！",
+      "怎么，想我了？",
+      "哈哈，吓到了吗？",
+      "干嘛干嘛，说啊！",
+      "嗯？要一起玩？",
+      "被我帅到了吧！",
+      "别戳别戳，会坏的！",
+      "正好，陪我一下！",
+      "哦！你来了！",
+      "这么闲？那陪我玩！",
+      "欸，脸靠这么近干嘛！",
+      "……别那样看我啦。",
+      "知道了知道了，我在听！"
+    ],
+    "warn": [
+      "肚子饿了——！",
+      "我要吃饭！现在！",
+      "腿有点沉呢……",
+      "不行了，躺一下！",
+      "谁给我点吃的！",
+      "这种时候就该吃点心！",
+      "稍微歇歇，就一下！",
+      "好累……不对，是好无聊！",
+      "能量不足啦！",
+      "有没有栗子？",
+      "喂，我快不行了。",
+      "坐下来坐下来！",
+      "撑着也没意义吧！",
+      "我想喝点甜的。",
+      "……真的有点累了。"
+    ]
+  },
+  "u141301": {
+    "bill": [
     ],
     "approval": [
     ],
@@ -21756,19 +22128,440 @@ var TALK_LINES = {
     "warn": [
     ]
   },
-  "u141201": {
+  "u141901": {
     "bill": [
+      "库露露做到了喔！",
+      "还请再来光临喔！",
+      "英雄先生，看见了吗？",
+      "太好了太好了！",
+      "这是库露露努力的结果♪",
+      "客人的笑容，就是报酬呢。",
+      "能帮上忙，真好呀。",
+      "请务必收下这份成果！",
+      "库露露现在非常满足！",
+      "下次也交给库露露吧！",
+      "营业时间结束啦～",
+      "英雄先生也辛苦了！",
+      "嘿嘿，库露露很棒吧？",
+      "今天的报酬，是笑容♪",
+      "谢谢大家～！"
     ],
     "approval": [
-      "非常感谢。呵呵。"
+      "诶，可以吗？",
+      "库露露收下真的好吗？",
+      "谢谢您！库露露会珍惜的！",
+      "哈哇哇！怎么这样！",
+      "这么贵重的东西……",
+      "库露露会记一辈子的！",
+      "英雄先生真是温柔呢。",
+      "那、那库露露就收下了！",
+      "报恩又变多了呢……",
+      "这个，库露露很喜欢♪",
+      "真的非常感谢您！",
+      "库露露要给回礼才行！",
+      "不好意思，让您破费了。",
+      "是、是给库露露的吗？",
+      "请务必收下！……啊，说反了。"
     ],
     "failure": [
+      "哈哇哇！失败了！",
+      "对不起对不起对不起！",
+      "库露露搞砸了……",
+      "噫噫噫──！怎么办！",
+      "这、这不是库露露的错……大概！",
+      "英雄先生，对不起！",
+      "库露露会反省的！",
+      "呜……好丢脸。",
+      "下次一定做好！",
+      "这种时候，要道歉才行。",
+      "是库露露修行不够。",
+      "对不起，让您失望了。",
+      "……库露露有点想哭。",
+      "没关系，重来一次吧！",
+      "报恩还没开始就失败了……"
     ],
     "idle": [
+      "英雄先生，在做什么呢？",
+      "要喝点茶吗？",
+      "库露露今天也营业中！",
+      "乐园今天也很热闹呢。",
+      "卡巴邦也很有精神喔！",
+      "稍微休息一下吧。",
+      "英雄先生，累了吗？",
+      "库露露在数客人呢。",
+      "这世界，真是不可思议。",
+      "要不要一起巡逻？",
+      "库露露很擅长向导哦！",
+      "蝴蝶结歪掉了……",
+      "你说，报恩要报多久呢？",
+      "库露露，其实有点不安。",
+      "不过有英雄先生在，就没问题！",
+      "请慢用～♪",
+      "今天的风，很舒服呢。",
+      "库露露也想去冒险！",
+      "别走开太远哦。",
+      "……谢谢您一直陪着库露露。"
     ],
     "click": [
+      "欢迎光临～！",
+      "啊，是英雄先生！",
+      "库露露在这里喔！",
+      "您叫库露露吗？",
+      "要、要什么服务吗？",
+      "哈哇哇！吓一跳！",
+      "今天也谢谢您光临！",
+      "诶？找库露露有事？",
+      "请稍等，马上就来！",
+      "被叫到名字，好开心♪",
+      "英雄先生，怎么了吗？",
+      "库露露正在工作中呢。",
+      "……太近了啦。",
+      "嗯！库露露在听！",
+      "有什么事尽管说！"
     ],
     "warn": [
+      "肚子有点饿了。",
+      "库露露想休息一下。",
+      "营业这么久，有点累呢。",
+      "脚好酸……",
+      "英雄先生，可以歇会儿吗？",
+      "库露露还能继续的！",
+      "不过，先喝口水吧。",
+      "有点站不稳了……",
+      "抱歉，让您看到这样。",
+      "稍微靠一下就好。",
+      "库露露的体力，还差得远。",
+      "这种时候，要吃点心♪",
+      "魔力用太多了……",
+      "没关系，休息一下就好。",
+      "谢谢您关心库露露。"
+    ]
+  },
+  "u180801": {
+    "bill": [
+      "太棒了！",
+      "好厉害～！",
+      "做到了，哥哥！",
+      "成功啦，快夸夸我们！",
+      "三个人一起，就什么都能做到！",
+      "耶！今天真是大胜利！",
+      "美美做到啦～♪",
+      "看吧看吧，我就说可以！",
+      "嘿嘿，我们很厉害吧♪",
+      "太好了太好了♪",
+      "接下来去哪儿玩？",
+      "齐心协力，果然最强！",
+      "这次是大家的功劳！",
+      "好开心呢，哥哥！",
+      "再来一次，再来一次！"
+    ],
+    "approval": [
+      "可以吗？",
+      "咦，可以吗？",
+      "谢谢哥哥～♪",
+      "哥哥不用谢谢我们啦。",
+      "美美可以试试看吗？",
+      "能不能用在什么陷阱里呢？",
+      "要让我骑吗？欸嘿嘿，谢谢～",
+      "真、真的吗？你的脸都红红的啰？",
+      "那就拜托哥哥啰！",
+      "谢谢你陪我们玩～♪",
+      "我会好好珍惜的！",
+      "哥哥，帮我一下嘛！",
+      "就一小会儿，可以吗？",
+      "哇～被摸头了♪",
+      "这个，我们收下啦！"
+    ],
+    "failure": [
+      "不行啦！",
+      "啊呜！痛……",
+      "糟糕──！！",
+      "呜呜…失败了啦～",
+      "美美明明很努力的…",
+      "发生错误了……对不起。",
+      "呜哇，搞砸了……",
+      "下次一定可以的！",
+      "不甘心，真的好不甘心！",
+      "真拿哥哥没办法。",
+      "没办法，放烟花吧♪",
+      "呜……不想承认啦！",
+      "为什么会变成这样啦。",
+      "没关系，还有下一次！",
+      "大家一起反省吧！"
+    ],
+    "idle": [
+      "哥哥，陪我们玩嘛！",
+      "下次要去哪边玩呢？",
+      "美美有点想玩了～",
+      "要赶快做好去海边的准备哦～！",
+      "未奏希一直在等哥哥哦！",
+      "休息一下下，就一下下呦。",
+      "你今天累不累呀？",
+      "大家一起欢笑，噜嗒嗒♪",
+      "哥哥夸奖我了～喂喂，一起玩吧♪",
+      "是不是因为和哥哥一起的关系呢～？",
+      "美美会加油的～！",
+      "所以，放心帮我们加油吧！",
+      "哥哥，要不要休息？",
+      "我们三个，谁最厉害？",
+      "好想跟哥哥一起看烟火喔。",
+      "这间店，总是没什么客人对吧？",
+      "从今以后也要一直一起探险哦！",
+      "当然哥哥也一起！",
+      "好～！那今天也一起聊很多吧！",
+      "稍微安静一点也没关系。"
+    ],
+    "click": [
+      "怎么了？",
+      "哥哥，什么事？",
+      "哥哥你怎么了？",
+      "哥哥～叫我们吗？",
+      "欸？怎么啦～",
+      "我们在这里喔♪",
+      "哥哥回来啦～♪",
+      "嗯？找我们有事吗？",
+      "哇哇？吓一跳……怎么了吗？",
+      "哥哥！叫我干嘛～",
+      "咦，被发现了！",
+      "美美一直在等你喔～",
+      "哥哥，早上好！",
+      "难道说……你对这个感兴趣？",
+      "嗨嗨，我们在这里呦！"
+    ],
+    "warn": [
+      "肚子饿了～",
+      "有好多点心！",
+      "点心……嗯……",
+      "我想长大，所以要多吃饭♪",
+      "那先来吃午餐吧♪",
+      "哥哥也肚子饿了吗？",
+      "好吃的～点心～好高兴喔～♪",
+      "就稍微偷吃一点拿到的点心吧！",
+      "不能吃掉收到的点心吗？",
+      "稍微有点累了……",
+      "脚好酸喔～",
+      "再玩一会儿嘛！",
+      "喝点水吧！",
+      "美美有点困了～",
+      "就休息一下下呦。"
+    ]
+  },
+  "u181101": {
+    "bill": [
+      "成功了！",
+      "完成了！",
+      "最喜欢你了！",
+      "我好开心～！",
+      "好厉害好厉害！",
+      "见到你，我好开心喔！",
+      "不过，恭喜哥哥♪",
+      "姐姐也一起高兴！",
+      "今天真是好日子呀～",
+      "成功啦！哥哥快看！",
+      "耶～我做到了♪",
+      "努力总算有回报了♪",
+      "两个人一起，果然最强！",
+      "嘿嘿，夸我一下也可以哦。",
+      "太好了呢，佑树♪"
+    ],
+    "approval": [
+      "谢谢你！",
+      "真的可以吗？",
+      "谢谢惠顾～♪",
+      "姐姐也帮忙提一点东西吧？",
+      "能帮姐姐一下吗？",
+      "那就拜托你啰♪",
+      "谢谢你，弟弟真乖。",
+      "哥哥，可以帮我一下吗？",
+      "拜托你～就一下下！",
+      "谢谢你，真的帮大忙了♪",
+      "那个……我可以试试看吗？",
+      "请你再多陪在、我身边…",
+      "居然在这种地方遇见，还真是巧呢！",
+      "突然被哥哥摸头吓到了啦！",
+      "能陪我到做完吗？"
+    ],
+    "failure": [
+      "对不起！",
+      "抱、抱歉。",
+      "实在没办法！",
+      "绝、绝对不行！",
+      "对不起，我搞错了！",
+      "呜呜，作战计划失败！",
+      "糟糕，我睡著了…",
+      "对不起，让你担心了。",
+      "姐姐会想办法的！",
+      "别难过，还有下次呢。",
+      "这次是我不好。",
+      "失败了……好丢脸。",
+      "哥哥，对不起啦～",
+      "我会记住这个教训的。",
+      "下次一定会成功！"
+    ],
+    "idle": [
+      "弟弟，在做什么呢？",
+      "要一起玩吗？",
+      "姐姐有点想你了喔。",
+      "哥哥，陪我一下嘛！",
+      "这世界，真有意思呢！",
+      "稍微休息一下吧。",
+      "你在想什么呀？",
+      "今天也一起加油吧♪",
+      "姐姐给你做好吃的吧？",
+      "要不要去哪里走走？",
+      "我最近在练习魔法哦。",
+      "别一个人发呆嘛。",
+      "两个人的话，就不怕了。",
+      "谢谢你一直陪着。",
+      "……刚才的话，忘掉吧。",
+      "哥哥累不累？",
+      "慢慢来就好。",
+      "再待一会儿嘛。",
+      "姐姐会一直看着你的。",
+      "呵呵，真好呢。"
+    ],
+    "click": [
+      "哎呀，怎么了？",
+      "弟弟，有事吗？",
+      "哥哥，什么事？",
+      "我在这里喔。",
+      "嗯？叫我吗？",
+      "吓我一跳～",
+      "要一起吗？",
+      "来得正好呢！",
+      "呵呵，被你发现了。",
+      "别戳姐姐啦～",
+      "今天也很有精神呢。",
+      "哥哥，你脸红了？",
+      "我在听，你说吧。",
+      "陪我一下嘛。",
+      "谢谢你来叫我♪"
+    ],
+    "warn": [
+      "有点累了呢。",
+      "弟弟，让姐姐歇一下。",
+      "肚子饿了吗？",
+      "我没事的，别担心。",
+      "稍微坐一会儿吧。",
+      "脚有点酸呢。",
+      "姐姐还能坚持喔。",
+      "要吃点东西吗？",
+      "喝点热茶吧？",
+      "抱歉，我有点困了。",
+      "再撑一下就好。",
+      "……靠一下可以吗？",
+      "别太勉强自己哦。",
+      "谢谢你关心姐姐。",
+      "歇一会儿就没事了。"
+    ]
+  },
+  "u141201": {
+    "bill": [
+      "非常感谢。呵呵。",
+      "呵呵，干得漂亮。",
+      "这份成果，我收下了。",
+      "忍耐力排行榜第一名，是我哦！",
+      "当然的结果呢。",
+      "值得夸一夸吧？",
+      "我可是很努力的。",
+      "这样就算通过了吧。",
+      "哎呀，真是愉快。",
+      "下次也要这样。",
+      "能帮上忙，我很高兴。",
+      "这点小事，不在话下。",
+      "我做得好吧？",
+      "辛苦总算有回报。",
+      "那就，继续吧。"
+    ],
+    "approval": [
+      "哎呀，真的吗？",
+      "那我就收下了，谢谢。",
+      "这么客气，我会不好意思的。",
+      "这份心意，我记下了。",
+      "呵呵，你人真好。",
+      "……这算是我被偏爱了？",
+      "谢谢你，我会珍惜。",
+      "很少被人这样对待呢。",
+      "下次换我请你。",
+      "我不会忘记的。",
+      "竟然有礼物，真意外。",
+      "好，我收下了。",
+      "你总是很细心呢。",
+      "这个，我很喜欢。",
+      "真让人高兴呢。"
+    ],
+    "failure": [
+      "哎……真遗憾。",
+      "这次是我大意了。",
+      "不甘心，但没办法。",
+      "下次不会再这样。",
+      "对不起，是我拖后腿。",
+      "我该更小心的。",
+      "可恶……就差一点。",
+      "这种时候，只能认了。",
+      "别看我，我没事。",
+      "我会重新来过。",
+      "失败也很少见呢。",
+      "……真是丢脸。",
+      "下次一定赢回来。",
+      "我记住了这个教训。",
+      "算了，下次再来。"
+    ],
+    "idle": [
+      "哈啊——真是好风景。",
+      "您就看着吧，我会努力的。",
+      "要一起走走吗？",
+      "这种安静，我不讨厌。",
+      "蝴蝶在飞呢，看见了吗？",
+      "我在想接下来该做什么。",
+      "有点想吃点心了。",
+      "你一直陪着我呢。",
+      "我不太习惯闲着。",
+      "说说你的事吧。",
+      "忍耐力也是实力哦。",
+      "这里的夜晚很漂亮。",
+      "别站太远，过来些。",
+      "……刚才那句，忘了吧。",
+      "有你在，倒也不坏。",
+      "骑士先生，累了吗？",
+      "稍微歇一会儿吧。",
+      "我今天心情很好。",
+      "下次带我去看海吧。",
+      "呵呵，你真有趣。"
+    ],
+    "click": [
+      "哎呀，怎么了？",
+      "叫我有事吗？",
+      "我在这里哦。",
+      "呵，吓我一跳。",
+      "这么近，做什么？",
+      "要一起吗？",
+      "我在想事情呢。",
+      "你来得正好。",
+      "今天也很努力吧？",
+      "别戳，会乱掉的。",
+      "……被你看着，有点难为情。",
+      "有事就直说吧。",
+      "嗯，我在听。",
+      "陪我一会儿吧。",
+      "谢谢你来叫我。"
+    ],
+    "warn": [
+      "有点累了呢。",
+      "稍微休息一下吧。",
+      "我还能撑。",
+      "肚子有点空了。",
+      "想喝杯热茶。",
+      "脚有点酸。",
+      "忍耐力，也是有限度的。",
+      "让我坐一会儿。",
+      "别担心，我很好。",
+      "补给，带了吗？",
+      "这种时候，要吃点甜的。",
+      "我是不是有点勉强自己。",
+      "……就靠一下。",
+      "再撑一下就好。",
+      "谢谢你关心。"
     ]
   },
   "u140401": {
@@ -22490,6 +23283,33 @@ var QUESTION_WAIT_TEXT = '想听你的选择';
     return Promise.race([all, timer]).then(function (v) { return v === true; });
   }
 
+  // 小人素材也要在进 boot 之前先拉齐：首次选新角色时宿主从源站懒拉
+  // cysp/atlas/png + base/class 骨骼，挤进 boot 的 15 秒超时就会「加载不出来」。
+  // 这里和立绘一样在外面等，旧画面一直留着，拉完再清场 boot。
+  function warmUnitAssets(u) {
+    if (!u || !u.files) return Promise.resolve(false);
+    var f = u.files;
+    var rels = [
+      f.base || 'common/000000_CHARA_BASE.cysp',
+      f.class || 'common/' + String(u.type).padStart(2, '0') + '_COMMON_BATTLE.cysp',
+      f.cysp, f.atlas, f.png
+    ];
+    // 没有专属骨骼的单位还要 6 个公共附加动作；少了它们公共动作菜单会空。
+    if (!f.own) {
+      ['DEAR', 'NO_WEAPON', 'POSING', 'RACE', 'RUN_JUMP', 'SMILE'].forEach(function (n) {
+        rels.push('common/000000_' + n + '.cysp');
+      });
+    }
+    var all = Promise.all(rels.map(function (rel) {
+      return assetGet(rel, 'force-cache').then(function () { return true; }).catch(function () { return false; });
+    })).then(function (list) {
+      for (var i = 0; i < list.length; i++) { if (list[i] !== true) return false; }
+      return true;
+    });
+    var timer = new Promise(function (resolve) { setTimeout(function () { resolve(false); }, STILL_WARM_MS); });
+    return Promise.race([all, timer]).then(function (v) { return v === true; });
+  }
+
   // ---------- 中文名 ----------
   function labelOf(names, id, jp) {
     var zh = names && names[id];
@@ -22651,6 +23471,28 @@ var QUESTION_WAIT_TEXT = '想听你的选择';
       if (units[k] && units[k].ok) return units[k];
     }
     return null;
+  }
+
+  // 立绘 id 反查同角色组里可用的小人 id。立绘和小人是两套编号，只认同组：
+  // 找不到就返回空串，绝不能退到别的角色——那等于把设置页的下拉换成别人。
+  function unitIdForStillSibling(names, units, sid) {
+    var hit = findGroup('stills', names, sid);
+    if (!hit) return '';
+    var gid = hit.group.id;
+    var want = normForm(hit.item.form);
+    var groups = (names && names.groups) || [];
+    for (var i = 0; i < groups.length; i++) {
+      if (groups[i].id !== gid) continue;
+      var items = groups[i].items || [];
+      var ordered = items.filter(function (it) { return normForm(it.form) === want; })
+        .concat(items.filter(function (it) { return /本体/.test(it.form || ''); }))
+        .concat(items);
+      for (var j = 0; j < ordered.length; j++) {
+        var u = unitById(units, ordered[j].id);
+        if (u) return u.id;
+      }
+    }
+    return '';
   }
 
   // 页面每次加载时抽一次：form 只换当前角色下的形态，character 换到任意角色任意形态。
@@ -22974,6 +23816,13 @@ var QUESTION_WAIT_TEXT = '想听你的选择';
       if (form && (many || form !== '本体')) return base + '（' + form + '）';
       return base;
     }
+    // 老存档里换立绘只写了 stillId，unitId 还停在旧角色：这里补一次反查，
+    // 免得设置页的下拉永远停在与画面不符的那个人身上。
+    React.useEffect(function () {
+      if (mode !== 'still' || !stillId || !names) return;
+      var paired = unitIdForStillSibling(names, units, stillId);
+      if (paired && paired !== unitId) { setUnitId(paired); writeJSON(UNIT_KEY, paired); }
+    }, [mode, stillId, unitId, names, units]);
     // 当前角色对应哪本台词册：角色组 id 就是 ameth / kokkoro / kyaru。
     function talkCharacterId() {
       var group = mode === 'still' ? stillGroupOf[stillId] : unitGroupOf[unitId];
@@ -23059,14 +23908,16 @@ var QUESTION_WAIT_TEXT = '想听你的选择';
 
     // 立绘素材补齐失败：撤加载牌、回滚选中项、清换挡锚点。
     // 一次下载失败绝不允许把看板锁死：错误挂 ERR_HINT_MS 就撤，点一下人物即重试。
-    function rollbackWarm(prevStill, prevMode) {
+    function rollbackWarm(prevStill, prevMode, prevUnit) {
       setWarmNote('');
       setBusy(false);
       if (prevStill !== undefined) { setStillId(prevStill); writeJSON(STILL_KEY, prevStill); }
       if (prevMode) { setMode(prevMode); writeJSON(MODE_KEY, prevMode); }
+      // 换立绘时顺手换过的小人也要退回去，否则画面回到旧角色、下拉停在新角色。
+      if (prevUnit !== undefined) { setUnitId(prevUnit); writeJSON(UNIT_KEY, prevUnit); }
       anchorRef.current = null;
       if (busyAnchorRef) busyAnchorRef.current = null;
-      failHint('立绘素材下载失败或超时，请再试一次');
+      failHint('素材下载失败或超时，请再试一次');
     }
 
     // 立绘素材首次下载的提示：下载在 boot 之外等，牌子上的字要跟着变，
@@ -23787,6 +24638,17 @@ var QUESTION_WAIT_TEXT = '想听你的选择';
       wbCreditsRef.current = wbCredits;
       maybeWorkBuddyWarnings();
     }, [wbCredits]);
+    // 设置面板「按模型」也要看 WorkBuddy 余额：Companion 挂载时主动拉一次（沿用 5 分钟节流），
+    // 拿到后随 wbCredits 状态一起派发；面板侧只读 ameth-companion:state，不跨作用域调这里的函数。
+    React.useEffect(function () {
+      if (typeof window === 'undefined') return undefined;
+      if (wbCredits !== null) return undefined;
+      var stop = false;
+      loadWorkBuddyCredits().then(function (wb) {
+        if (!stop && wb !== undefined) setWbCredits(wb);
+      }).catch(function () {});
+      return function () { stop = true; };
+    }, []);
 
     var ledgerSaveState = React.useState({ saving: false, note: '' });
     var ledgerSave = ledgerSaveState[0];
@@ -25144,13 +26006,27 @@ var QUESTION_WAIT_TEXT = '想听你的选择';
     function chooseUnit(u) {
       if (busy || !u || !u.ok) return;
       // 换角色 = 整场重启加载，锚点保持「底边中点」不动
+      var prevUnit = unitId;
       anchorRef.current = captureAnchor();
       setUnitId(u.id);
       writeJSON(UNIT_KEY, u.id);
-      // 不等重渲染：闭包里的 unitId 还是旧角色，必须把新角色显式交给 boot
+      // 素材先在 boot 之外拉齐，旧画面留着；拉完才清场 boot，避免首次加载超时。
       busyAnchorRef.current = anchorRef.current;
       busyBodyHRef.current = bodyHeightFor(mode);
-      boot(unitsState[0], null, u);
+      setBusy(true);
+      setErr(null);
+      setWarmNote('首次下载角色素材，请稍候…');
+      warmUnitAssets(u).catch(function () { return false; }).then(function (ok) {
+        setWarmNote('');
+        if (!ok) { rollbackWarm(undefined, undefined, prevUnit); return; }
+        if (!canvasRef.current) { setBusy(false); return; }
+        var sc = sceneApiRef.current;
+        if (sc && sc.clearCanvas) sc.clearCanvas();
+        setHitPath('');
+        setContent(null);
+        contentRef.current = null;
+        boot(unitsState[0], null, u);
+      });
       // 独立角色菜单里选人时保持菜单；点到菜单外才收起。
       if (!pickerOpen) closeMenu();
     }
@@ -25159,9 +26035,17 @@ var QUESTION_WAIT_TEXT = '想听你的选择';
       if (busy || !id) return;
       // 换立绘 = 整场重启加载，锚点保持「底边中点」不动
       var prevStill = stillId;
+      var prevUnit = unitId;
       anchorRef.current = captureAnchor();
       setStillId(id);
       writeJSON(STILL_KEY, id);
+      // 设置页「角色」下拉读的是 unitId：换立绘必须把同角色的小人一并换过去，
+      // 不然画面已是新角色，下拉还停在旧角色（切铃莓、面板显示可可萝）。
+      var pairedUnit = unitIdForStillSibling(names, unitsState[0], id);
+      if (pairedUnit && pairedUnit !== prevUnit) {
+        setUnitId(pairedUnit);
+        writeJSON(UNIT_KEY, pairedUnit);
+      }
       // 先把三件套下载好，旧画面一直留着；下载完才清场进 boot。
       // 不等重渲染：闭包里的 stillId 还是旧立绘，必须把新 id 显式交给 boot
       busyAnchorRef.current = anchorRef.current;
@@ -25171,7 +26055,7 @@ var QUESTION_WAIT_TEXT = '想听你的选择';
       setWarmNote('首次下载立绘素材，请稍候…');
       warmStillAssets(id).catch(function () { return false; }).then(function (ok) {
         setWarmNote('');
-        if (!ok) { rollbackWarm(prevStill); return; }
+        if (!ok) { rollbackWarm(prevStill, undefined, prevUnit); return; }
         // 下载完了才清场：这一刻起旧图与新图不会叠在一起
         if (!canvasRef.current) { setBusy(false); return; }
         var sc = sceneApiRef.current;
@@ -25198,6 +26082,9 @@ var QUESTION_WAIT_TEXT = '想听你的选择';
 
     function toggleMode(next) {
       if (busy || next === mode) return;
+      // 没有对应形态的角色不切：宁可停在原形态，也不能把画面换成别人。
+      if (next === 'still' && !pairedId('stills', names, unitId)) return;
+      if (next === 'chibi' && !unitIdForStillSibling(names, unitsState[0], stillId)) return;
       // 形态切换 = 整场重启加载；「底边中点」锚点交给 boot 重放。
       // boot 必须被告知目标形态：setMode 要等下一次渲染，闭包里的 mode 还是旧的
       anchorRef.current = captureAnchor();
@@ -25563,7 +26450,7 @@ var QUESTION_WAIT_TEXT = '想听你的选择';
           try { delete window.__amethCompanion; } catch (e) { window.__amethCompanion = null; }
         }
       };
-    }, [mode, unitId, stillId, scale, busy, err, units, names, bindCharacter]);
+    }, [mode, unitId, stillId, scale, busy, err, units, names, bindCharacter, wbCredits]);
 
     // ---------- 样式 ----------
     var spriteStyle = {
@@ -28732,13 +29619,13 @@ var QUESTION_WAIT_TEXT = '想听你的选择';
             onChange: toggleSessionYuuki,
             'data-ameth-session-yuuki': '1',
           }),
-          h('span', { style: S.label }, T('这个会话把对话对象当作主人公佑树', 'Treat the user as Yuuki in this chat')),
+          h('span', { style: S.label }, T('这个会话把用户当作主人公佑树', 'Treat the user as Yuuki in this chat')),
           h('span', { style: S.badge(sessionYuukiOverride !== null) }, sessionYuukiOverride === null
             ? T('跟随全局', 'Global')
             : (sessionYuuki ? T('本会话开启', 'Chat on') : T('本会话关闭', 'Chat off')))),
         !sessionYuuki && globalAsYuuki
           ? h('div', { style: S.themeNote, 'data-ameth-session-yuuki-hint': '1' },
-              T('本会话已关闭，下面的聊天不会把对话对象当成佑树。', 'Off for this chat; conversations here will not treat the user as Yuuki.'))
+              T('本会话已关闭，下面的聊天不会把用户当成佑树。', 'Off for this chat; conversations here will not treat the user as Yuuki.'))
           : null,
         avatarRow,
         h('input', {

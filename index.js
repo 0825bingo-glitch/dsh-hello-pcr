@@ -228,11 +228,16 @@ function themeNumber(value, min, max, fallback) {
   return Math.min(max, Math.max(min, Math.round(n * 10) / 10))
 }
 
-/** 图鉴背景：none 或六位 unit id；旧渐变名迁移到对应角色的基础图 */
+/** 图鉴背景：none 或卡面 id（多为六位 unit id，也含 minerva 这类特殊卡）；旧渐变名先迁移到对应角色的基础图 */
+const THEME_BACKGROUND_ID = /^[A-Za-z0-9_-]{3,32}$/
+// 未分给任何角色的 NPC 卡面（密涅瓦 / 幸雨澄花）不作为背景（m118047）
+const THEME_BACKGROUND_EXCLUDED = new Set(['minerva', 'sumika', 'sumika-capsule'])
 export function normalizeThemeBackground(value) {
   if (value === 'none' || value === 'self' || value === 'all') return value
-  if (typeof value === 'string' && /^\d{6}$/.test(value)) return value
-  if (typeof value === 'string' && THEME_LEGACY_BACKGROUNDS[value]) return THEME_LEGACY_BACKGROUNDS[value]
+  if (typeof value !== 'string') return null
+  if (THEME_LEGACY_BACKGROUNDS[value]) return THEME_LEGACY_BACKGROUNDS[value]
+  if (THEME_BACKGROUND_EXCLUDED.has(value)) return null
+  if (THEME_BACKGROUND_ID.test(value)) return value
   return null
 }
 
@@ -379,8 +384,21 @@ const BOARD_MIME = {
   '.skel': 'application/octet-stream',
 }
 let boardManifestCache = null
+let boardManifestStamp = null
 const BOARD_FILE_INDEX = path.join(BOARD_ASSET_ROOT, 'files-index.json')
 let boardFileIndex = null
+let boardFileIndexStamp = null
+
+// 清单与索引每改一次就要重算；店主改素材后不该还得重载插件，
+// 所以按 mtime+size 记住读进来的是哪一版。
+function fileStampOf(abs) {
+  try {
+    const s = fs.statSync(abs)
+    return String(s.mtimeMs) + ':' + String(s.size)
+  } catch {
+    return 'missing'
+  }
+}
 
 /**
  * 分发包里 unit/、common/、still/ 都不带实体文件，只在 files-index.json 里
@@ -390,7 +408,9 @@ let boardFileIndex = null
 function boardHasAsset(rel) {
   if (typeof rel !== 'string' || rel.length === 0) return false
   if (fs.existsSync(path.join(BOARD_ASSET_ROOT, rel))) return true
-  if (boardFileIndex === null) {
+  const stamp = fileStampOf(BOARD_FILE_INDEX)
+  if (boardFileIndex === null || boardFileIndexStamp !== stamp) {
+    boardFileIndexStamp = stamp
     try {
       boardFileIndex = JSON.parse(fs.readFileSync(BOARD_FILE_INDEX, 'utf8'))
     } catch {
@@ -427,7 +447,9 @@ function resolveBoardAssetPath(rawPath) {
 }
 
 function readBoardManifest() {
-  if (boardManifestCache) return boardManifestCache
+  const stamp = fileStampOf(path.join(BOARD_ASSET_ROOT, 'manifest.json'))
+    + '|' + fileStampOf(BOARD_FILE_INDEX)
+  if (boardManifestCache && boardManifestStamp === stamp) return boardManifestCache
   const raw = JSON.parse(fs.readFileSync(path.join(BOARD_ASSET_ROOT, 'manifest.json'), 'utf8'))
   const exists = boardHasAsset
   const classFile = (t) => String(t).padStart(2, '0') + '_COMMON_BATTLE.cysp'
@@ -445,6 +467,7 @@ function readBoardManifest() {
     return Object.assign({}, u, { ok, files: Object.assign({}, files, { base: baseRel, class: classRel, own }) })
   })
   boardManifestCache = Buffer.from(JSON.stringify({ classes, units }), 'utf8')
+  boardManifestStamp = stamp
   return boardManifestCache
 }
 
@@ -710,13 +733,21 @@ export function galleryForms() {
     /* index unavailable: keep the GUILD-derived map */
   }
   forms['140301'] = 'base'
+  // 组合卡没有独立的 character-index 角色行时按本体卡算（m118047：未分给角色的卡面一律不进图鉴）
+  forms['170201'] = 'base'
+  forms['180801'] = 'base'
+  forms['181101'] = 'base'
+  // NPC 卡面（密涅瓦 / 幸雨澄花）不归任何角色，不进图鉴背景
+  delete forms['minerva']
+  delete forms['sumika']
+  delete forms['sumika-capsule']
   galleryFormsCache = forms
   return forms
 }
 const ARCHIVE_PATH_TOKEN = '{{ARCHIVE_PATH}}'
 
 /** 全部已登记角色：默认正文、主题色板与档案仍按这份表走 */
-export const CHARACTER_IDS = ["ameth","tia","kokkoro","neneka","houou","kyaru","kyouka","saren","miyako","pecko","mahiru","yui","u140901","u135501","u103201","u129601","u136001","u102301","u107101","u118001","u126401","u129001","u134001","u130201","u133001","u100101","u104701","u106901","u134901","u101701","karin","u101401","u102101","u130901","u106801","u125801","u105201","u127701","u140401","u136901","u126501","u103301","u104301","u100501","u133601","u106101","u136201","u123301","u118601","u129701","u126101","u126001","u100301","u102601","u101101","u135901","u106401","u135601","u103801","u104901","u102501","u103701","u133101","u130101","u127801","u130001","u103401","u135801","u100601","u100901","u104001","u106301","u105501","u110901","u104201","u110801","u109901","u102701","u101201","u106701","u104401","u106601","u101801","u106501","u104501","u111401","u104801","u102001","u105001","u101501","u100401","u105101","u101301","u103001","u102901","u109801","u109701","u105601","u103101","u101601","u104601","u105401","u122301","u102201","u100801","u111001","u132401","u105701","u132301","u105301","u132501"]
+export const CHARACTER_IDS = ["ameth","tia","kokkoro","neneka","houou","kyaru","kyouka","saren","miyako","pecko","mahiru","yui","u140901","u135501","u103201","u129601","u136001","u102301","u107101","u118001","u126401","u129001","u134001","u130201","u133001","u100101","u104701","u106901","u134901","u101701","karin","u101401","u102101","u130901","u106801","u125801","u105201","u127701","u140401","u136901","u126501","u103301","u104301","u100501","u133601","u106101","u136201","u123301","u118601","u129701","u126101","u126001","u100301","u102601","u101101","u135901","u106401","u135601","u103801","u104901","u102501","u103701","u133101","u130101","u127801","u130001","u103401","u135801","u100601","u100901","u104001","u106301","u105501","u110901","u104201","u110801","u109901","u102701","u101201","u106701","u104401","u106601","u101801","u106501","u104501","u111401","u104801","u102001","u105001","u101501","u100401","u105101","u101301","u103001","u102901","u109801","u109701","u105601","u103101","u101601","u104601","u105401","u122301","u102201","u100801","u111001","u132401","u105701","u132301","u105301","u132501","u141001","u141101","u141201"]
 
 /** 当前开放的角色：111 名已登记角色全部开放；保留独立数组，便于以后按需收窄 */
 export const SELECTABLE_CHARACTER_IDS = CHARACTER_IDS.slice()
@@ -1955,6 +1986,18 @@ Object.assign(CHARACTER_META, {
       archive: path.join(STATE_DIR, 'persona-u132501-archive.md'),
     },
   },
+  "u141001": {
+    name: "黄金船", nameEn: "Gold Ship", dataFile: path.join(PLUGIN_DIR, 'lore', 'assets', 'Charactor', 'Charactor-Liza.md'),
+    files: { full: path.join(STATE_DIR, 'persona-u141001.md'), standard: path.join(STATE_DIR, 'persona-u141001-standard.md'), archive: path.join(STATE_DIR, 'persona-u141001-archive.md') },
+  },
+  "u141101": {
+    name: "杏目", nameEn: "Almond Eye", dataFile: path.join(PLUGIN_DIR, 'lore', 'assets', 'Charactor', 'Charactor-Liza.md'),
+    files: { full: path.join(STATE_DIR, 'persona-u141101.md'), standard: path.join(STATE_DIR, 'persona-u141101-standard.md'), archive: path.join(STATE_DIR, 'persona-u141101-archive.md') },
+  },
+  "u141201": {
+    name: "幸运丁香", nameEn: "Lucky Lilac", dataFile: path.join(PLUGIN_DIR, 'lore', 'assets', 'Charactor', 'Charactor-Liza.md'),
+    files: { full: path.join(STATE_DIR, 'persona-u141201.md'), standard: path.join(STATE_DIR, 'persona-u141201-standard.md'), archive: path.join(STATE_DIR, 'persona-u141201-archive.md') },
+  },
 })
 
 const CHARACTER_JP_NAMES = {
@@ -2071,6 +2114,9 @@ Object.assign(CHARACTER_JP_NAMES, {
   "u132301": "ルイズマリー",
   "u105301": "モニカ",
   "u132501": "ソノ",
+  "u141001": "ゴールドシップ",
+  "u141101": "アーモンドアイ",
+  "u141201": "ラッキーライラック",
 })
 for (const [id, meta] of Object.entries(CHARACTER_META)) meta.nameJp = CHARACTER_JP_NAMES[id]
 
@@ -2769,12 +2815,14 @@ export function apply(ctx, config) {
                     .map((name) => name.replace(/\.jpg$/i, ''))
                     .sort()
                   const forms = galleryForms()
+                  // 只列分给角色的卡面：galleryForms 里没有条目的一律不返回（m118047）
+                  const listed = ids.filter((id) => forms[id])
                   const categories = {}
-                  for (const id of ids) categories[id] = forms[id] || 'other'
+                  for (const id of listed) categories[id] = forms[id]
                   res.statusCode = 200
                   res.setHeader('content-type', 'application/json; charset=utf-8')
                   res.setHeader('cache-control', 'public, max-age=3600')
-                  res.end(JSON.stringify({ ids, categories }))
+                  res.end(JSON.stringify({ ids: listed, categories }))
                   return
                 }
                 if (!/^[A-Za-z0-9_-]+$/.test(id)) {
