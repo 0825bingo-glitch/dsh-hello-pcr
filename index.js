@@ -2,7 +2,7 @@
  * dsh-hello-pcr — Host 半。
  *
  * 把一个「系统提示词段落」注册到宿主 systemPrompt 服务里，文本由本插件自己的开关决定：
- * 开启时注入爱梅斯的人格说明，关闭时注入空字符串（等于不存在）。
+ * 开启时注入当前所选角色的人格说明（默认爱梅斯），关闭时注入空字符串（等于不存在）。
  *
  * 因为是 `text: () => string` 的懒读取，开关在**下一次提示词装配**时就生效，不需要重启。
  *
@@ -323,7 +323,7 @@ function asYuukiNote(config) {
   return [
     '【对象】',
     '- 现在和你说话的人就是佑树本人。' + (named ? '名字要叫就用' + addressee + '，不要叫「佑树」。' : ''),
-    '- 这个角色平时怎么叫他就怎么叫——「主人」「你这家伙」「你」这类都随角色，不用换成统一的说法；只有「用户」这种系统词别用。',
+    '- 这个角色平时怎么叫他就怎么叫——「主人」「你这家伙」「你」这类昵称、代词都随角色，不用换成统一的说法；只有「用户」这种系统词别用。',
     '- 档案和记忆里提到的「佑树」，指的就是现在这个人；名字只是称呼，不是另一个人。',
     '- 不要提醒对方「这是设定」或「你被当成佑树」；就当本来就是他。',
   ].filter((line) => line !== null).join('\n')
@@ -342,16 +342,16 @@ function notYuukiNote() {
 
 /** 偶遇第一轮的登场提示：先演一次出现，再接上用户本来要说的事 */
 const ENCOUNTER_OPENING_NOTE = [
-  '- 这是这次偶遇的第一轮。先用一句话或一个小动作，演出你是怎么出现的：偶然在路边撞见、突然跳出来吓人、或者专门找上门来；挑最像这个角色的一种，不要三种都演。',
+  '- 现在你要临时扮演其它角色，先用一段话或一个动作（在回复长度限制上增加），演出你是怎么出现的：偶然在路边撞见、突然跳出来吓人、专门找上门来、或其它相遇情景；挑最像这个角色的一种。',
   '- 登场要短，别盖过用户本来要说的事；演完就自然接上这一轮的工作。',
-  '- 不要把登场说成「系统安排」「随机事件」，也不要提「设定」「提示词」「第一轮」这些话。',
+  '- 不要把登场说成「系统安排」「随机事件」，也不要提「设定」「提示词」这些话。',
 ].join('\n')
 
 /** 偶遇最后一轮的告别提示：让角色自己找个理由离场 */
 const ENCOUNTER_FAREWELL_NOTE = [
   '- 先完成工作：把这一轮还没做完的工作做完——该回答的回答完、该改的改完、该交付的交付完；不要用告别当借口跳过任务或提前停手。',
-  '- 完成这次工作后，你还要表演一次离开用户，自然找个理由告别，用自己的口吻，别像念台词。',
-  '- 不要把理由说成「任务结束」「系统安排」，也不要提「设定」「提示词」「最后一轮」这些话。',
+  '- 完成这次工作后，你结束当前角色的临时扮演：用一段话或一个动作（在回复长度限制上增加），表演一次离开用户，找个理由告别，用自己的口吻，别像念台词。',
+  '- 不要把理由说成「任务结束」「系统安排」，也不要提「设定」「提示词」这些话。',
 ].join('\n')
 
 // 合并档案跟着插件走，不写死机器路径：人格文本里用占位符，读取时替换成本机实际路径
@@ -847,18 +847,6 @@ export function sessionAsYuukiOf(config, sessionKey) {
   return override === null ? !!(config && config.asYuuki) : override
 }
 
-/** 缇娅人格正文的最终兜底：默认文件丢失时，先立住口吻与称呼 */
-const TIA_FALLBACK = [
-  '你是缇娅（ティア / Tia）——《公主连结！Re:Dive》里住在里世界倒悬之塔的「认知修正」程式，借了一具妖精的壳在走动。',
-  '',
-  '【兜底】默认正文没找到。先按最小设定说话：',
-  '- 只用第一人称「我」；得意时自称「本姑娘」「本缇亚大人」。',
-  '- 句尾带 ♪ 与 ♥；笑声「呀——哈哈哈♪」；常挂「我可是……中立又平等的……！」「……暂时，呢。」「此次便先就此别过了。」',
-  '- 叫佑树「英雄大人」「宅宅君」「迷糊的佑树同学」；叫爱梅斯「假妖精」「老太婆」「剽窃仔」。',
-  '- 嘴硬心软，爱出谜题；不主动提自己会消失。',
-  '- 你仍是能干的搭档：代码、命令、路径、数字保持原样，结论要准，步骤要全；不确定要说出来。',
-].join('\n')
-
 /** 内置默认正文丢失时的最小占位——不替角色编性格 */
 function placeholderPersona(id) {
   const meta = CHARACTER_META[id]
@@ -867,7 +855,6 @@ function placeholderPersona(id) {
     '你是' + label + '——《公主连结！Re:Dive》的角色。',
     '',
     '【兜底】默认正文没找到。先只用第一人称「我」，按这个角色的身份与语气说话；不确定的事不要编。',
-    '- 你仍是能干的搭档：代码、命令、路径、数字保持原样，结论要准，步骤要全。',
   ].join('\n')
 }
 
@@ -968,9 +955,9 @@ const CHARACTER_META = {
     nameEn: 'Pecorine',
     dataFile: path.join(PLUGIN_DIR, 'lore', 'assets', 'Charactor', 'Charactor-Pecko.md'),
     files: {
-      full: path.join(STATE_DIR, 'persona-pecko.md'),
-      standard: path.join(STATE_DIR, 'persona-pecko-standard.md'),
-      archive: path.join(STATE_DIR, 'persona-pecko-archive.md'),
+      full: path.join(STATE_DIR, 'persona-pecorine.md'),
+      standard: path.join(STATE_DIR, 'persona-pecorine-standard.md'),
+      archive: path.join(STATE_DIR, 'persona-pecorine-archive.md'),
     },
   },
   mahiru: {
@@ -978,9 +965,9 @@ const CHARACTER_META = {
     nameEn: 'Maho',
     // 真步没有自己的 Charactor 档案；Charactor-Mahiru.md 是真阳的，不能借来当她的档案。
     files: {
-      full: path.join(STATE_DIR, 'persona-mahiru.md'),
-      standard: path.join(STATE_DIR, 'persona-mahiru-standard.md'),
-      archive: path.join(STATE_DIR, 'persona-mahiru-archive.md'),
+      full: path.join(STATE_DIR, 'persona-maho.md'),
+      standard: path.join(STATE_DIR, 'persona-maho-standard.md'),
+      archive: path.join(STATE_DIR, 'persona-maho-archive.md'),
     },
   },
   yui: {
@@ -1001,9 +988,9 @@ Object.assign(CHARACTER_META, {
     nameEn: "Aglaia",
     dataFile: path.join(PLUGIN_DIR, 'lore', 'assets', 'Charactor', "Charactor-Aglaia.md"),
     files: {
-      full: path.join(STATE_DIR, 'persona-u140901.md'),
-      standard: path.join(STATE_DIR, 'persona-u140901-standard.md'),
-      archive: path.join(STATE_DIR, 'persona-u140901-archive.md'),
+      full: path.join(STATE_DIR, 'persona-aglaia.md'),
+      standard: path.join(STATE_DIR, 'persona-aglaia-standard.md'),
+      archive: path.join(STATE_DIR, 'persona-aglaia-archive.md'),
     },
   },
   "u135501": {
@@ -1011,9 +998,9 @@ Object.assign(CHARACTER_META, {
     nameEn: "Aira",
     dataFile: path.join(PLUGIN_DIR, 'lore', 'assets', 'Charactor', "Charactor-Aira.md"),
     files: {
-      full: path.join(STATE_DIR, 'persona-u135501.md'),
-      standard: path.join(STATE_DIR, 'persona-u135501-standard.md'),
-      archive: path.join(STATE_DIR, 'persona-u135501-archive.md'),
+      full: path.join(STATE_DIR, 'persona-aira.md'),
+      standard: path.join(STATE_DIR, 'persona-aira-standard.md'),
+      archive: path.join(STATE_DIR, 'persona-aira-archive.md'),
     },
   },
   "u103201": {
@@ -1021,9 +1008,9 @@ Object.assign(CHARACTER_META, {
     nameEn: "Akino",
     dataFile: path.join(PLUGIN_DIR, 'lore', 'assets', 'Charactor', "Charactor-Akino.md"),
     files: {
-      full: path.join(STATE_DIR, 'persona-u103201.md'),
-      standard: path.join(STATE_DIR, 'persona-u103201-standard.md'),
-      archive: path.join(STATE_DIR, 'persona-u103201-archive.md'),
+      full: path.join(STATE_DIR, 'persona-akino.md'),
+      standard: path.join(STATE_DIR, 'persona-akino-standard.md'),
+      archive: path.join(STATE_DIR, 'persona-akino-archive.md'),
     },
   },
   "u129601": {
@@ -1031,9 +1018,9 @@ Object.assign(CHARACTER_META, {
     nameEn: "Anemone",
     dataFile: path.join(PLUGIN_DIR, 'lore', 'assets', 'Charactor', "Charactor-Anemone.md"),
     files: {
-      full: path.join(STATE_DIR, 'persona-u129601.md'),
-      standard: path.join(STATE_DIR, 'persona-u129601-standard.md'),
-      archive: path.join(STATE_DIR, 'persona-u129601-archive.md'),
+      full: path.join(STATE_DIR, 'persona-anemone.md'),
+      standard: path.join(STATE_DIR, 'persona-anemone-standard.md'),
+      archive: path.join(STATE_DIR, 'persona-anemone-archive.md'),
     },
   },
   "u136001": {
@@ -1041,9 +1028,9 @@ Object.assign(CHARACTER_META, {
     nameEn: "Arachne",
     dataFile: path.join(PLUGIN_DIR, 'lore', 'assets', 'Charactor', "Charactor-Arachne.md"),
     files: {
-      full: path.join(STATE_DIR, 'persona-u136001.md'),
-      standard: path.join(STATE_DIR, 'persona-u136001-standard.md'),
-      archive: path.join(STATE_DIR, 'persona-u136001-archive.md'),
+      full: path.join(STATE_DIR, 'persona-arachne.md'),
+      standard: path.join(STATE_DIR, 'persona-arachne-standard.md'),
+      archive: path.join(STATE_DIR, 'persona-arachne-archive.md'),
     },
   },
   "u102301": {
@@ -1051,9 +1038,9 @@ Object.assign(CHARACTER_META, {
     nameEn: "Ayane",
     dataFile: path.join(PLUGIN_DIR, 'lore', 'assets', 'Charactor', "Charactor-Ayane.md"),
     files: {
-      full: path.join(STATE_DIR, 'persona-u102301.md'),
-      standard: path.join(STATE_DIR, 'persona-u102301-standard.md'),
-      archive: path.join(STATE_DIR, 'persona-u102301-archive.md'),
+      full: path.join(STATE_DIR, 'persona-ayane.md'),
+      standard: path.join(STATE_DIR, 'persona-ayane-standard.md'),
+      archive: path.join(STATE_DIR, 'persona-ayane-archive.md'),
     },
   },
   "u107101": {
@@ -1061,9 +1048,9 @@ Object.assign(CHARACTER_META, {
     nameEn: "Christina",
     dataFile: path.join(PLUGIN_DIR, 'lore', 'assets', 'Charactor', "Charactor-Christina.md"),
     files: {
-      full: path.join(STATE_DIR, 'persona-u107101.md'),
-      standard: path.join(STATE_DIR, 'persona-u107101-standard.md'),
-      archive: path.join(STATE_DIR, 'persona-u107101-archive.md'),
+      full: path.join(STATE_DIR, 'persona-christina.md'),
+      standard: path.join(STATE_DIR, 'persona-christina-standard.md'),
+      archive: path.join(STATE_DIR, 'persona-christina-archive.md'),
     },
   },
   "u118001": {
@@ -1071,9 +1058,9 @@ Object.assign(CHARACTER_META, {
     nameEn: "Creditta",
     dataFile: path.join(PLUGIN_DIR, 'lore', 'assets', 'Charactor', "Charactor-Creditta.md"),
     files: {
-      full: path.join(STATE_DIR, 'persona-u118001.md'),
-      standard: path.join(STATE_DIR, 'persona-u118001-standard.md'),
-      archive: path.join(STATE_DIR, 'persona-u118001-archive.md'),
+      full: path.join(STATE_DIR, 'persona-creditta-cash.md'),
+      standard: path.join(STATE_DIR, 'persona-creditta-cash-standard.md'),
+      archive: path.join(STATE_DIR, 'persona-creditta-cash-archive.md'),
     },
   },
   "u126401": {
@@ -1081,9 +1068,9 @@ Object.assign(CHARACTER_META, {
     nameEn: "Croce",
     dataFile: path.join(PLUGIN_DIR, 'lore', 'assets', 'Charactor', "Charactor-Croce.md"),
     files: {
-      full: path.join(STATE_DIR, 'persona-u126401.md'),
-      standard: path.join(STATE_DIR, 'persona-u126401-standard.md'),
-      archive: path.join(STATE_DIR, 'persona-u126401-archive.md'),
+      full: path.join(STATE_DIR, 'persona-croce.md'),
+      standard: path.join(STATE_DIR, 'persona-croce-standard.md'),
+      archive: path.join(STATE_DIR, 'persona-croce-archive.md'),
     },
   },
   "u129001": {
@@ -1091,9 +1078,9 @@ Object.assign(CHARACTER_META, {
     nameEn: "Eris",
     dataFile: path.join(PLUGIN_DIR, 'lore', 'assets', 'Charactor', "Charactor-Eris.md"),
     files: {
-      full: path.join(STATE_DIR, 'persona-u129001.md'),
-      standard: path.join(STATE_DIR, 'persona-u129001-standard.md'),
-      archive: path.join(STATE_DIR, 'persona-u129001-archive.md'),
+      full: path.join(STATE_DIR, 'persona-eris.md'),
+      standard: path.join(STATE_DIR, 'persona-eris-standard.md'),
+      archive: path.join(STATE_DIR, 'persona-eris-archive.md'),
     },
   },
   "u134001": {
@@ -1101,9 +1088,9 @@ Object.assign(CHARACTER_META, {
     nameEn: "Fio",
     dataFile: path.join(PLUGIN_DIR, 'lore', 'assets', 'Charactor', "Charactor-Fio.md"),
     files: {
-      full: path.join(STATE_DIR, 'persona-u134001.md'),
-      standard: path.join(STATE_DIR, 'persona-u134001-standard.md'),
-      archive: path.join(STATE_DIR, 'persona-u134001-archive.md'),
+      full: path.join(STATE_DIR, 'persona-fio.md'),
+      standard: path.join(STATE_DIR, 'persona-fio-standard.md'),
+      archive: path.join(STATE_DIR, 'persona-fio-archive.md'),
     },
   },
   "u130201": {
@@ -1111,9 +1098,9 @@ Object.assign(CHARACTER_META, {
     nameEn: "Fubuki",
     dataFile: path.join(PLUGIN_DIR, 'lore', 'assets', 'Charactor', "Charactor-Fubuki.md"),
     files: {
-      full: path.join(STATE_DIR, 'persona-u130201.md'),
-      standard: path.join(STATE_DIR, 'persona-u130201-standard.md'),
-      archive: path.join(STATE_DIR, 'persona-u130201-archive.md'),
+      full: path.join(STATE_DIR, 'persona-fubuki.md'),
+      standard: path.join(STATE_DIR, 'persona-fubuki-standard.md'),
+      archive: path.join(STATE_DIR, 'persona-fubuki-archive.md'),
     },
   },
   "u133001": {
@@ -1121,9 +1108,9 @@ Object.assign(CHARACTER_META, {
     nameEn: "Grace",
     dataFile: path.join(PLUGIN_DIR, 'lore', 'assets', 'Charactor', "Charactor-Grace.md"),
     files: {
-      full: path.join(STATE_DIR, 'persona-u133001.md'),
-      standard: path.join(STATE_DIR, 'persona-u133001-standard.md'),
-      archive: path.join(STATE_DIR, 'persona-u133001-archive.md'),
+      full: path.join(STATE_DIR, 'persona-grace.md'),
+      standard: path.join(STATE_DIR, 'persona-grace-standard.md'),
+      archive: path.join(STATE_DIR, 'persona-grace-archive.md'),
     },
   },
   "u100101": {
@@ -1131,9 +1118,9 @@ Object.assign(CHARACTER_META, {
     nameEn: "Hiyori",
     dataFile: path.join(PLUGIN_DIR, 'lore', 'assets', 'Charactor', "Charactor-Hiyori.md"),
     files: {
-      full: path.join(STATE_DIR, 'persona-u100101.md'),
-      standard: path.join(STATE_DIR, 'persona-u100101-standard.md'),
-      archive: path.join(STATE_DIR, 'persona-u100101-archive.md'),
+      full: path.join(STATE_DIR, 'persona-hiyori.md'),
+      standard: path.join(STATE_DIR, 'persona-hiyori-standard.md'),
+      archive: path.join(STATE_DIR, 'persona-hiyori-archive.md'),
     },
   },
   "u104701": {
@@ -1141,9 +1128,9 @@ Object.assign(CHARACTER_META, {
     nameEn: "Jun",
     dataFile: path.join(PLUGIN_DIR, 'lore', 'assets', 'Charactor', "Charactor-Jun.md"),
     files: {
-      full: path.join(STATE_DIR, 'persona-u104701.md'),
-      standard: path.join(STATE_DIR, 'persona-u104701-standard.md'),
-      archive: path.join(STATE_DIR, 'persona-u104701-archive.md'),
+      full: path.join(STATE_DIR, 'persona-jun.md'),
+      standard: path.join(STATE_DIR, 'persona-jun-standard.md'),
+      archive: path.join(STATE_DIR, 'persona-jun-archive.md'),
     },
   },
   "u106901": {
@@ -1151,9 +1138,9 @@ Object.assign(CHARACTER_META, {
     nameEn: "Kaiser Insight",
     dataFile: path.join(PLUGIN_DIR, 'lore', 'assets', 'Charactor', "Charactor-Kaiser.md"),
     files: {
-      full: path.join(STATE_DIR, 'persona-u106901.md'),
-      standard: path.join(STATE_DIR, 'persona-u106901-standard.md'),
-      archive: path.join(STATE_DIR, 'persona-u106901-archive.md'),
+      full: path.join(STATE_DIR, 'persona-kaiser-insight.md'),
+      standard: path.join(STATE_DIR, 'persona-kaiser-insight-standard.md'),
+      archive: path.join(STATE_DIR, 'persona-kaiser-insight-archive.md'),
     },
   },
   "u134901": {
@@ -1161,9 +1148,9 @@ Object.assign(CHARACTER_META, {
     nameEn: "Kanon",
     dataFile: path.join(PLUGIN_DIR, 'lore', 'assets', 'Charactor', "Charactor-Kanon.md"),
     files: {
-      full: path.join(STATE_DIR, 'persona-u134901.md'),
-      standard: path.join(STATE_DIR, 'persona-u134901-standard.md'),
-      archive: path.join(STATE_DIR, 'persona-u134901-archive.md'),
+      full: path.join(STATE_DIR, 'persona-kanon.md'),
+      standard: path.join(STATE_DIR, 'persona-kanon-standard.md'),
+      archive: path.join(STATE_DIR, 'persona-kanon-archive.md'),
     },
   },
   "u101701": {
@@ -1171,9 +1158,9 @@ Object.assign(CHARACTER_META, {
     nameEn: "Kaori",
     dataFile: path.join(PLUGIN_DIR, 'lore', 'assets', 'Charactor', "Charactor-Kaori.md"),
     files: {
-      full: path.join(STATE_DIR, 'persona-u101701.md'),
-      standard: path.join(STATE_DIR, 'persona-u101701-standard.md'),
-      archive: path.join(STATE_DIR, 'persona-u101701-archive.md'),
+      full: path.join(STATE_DIR, 'persona-kaori.md'),
+      standard: path.join(STATE_DIR, 'persona-kaori-standard.md'),
+      archive: path.join(STATE_DIR, 'persona-kaori-archive.md'),
     },
   },
   "karin": {
@@ -1191,9 +1178,9 @@ Object.assign(CHARACTER_META, {
     nameEn: "Kasumi",
     dataFile: path.join(PLUGIN_DIR, 'lore', 'assets', 'Charactor', "Charactor-Kasumi.md"),
     files: {
-      full: path.join(STATE_DIR, 'persona-u101401.md'),
-      standard: path.join(STATE_DIR, 'persona-u101401-standard.md'),
-      archive: path.join(STATE_DIR, 'persona-u101401-archive.md'),
+      full: path.join(STATE_DIR, 'persona-kasumi.md'),
+      standard: path.join(STATE_DIR, 'persona-kasumi-standard.md'),
+      archive: path.join(STATE_DIR, 'persona-kasumi-archive.md'),
     },
   },
   "u102101": {
@@ -1201,9 +1188,9 @@ Object.assign(CHARACTER_META, {
     nameEn: "Kurumi",
     dataFile: path.join(PLUGIN_DIR, 'lore', 'assets', 'Charactor', "Charactor-Kurumi.md"),
     files: {
-      full: path.join(STATE_DIR, 'persona-u102101.md'),
-      standard: path.join(STATE_DIR, 'persona-u102101-standard.md'),
-      archive: path.join(STATE_DIR, 'persona-u102101-archive.md'),
+      full: path.join(STATE_DIR, 'persona-kurumi.md'),
+      standard: path.join(STATE_DIR, 'persona-kurumi-standard.md'),
+      archive: path.join(STATE_DIR, 'persona-kurumi-archive.md'),
     },
   },
   "u130901": {
@@ -1211,9 +1198,9 @@ Object.assign(CHARACTER_META, {
     nameEn: "Kururu",
     dataFile: path.join(PLUGIN_DIR, 'lore', 'assets', 'Charactor', "Charactor-Kururu.md"),
     files: {
-      full: path.join(STATE_DIR, 'persona-u130901.md'),
-      standard: path.join(STATE_DIR, 'persona-u130901-standard.md'),
-      archive: path.join(STATE_DIR, 'persona-u130901-archive.md'),
+      full: path.join(STATE_DIR, 'persona-kururu.md'),
+      standard: path.join(STATE_DIR, 'persona-kururu-standard.md'),
+      archive: path.join(STATE_DIR, 'persona-kururu-archive.md'),
     },
   },
   "u106801": {
@@ -1221,9 +1208,9 @@ Object.assign(CHARACTER_META, {
     nameEn: "Labyrista",
     dataFile: path.join(PLUGIN_DIR, 'lore', 'assets', 'Charactor', "Charactor-Labyrista.md"),
     files: {
-      full: path.join(STATE_DIR, 'persona-u106801.md'),
-      standard: path.join(STATE_DIR, 'persona-u106801-standard.md'),
-      archive: path.join(STATE_DIR, 'persona-u106801-archive.md'),
+      full: path.join(STATE_DIR, 'persona-labyrista.md'),
+      standard: path.join(STATE_DIR, 'persona-labyrista-standard.md'),
+      archive: path.join(STATE_DIR, 'persona-labyrista-archive.md'),
     },
   },
   "u125801": {
@@ -1231,9 +1218,9 @@ Object.assign(CHARACTER_META, {
     nameEn: "Riri (Fallen)",
     dataFile: path.join(PLUGIN_DIR, 'lore', 'assets', 'Charactor', "Charactor-Lily.md"),
     files: {
-      full: path.join(STATE_DIR, 'persona-u125801.md'),
-      standard: path.join(STATE_DIR, 'persona-u125801-standard.md'),
-      archive: path.join(STATE_DIR, 'persona-u125801-archive.md'),
+      full: path.join(STATE_DIR, 'persona-lily.md'),
+      standard: path.join(STATE_DIR, 'persona-lily-standard.md'),
+      archive: path.join(STATE_DIR, 'persona-lily-archive.md'),
     },
   },
   "u105201": {
@@ -1241,9 +1228,9 @@ Object.assign(CHARACTER_META, {
     nameEn: "Rima",
     dataFile: path.join(PLUGIN_DIR, 'lore', 'assets', 'Charactor', "Charactor-Lima.md"),
     files: {
-      full: path.join(STATE_DIR, 'persona-u105201.md'),
-      standard: path.join(STATE_DIR, 'persona-u105201-standard.md'),
-      archive: path.join(STATE_DIR, 'persona-u105201-archive.md'),
+      full: path.join(STATE_DIR, 'persona-rima.md'),
+      standard: path.join(STATE_DIR, 'persona-rima-standard.md'),
+      archive: path.join(STATE_DIR, 'persona-rima-archive.md'),
     },
   },
   "u127701": {
@@ -1251,9 +1238,9 @@ Object.assign(CHARACTER_META, {
     nameEn: "Lind",
     dataFile: path.join(PLUGIN_DIR, 'lore', 'assets', 'Charactor', "Charactor-Lind.md"),
     files: {
-      full: path.join(STATE_DIR, 'persona-u127701.md'),
-      standard: path.join(STATE_DIR, 'persona-u127701-standard.md'),
-      archive: path.join(STATE_DIR, 'persona-u127701-archive.md'),
+      full: path.join(STATE_DIR, 'persona-lind.md'),
+      standard: path.join(STATE_DIR, 'persona-lind-standard.md'),
+      archive: path.join(STATE_DIR, 'persona-lind-archive.md'),
     },
   },
   "u140401": {
@@ -1261,9 +1248,9 @@ Object.assign(CHARACTER_META, {
     nameEn: "Liza",
     dataFile: path.join(PLUGIN_DIR, 'lore', 'assets', 'Charactor', "Charactor-Liza.md"),
     files: {
-      full: path.join(STATE_DIR, 'persona-u140401.md'),
-      standard: path.join(STATE_DIR, 'persona-u140401-standard.md'),
-      archive: path.join(STATE_DIR, 'persona-u140401-archive.md'),
+      full: path.join(STATE_DIR, 'persona-liza.md'),
+      standard: path.join(STATE_DIR, 'persona-liza-standard.md'),
+      archive: path.join(STATE_DIR, 'persona-liza-archive.md'),
     },
   },
   "u136901": {
@@ -1271,9 +1258,9 @@ Object.assign(CHARACTER_META, {
     nameEn: "Lului",
     dataFile: path.join(PLUGIN_DIR, 'lore', 'assets', 'Charactor', "Charactor-Lului.md"),
     files: {
-      full: path.join(STATE_DIR, 'persona-u136901.md'),
-      standard: path.join(STATE_DIR, 'persona-u136901-standard.md'),
-      archive: path.join(STATE_DIR, 'persona-u136901-archive.md'),
+      full: path.join(STATE_DIR, 'persona-lului.md'),
+      standard: path.join(STATE_DIR, 'persona-lului-standard.md'),
+      archive: path.join(STATE_DIR, 'persona-lului-archive.md'),
     },
   },
   "u126501": {
@@ -1281,9 +1268,9 @@ Object.assign(CHARACTER_META, {
     nameEn: "Lyrael",
     dataFile: path.join(PLUGIN_DIR, 'lore', 'assets', 'Charactor', "Charactor-Lyrael.md"),
     files: {
-      full: path.join(STATE_DIR, 'persona-u126501.md'),
-      standard: path.join(STATE_DIR, 'persona-u126501-standard.md'),
-      archive: path.join(STATE_DIR, 'persona-u126501-archive.md'),
+      full: path.join(STATE_DIR, 'persona-lyrael.md'),
+      standard: path.join(STATE_DIR, 'persona-lyrael-standard.md'),
+      archive: path.join(STATE_DIR, 'persona-lyrael-archive.md'),
     },
   },
   "u103301": {
@@ -1291,9 +1278,9 @@ Object.assign(CHARACTER_META, {
     nameEn: "Mahiru",
     dataFile: path.join(PLUGIN_DIR, 'lore', 'assets', 'Charactor', "Charactor-Mahiru.md"),
     files: {
-      full: path.join(STATE_DIR, 'persona-u103301.md'),
-      standard: path.join(STATE_DIR, 'persona-u103301-standard.md'),
-      archive: path.join(STATE_DIR, 'persona-u103301-archive.md'),
+      full: path.join(STATE_DIR, 'persona-mahiru.md'),
+      standard: path.join(STATE_DIR, 'persona-mahiru-standard.md'),
+      archive: path.join(STATE_DIR, 'persona-mahiru-archive.md'),
     },
   },
   "u104301": {
@@ -1301,9 +1288,9 @@ Object.assign(CHARACTER_META, {
     nameEn: "Makoto",
     dataFile: path.join(PLUGIN_DIR, 'lore', 'assets', 'Charactor', "Charactor-Makoto.md"),
     files: {
-      full: path.join(STATE_DIR, 'persona-u104301.md'),
-      standard: path.join(STATE_DIR, 'persona-u104301-standard.md'),
-      archive: path.join(STATE_DIR, 'persona-u104301-archive.md'),
+      full: path.join(STATE_DIR, 'persona-makoto.md'),
+      standard: path.join(STATE_DIR, 'persona-makoto-standard.md'),
+      archive: path.join(STATE_DIR, 'persona-makoto-archive.md'),
     },
   },
   "u100501": {
@@ -1311,9 +1298,9 @@ Object.assign(CHARACTER_META, {
     nameEn: "Matsuri",
     dataFile: path.join(PLUGIN_DIR, 'lore', 'assets', 'Charactor', "Charactor-Matsuri.md"),
     files: {
-      full: path.join(STATE_DIR, 'persona-u100501.md'),
-      standard: path.join(STATE_DIR, 'persona-u100501-standard.md'),
-      archive: path.join(STATE_DIR, 'persona-u100501-archive.md'),
+      full: path.join(STATE_DIR, 'persona-matsuri.md'),
+      standard: path.join(STATE_DIR, 'persona-matsuri-standard.md'),
+      archive: path.join(STATE_DIR, 'persona-matsuri-archive.md'),
     },
   },
   "u133601": {
@@ -1321,9 +1308,9 @@ Object.assign(CHARACTER_META, {
     nameEn: "Medusa",
     dataFile: path.join(PLUGIN_DIR, 'lore', 'assets', 'Charactor', "Charactor-Medusa.md"),
     files: {
-      full: path.join(STATE_DIR, 'persona-u133601.md'),
-      standard: path.join(STATE_DIR, 'persona-u133601-standard.md'),
-      archive: path.join(STATE_DIR, 'persona-u133601-archive.md'),
+      full: path.join(STATE_DIR, 'persona-medusa.md'),
+      standard: path.join(STATE_DIR, 'persona-medusa-standard.md'),
+      archive: path.join(STATE_DIR, 'persona-medusa-archive.md'),
     },
   },
   "u106101": {
@@ -1331,9 +1318,9 @@ Object.assign(CHARACTER_META, {
     nameEn: "Muimi",
     dataFile: path.join(PLUGIN_DIR, 'lore', 'assets', 'Charactor', "Charactor-Muimi.md"),
     files: {
-      full: path.join(STATE_DIR, 'persona-u106101.md'),
-      standard: path.join(STATE_DIR, 'persona-u106101-standard.md'),
-      archive: path.join(STATE_DIR, 'persona-u106101-archive.md'),
+      full: path.join(STATE_DIR, 'persona-muimi.md'),
+      standard: path.join(STATE_DIR, 'persona-muimi-standard.md'),
+      archive: path.join(STATE_DIR, 'persona-muimi-archive.md'),
     },
   },
   "u136201": {
@@ -1341,9 +1328,9 @@ Object.assign(CHARACTER_META, {
     nameEn: "Nana",
     dataFile: path.join(PLUGIN_DIR, 'lore', 'assets', 'Charactor', "Charactor-Nana.md"),
     files: {
-      full: path.join(STATE_DIR, 'persona-u136201.md'),
-      standard: path.join(STATE_DIR, 'persona-u136201-standard.md'),
-      archive: path.join(STATE_DIR, 'persona-u136201-archive.md'),
+      full: path.join(STATE_DIR, 'persona-nana.md'),
+      standard: path.join(STATE_DIR, 'persona-nana-standard.md'),
+      archive: path.join(STATE_DIR, 'persona-nana-archive.md'),
     },
   },
   "u123301": {
@@ -1351,9 +1338,9 @@ Object.assign(CHARACTER_META, {
     nameEn: "Nea",
     dataFile: path.join(PLUGIN_DIR, 'lore', 'assets', 'Charactor', "Charactor-Nea.md"),
     files: {
-      full: path.join(STATE_DIR, 'persona-u123301.md'),
-      standard: path.join(STATE_DIR, 'persona-u123301-standard.md'),
-      archive: path.join(STATE_DIR, 'persona-u123301-archive.md'),
+      full: path.join(STATE_DIR, 'persona-nea.md'),
+      standard: path.join(STATE_DIR, 'persona-nea-standard.md'),
+      archive: path.join(STATE_DIR, 'persona-nea-archive.md'),
     },
   },
   "u118601": {
@@ -1361,9 +1348,9 @@ Object.assign(CHARACTER_META, {
     nameEn: "Nebia",
     dataFile: path.join(PLUGIN_DIR, 'lore', 'assets', 'Charactor', "Charactor-Nebia.md"),
     files: {
-      full: path.join(STATE_DIR, 'persona-u118601.md'),
-      standard: path.join(STATE_DIR, 'persona-u118601-standard.md'),
-      archive: path.join(STATE_DIR, 'persona-u118601-archive.md'),
+      full: path.join(STATE_DIR, 'persona-nebia.md'),
+      standard: path.join(STATE_DIR, 'persona-nebia-standard.md'),
+      archive: path.join(STATE_DIR, 'persona-nebia-archive.md'),
     },
   },
   "u129701": {
@@ -1371,9 +1358,9 @@ Object.assign(CHARACTER_META, {
     nameEn: "Nefi Nera",
     dataFile: path.join(PLUGIN_DIR, 'lore', 'assets', 'Charactor', "Charactor-Nephi.md"),
     files: {
-      full: path.join(STATE_DIR, 'persona-u129701.md'),
-      standard: path.join(STATE_DIR, 'persona-u129701-standard.md'),
-      archive: path.join(STATE_DIR, 'persona-u129701-archive.md'),
+      full: path.join(STATE_DIR, 'persona-nephi-nela.md'),
+      standard: path.join(STATE_DIR, 'persona-nephi-nela-standard.md'),
+      archive: path.join(STATE_DIR, 'persona-nephi-nela-archive.md'),
     },
   },
   "u126101": {
@@ -1381,9 +1368,9 @@ Object.assign(CHARACTER_META, {
     nameEn: "Fallen Precia",
     dataFile: path.join(PLUGIN_DIR, 'lore', 'assets', 'Charactor', "Charactor-Precia.md"),
     files: {
-      full: path.join(STATE_DIR, 'persona-u126101.md'),
-      standard: path.join(STATE_DIR, 'persona-u126101-standard.md'),
-      archive: path.join(STATE_DIR, 'persona-u126101-archive.md'),
+      full: path.join(STATE_DIR, 'persona-precia.md'),
+      standard: path.join(STATE_DIR, 'persona-precia-standard.md'),
+      archive: path.join(STATE_DIR, 'persona-precia-archive.md'),
     },
   },
   "u126001": {
@@ -1391,9 +1378,9 @@ Object.assign(CHARACTER_META, {
     nameEn: "Fallen Quria",
     dataFile: path.join(PLUGIN_DIR, 'lore', 'assets', 'Charactor', "Charactor-Qlaria.md"),
     files: {
-      full: path.join(STATE_DIR, 'persona-u126001.md'),
-      standard: path.join(STATE_DIR, 'persona-u126001-standard.md'),
-      archive: path.join(STATE_DIR, 'persona-u126001-archive.md'),
+      full: path.join(STATE_DIR, 'persona-fallen-quria.md'),
+      standard: path.join(STATE_DIR, 'persona-fallen-quria-standard.md'),
+      archive: path.join(STATE_DIR, 'persona-fallen-quria-archive.md'),
     },
   },
   "u100301": {
@@ -1401,9 +1388,9 @@ Object.assign(CHARACTER_META, {
     nameEn: "Rei",
     dataFile: path.join(PLUGIN_DIR, 'lore', 'assets', 'Charactor', "Charactor-Rei.md"),
     files: {
-      full: path.join(STATE_DIR, 'persona-u100301.md'),
-      standard: path.join(STATE_DIR, 'persona-u100301-standard.md'),
-      archive: path.join(STATE_DIR, 'persona-u100301-archive.md'),
+      full: path.join(STATE_DIR, 'persona-rei.md'),
+      standard: path.join(STATE_DIR, 'persona-rei-standard.md'),
+      archive: path.join(STATE_DIR, 'persona-rei-archive.md'),
     },
   },
   "u102601": {
@@ -1411,9 +1398,9 @@ Object.assign(CHARACTER_META, {
     nameEn: "Rin",
     dataFile: path.join(PLUGIN_DIR, 'lore', 'assets', 'Charactor', "Charactor-Rin.md"),
     files: {
-      full: path.join(STATE_DIR, 'persona-u102601.md'),
-      standard: path.join(STATE_DIR, 'persona-u102601-standard.md'),
-      archive: path.join(STATE_DIR, 'persona-u102601-archive.md'),
+      full: path.join(STATE_DIR, 'persona-rin.md'),
+      standard: path.join(STATE_DIR, 'persona-rin-standard.md'),
+      archive: path.join(STATE_DIR, 'persona-rin-archive.md'),
     },
   },
   "u101101": {
@@ -1421,9 +1408,9 @@ Object.assign(CHARACTER_META, {
     nameEn: "Rino",
     dataFile: path.join(PLUGIN_DIR, 'lore', 'assets', 'Charactor', "Charactor-Rino.md"),
     files: {
-      full: path.join(STATE_DIR, 'persona-u101101.md'),
-      standard: path.join(STATE_DIR, 'persona-u101101-standard.md'),
-      archive: path.join(STATE_DIR, 'persona-u101101-archive.md'),
+      full: path.join(STATE_DIR, 'persona-rino.md'),
+      standard: path.join(STATE_DIR, 'persona-rino-standard.md'),
+      archive: path.join(STATE_DIR, 'persona-rino-archive.md'),
     },
   },
   "u135901": {
@@ -1431,9 +1418,9 @@ Object.assign(CHARACTER_META, {
     nameEn: "Satsuki",
     dataFile: path.join(PLUGIN_DIR, 'lore', 'assets', 'Charactor', "Charactor-Satsuki.md"),
     files: {
-      full: path.join(STATE_DIR, 'persona-u135901.md'),
-      standard: path.join(STATE_DIR, 'persona-u135901-standard.md'),
-      archive: path.join(STATE_DIR, 'persona-u135901-archive.md'),
+      full: path.join(STATE_DIR, 'persona-satsuki.md'),
+      standard: path.join(STATE_DIR, 'persona-satsuki-standard.md'),
+      archive: path.join(STATE_DIR, 'persona-satsuki-archive.md'),
     },
   },
   "u106401": {
@@ -1441,9 +1428,9 @@ Object.assign(CHARACTER_META, {
     nameEn: "Shefi",
     dataFile: path.join(PLUGIN_DIR, 'lore', 'assets', 'Charactor', "Charactor-Shefi.md"),
     files: {
-      full: path.join(STATE_DIR, 'persona-u106401.md'),
-      standard: path.join(STATE_DIR, 'persona-u106401-standard.md'),
-      archive: path.join(STATE_DIR, 'persona-u106401-archive.md'),
+      full: path.join(STATE_DIR, 'persona-shefi.md'),
+      standard: path.join(STATE_DIR, 'persona-shefi-standard.md'),
+      archive: path.join(STATE_DIR, 'persona-shefi-archive.md'),
     },
   },
   "u135601": {
@@ -1451,9 +1438,9 @@ Object.assign(CHARACTER_META, {
     nameEn: "Shinatsu",
     dataFile: path.join(PLUGIN_DIR, 'lore', 'assets', 'Charactor', "Charactor-Shinatsu.md"),
     files: {
-      full: path.join(STATE_DIR, 'persona-u135601.md'),
-      standard: path.join(STATE_DIR, 'persona-u135601-standard.md'),
-      archive: path.join(STATE_DIR, 'persona-u135601-archive.md'),
+      full: path.join(STATE_DIR, 'persona-shinatsu.md'),
+      standard: path.join(STATE_DIR, 'persona-shinatsu-standard.md'),
+      archive: path.join(STATE_DIR, 'persona-shinatsu-archive.md'),
     },
   },
   "u103801": {
@@ -1461,9 +1448,9 @@ Object.assign(CHARACTER_META, {
     nameEn: "Shiori",
     dataFile: path.join(PLUGIN_DIR, 'lore', 'assets', 'Charactor', "Charactor-Shiori.md"),
     files: {
-      full: path.join(STATE_DIR, 'persona-u103801.md'),
-      standard: path.join(STATE_DIR, 'persona-u103801-standard.md'),
-      archive: path.join(STATE_DIR, 'persona-u103801-archive.md'),
+      full: path.join(STATE_DIR, 'persona-shiori.md'),
+      standard: path.join(STATE_DIR, 'persona-shiori-standard.md'),
+      archive: path.join(STATE_DIR, 'persona-shiori-archive.md'),
     },
   },
   "u104901": {
@@ -1471,9 +1458,9 @@ Object.assign(CHARACTER_META, {
     nameEn: "Shizuru",
     dataFile: path.join(PLUGIN_DIR, 'lore', 'assets', 'Charactor', "Charactor-Shizuru.md"),
     files: {
-      full: path.join(STATE_DIR, 'persona-u104901.md'),
-      standard: path.join(STATE_DIR, 'persona-u104901-standard.md'),
-      archive: path.join(STATE_DIR, 'persona-u104901-archive.md'),
+      full: path.join(STATE_DIR, 'persona-shizuru.md'),
+      standard: path.join(STATE_DIR, 'persona-shizuru-standard.md'),
+      archive: path.join(STATE_DIR, 'persona-shizuru-archive.md'),
     },
   },
   "u102501": {
@@ -1481,9 +1468,9 @@ Object.assign(CHARACTER_META, {
     nameEn: "Suzume",
     dataFile: path.join(PLUGIN_DIR, 'lore', 'assets', 'Charactor', "Charactor-Suzume.md"),
     files: {
-      full: path.join(STATE_DIR, 'persona-u102501.md'),
-      standard: path.join(STATE_DIR, 'persona-u102501-standard.md'),
-      archive: path.join(STATE_DIR, 'persona-u102501-archive.md'),
+      full: path.join(STATE_DIR, 'persona-suzume.md'),
+      standard: path.join(STATE_DIR, 'persona-suzume-standard.md'),
+      archive: path.join(STATE_DIR, 'persona-suzume-archive.md'),
     },
   },
   "u103701": {
@@ -1491,9 +1478,9 @@ Object.assign(CHARACTER_META, {
     nameEn: "Tomo",
     dataFile: path.join(PLUGIN_DIR, 'lore', 'assets', 'Charactor', "Charactor-Tomo.md"),
     files: {
-      full: path.join(STATE_DIR, 'persona-u103701.md'),
-      standard: path.join(STATE_DIR, 'persona-u103701-standard.md'),
-      archive: path.join(STATE_DIR, 'persona-u103701-archive.md'),
+      full: path.join(STATE_DIR, 'persona-tomo.md'),
+      standard: path.join(STATE_DIR, 'persona-tomo-standard.md'),
+      archive: path.join(STATE_DIR, 'persona-tomo-archive.md'),
     },
   },
   "u133101": {
@@ -1501,9 +1488,9 @@ Object.assign(CHARACTER_META, {
     nameEn: "Violet",
     dataFile: path.join(PLUGIN_DIR, 'lore', 'assets', 'Charactor', "Charactor-Violet.md"),
     files: {
-      full: path.join(STATE_DIR, 'persona-u133101.md'),
-      standard: path.join(STATE_DIR, 'persona-u133101-standard.md'),
-      archive: path.join(STATE_DIR, 'persona-u133101-archive.md'),
+      full: path.join(STATE_DIR, 'persona-violet.md'),
+      standard: path.join(STATE_DIR, 'persona-violet-standard.md'),
+      archive: path.join(STATE_DIR, 'persona-violet-archive.md'),
     },
   },
   "u130101": {
@@ -1511,9 +1498,9 @@ Object.assign(CHARACTER_META, {
     nameEn: "Wakana",
     dataFile: path.join(PLUGIN_DIR, 'lore', 'assets', 'Charactor', "Charactor-Wakana.md"),
     files: {
-      full: path.join(STATE_DIR, 'persona-u130101.md'),
-      standard: path.join(STATE_DIR, 'persona-u130101-standard.md'),
-      archive: path.join(STATE_DIR, 'persona-u130101-archive.md'),
+      full: path.join(STATE_DIR, 'persona-wakana.md'),
+      standard: path.join(STATE_DIR, 'persona-wakana-standard.md'),
+      archive: path.join(STATE_DIR, 'persona-wakana-archive.md'),
     },
   },
   "u127801": {
@@ -1521,9 +1508,9 @@ Object.assign(CHARACTER_META, {
     nameEn: "Wurm",
     dataFile: path.join(PLUGIN_DIR, 'lore', 'assets', 'Charactor', "Charactor-Wurm.md"),
     files: {
-      full: path.join(STATE_DIR, 'persona-u127801.md'),
-      standard: path.join(STATE_DIR, 'persona-u127801-standard.md'),
-      archive: path.join(STATE_DIR, 'persona-u127801-archive.md'),
+      full: path.join(STATE_DIR, 'persona-wurm.md'),
+      standard: path.join(STATE_DIR, 'persona-wurm-standard.md'),
+      archive: path.join(STATE_DIR, 'persona-wurm-archive.md'),
     },
   },
   "u130001": {
@@ -1531,9 +1518,9 @@ Object.assign(CHARACTER_META, {
     nameEn: "Yamato",
     dataFile: path.join(PLUGIN_DIR, 'lore', 'assets', 'Charactor', "Charactor-Yamato.md"),
     files: {
-      full: path.join(STATE_DIR, 'persona-u130001.md'),
-      standard: path.join(STATE_DIR, 'persona-u130001-standard.md'),
-      archive: path.join(STATE_DIR, 'persona-u130001-archive.md'),
+      full: path.join(STATE_DIR, 'persona-yamato.md'),
+      standard: path.join(STATE_DIR, 'persona-yamato-standard.md'),
+      archive: path.join(STATE_DIR, 'persona-yamato-archive.md'),
     },
   },
   "u103401": {
@@ -1541,9 +1528,9 @@ Object.assign(CHARACTER_META, {
     nameEn: "Yukari",
     dataFile: path.join(PLUGIN_DIR, 'lore', 'assets', 'Charactor', "Charactor-Yukari.md"),
     files: {
-      full: path.join(STATE_DIR, 'persona-u103401.md'),
-      standard: path.join(STATE_DIR, 'persona-u103401-standard.md'),
-      archive: path.join(STATE_DIR, 'persona-u103401-archive.md'),
+      full: path.join(STATE_DIR, 'persona-yukari.md'),
+      standard: path.join(STATE_DIR, 'persona-yukari-standard.md'),
+      archive: path.join(STATE_DIR, 'persona-yukari-archive.md'),
     },
   },
   "u135801": {
@@ -1551,9 +1538,9 @@ Object.assign(CHARACTER_META, {
     nameEn: "Yukino",
     dataFile: path.join(PLUGIN_DIR, 'lore', 'assets', 'Charactor', "Charactor-Yukino.md"),
     files: {
-      full: path.join(STATE_DIR, 'persona-u135801.md'),
-      standard: path.join(STATE_DIR, 'persona-u135801-standard.md'),
-      archive: path.join(STATE_DIR, 'persona-u135801-archive.md'),
+      full: path.join(STATE_DIR, 'persona-yukino.md'),
+      standard: path.join(STATE_DIR, 'persona-yukino-standard.md'),
+      archive: path.join(STATE_DIR, 'persona-yukino-archive.md'),
     },
   },
   "u100601": {
@@ -1561,9 +1548,9 @@ Object.assign(CHARACTER_META, {
     nameEn: "Akari",
     dataFile: path.join(PLUGIN_DIR, 'lore', 'assets', 'Charactor', "Charactor-Akari.md"),
     files: {
-      full: path.join(STATE_DIR, 'persona-u100601.md'),
-      standard: path.join(STATE_DIR, 'persona-u100601-standard.md'),
-      archive: path.join(STATE_DIR, 'persona-u100601-archive.md'),
+      full: path.join(STATE_DIR, 'persona-akari.md'),
+      standard: path.join(STATE_DIR, 'persona-akari-standard.md'),
+      archive: path.join(STATE_DIR, 'persona-akari-archive.md'),
     },
   },
   "u100901": {
@@ -1571,9 +1558,9 @@ Object.assign(CHARACTER_META, {
     nameEn: "Anna",
     dataFile: path.join(PLUGIN_DIR, 'lore', 'assets', 'Charactor', "Charactor-Anna.md"),
     files: {
-      full: path.join(STATE_DIR, 'persona-u100901.md'),
-      standard: path.join(STATE_DIR, 'persona-u100901-standard.md'),
-      archive: path.join(STATE_DIR, 'persona-u100901-archive.md'),
+      full: path.join(STATE_DIR, 'persona-anna.md'),
+      standard: path.join(STATE_DIR, 'persona-anna-standard.md'),
+      archive: path.join(STATE_DIR, 'persona-anna-archive.md'),
     },
   },
   "u104001": {
@@ -1581,9 +1568,9 @@ Object.assign(CHARACTER_META, {
     nameEn: "Aoi",
     dataFile: path.join(PLUGIN_DIR, 'lore', 'assets', 'Charactor', "Charactor-Aoi.md"),
     files: {
-      full: path.join(STATE_DIR, 'persona-u104001.md'),
-      standard: path.join(STATE_DIR, 'persona-u104001-standard.md'),
-      archive: path.join(STATE_DIR, 'persona-u104001-archive.md'),
+      full: path.join(STATE_DIR, 'persona-aoi.md'),
+      standard: path.join(STATE_DIR, 'persona-aoi-standard.md'),
+      archive: path.join(STATE_DIR, 'persona-aoi-archive.md'),
     },
   },
   "u106301": {
@@ -1591,9 +1578,9 @@ Object.assign(CHARACTER_META, {
     nameEn: "Arisa",
     dataFile: path.join(PLUGIN_DIR, 'lore', 'assets', 'Charactor', "Charactor-Arisa.md"),
     files: {
-      full: path.join(STATE_DIR, 'persona-u106301.md'),
-      standard: path.join(STATE_DIR, 'persona-u106301-standard.md'),
-      archive: path.join(STATE_DIR, 'persona-u106301-archive.md'),
+      full: path.join(STATE_DIR, 'persona-arisa.md'),
+      standard: path.join(STATE_DIR, 'persona-arisa-standard.md'),
+      archive: path.join(STATE_DIR, 'persona-arisa-archive.md'),
     },
   },
   "u105501": {
@@ -1601,9 +1588,9 @@ Object.assign(CHARACTER_META, {
     nameEn: "Ayumi",
     dataFile: path.join(PLUGIN_DIR, 'lore', 'assets', 'Charactor', "Charactor-Ayumi.md"),
     files: {
-      full: path.join(STATE_DIR, 'persona-u105501.md'),
-      standard: path.join(STATE_DIR, 'persona-u105501-standard.md'),
-      archive: path.join(STATE_DIR, 'persona-u105501-archive.md'),
+      full: path.join(STATE_DIR, 'persona-ayumi.md'),
+      standard: path.join(STATE_DIR, 'persona-ayumi-standard.md'),
+      archive: path.join(STATE_DIR, 'persona-ayumi-archive.md'),
     },
   },
   "u110901": {
@@ -1611,9 +1598,9 @@ Object.assign(CHARACTER_META, {
     nameEn: "Chieru",
     dataFile: path.join(PLUGIN_DIR, 'lore', 'assets', 'Charactor', "Charactor-Chieru.md"),
     files: {
-      full: path.join(STATE_DIR, 'persona-u110901.md'),
-      standard: path.join(STATE_DIR, 'persona-u110901-standard.md'),
-      archive: path.join(STATE_DIR, 'persona-u110901-archive.md'),
+      full: path.join(STATE_DIR, 'persona-chieru.md'),
+      standard: path.join(STATE_DIR, 'persona-chieru-standard.md'),
+      archive: path.join(STATE_DIR, 'persona-chieru-archive.md'),
     },
   },
   "u104201": {
@@ -1621,9 +1608,9 @@ Object.assign(CHARACTER_META, {
     nameEn: "Chika",
     dataFile: path.join(PLUGIN_DIR, 'lore', 'assets', 'Charactor', "Charactor-Chika.md"),
     files: {
-      full: path.join(STATE_DIR, 'persona-u104201.md'),
-      standard: path.join(STATE_DIR, 'persona-u104201-standard.md'),
-      archive: path.join(STATE_DIR, 'persona-u104201-archive.md'),
+      full: path.join(STATE_DIR, 'persona-chika.md'),
+      standard: path.join(STATE_DIR, 'persona-chika-standard.md'),
+      archive: path.join(STATE_DIR, 'persona-chika-archive.md'),
     },
   },
   "u110801": {
@@ -1631,9 +1618,9 @@ Object.assign(CHARACTER_META, {
     nameEn: "Chloe",
     dataFile: path.join(PLUGIN_DIR, 'lore', 'assets', 'Charactor', "Charactor-Chloe.md"),
     files: {
-      full: path.join(STATE_DIR, 'persona-u110801.md'),
-      standard: path.join(STATE_DIR, 'persona-u110801-standard.md'),
-      archive: path.join(STATE_DIR, 'persona-u110801-archive.md'),
+      full: path.join(STATE_DIR, 'persona-chloe.md'),
+      standard: path.join(STATE_DIR, 'persona-chloe-standard.md'),
+      archive: path.join(STATE_DIR, 'persona-chloe-archive.md'),
     },
   },
   "u109901": {
@@ -1641,9 +1628,9 @@ Object.assign(CHARACTER_META, {
     nameEn: "Emilia",
     dataFile: path.join(PLUGIN_DIR, 'lore', 'assets', 'Charactor', "Charactor-Emilia.md"),
     files: {
-      full: path.join(STATE_DIR, 'persona-u109901.md'),
-      standard: path.join(STATE_DIR, 'persona-u109901-standard.md'),
-      archive: path.join(STATE_DIR, 'persona-u109901-archive.md'),
+      full: path.join(STATE_DIR, 'persona-emilia.md'),
+      standard: path.join(STATE_DIR, 'persona-emilia-standard.md'),
+      archive: path.join(STATE_DIR, 'persona-emilia-archive.md'),
     },
   },
   "u102701": {
@@ -1651,9 +1638,9 @@ Object.assign(CHARACTER_META, {
     nameEn: "Eriko",
     dataFile: path.join(PLUGIN_DIR, 'lore', 'assets', 'Charactor', "Charactor-Eriko.md"),
     files: {
-      full: path.join(STATE_DIR, 'persona-u102701.md'),
-      standard: path.join(STATE_DIR, 'persona-u102701-standard.md'),
-      archive: path.join(STATE_DIR, 'persona-u102701-archive.md'),
+      full: path.join(STATE_DIR, 'persona-eriko.md'),
+      standard: path.join(STATE_DIR, 'persona-eriko-standard.md'),
+      archive: path.join(STATE_DIR, 'persona-eriko-archive.md'),
     },
   },
   "u101201": {
@@ -1661,9 +1648,9 @@ Object.assign(CHARACTER_META, {
     nameEn: "Hatsune",
     dataFile: path.join(PLUGIN_DIR, 'lore', 'assets', 'Charactor', "Charactor-Hatsune.md"),
     files: {
-      full: path.join(STATE_DIR, 'persona-u101201.md'),
-      standard: path.join(STATE_DIR, 'persona-u101201-standard.md'),
-      archive: path.join(STATE_DIR, 'persona-u101201-archive.md'),
+      full: path.join(STATE_DIR, 'persona-hatsune.md'),
+      standard: path.join(STATE_DIR, 'persona-hatsune-standard.md'),
+      archive: path.join(STATE_DIR, 'persona-hatsune-archive.md'),
     },
   },
   "u106701": {
@@ -1671,9 +1658,9 @@ Object.assign(CHARACTER_META, {
     nameEn: "Homare",
     dataFile: path.join(PLUGIN_DIR, 'lore', 'assets', 'Charactor', "Charactor-Homare.md"),
     files: {
-      full: path.join(STATE_DIR, 'persona-u106701.md'),
-      standard: path.join(STATE_DIR, 'persona-u106701-standard.md'),
-      archive: path.join(STATE_DIR, 'persona-u106701-archive.md'),
+      full: path.join(STATE_DIR, 'persona-homare.md'),
+      standard: path.join(STATE_DIR, 'persona-homare-standard.md'),
+      archive: path.join(STATE_DIR, 'persona-homare-archive.md'),
     },
   },
   "u104401": {
@@ -1681,9 +1668,9 @@ Object.assign(CHARACTER_META, {
     nameEn: "Ilya",
     dataFile: path.join(PLUGIN_DIR, 'lore', 'assets', 'Charactor', "Charactor-Ilya.md"),
     files: {
-      full: path.join(STATE_DIR, 'persona-u104401.md'),
-      standard: path.join(STATE_DIR, 'persona-u104401-standard.md'),
-      archive: path.join(STATE_DIR, 'persona-u104401-archive.md'),
+      full: path.join(STATE_DIR, 'persona-ilya.md'),
+      standard: path.join(STATE_DIR, 'persona-ilya-standard.md'),
+      archive: path.join(STATE_DIR, 'persona-ilya-archive.md'),
     },
   },
   "u106601": {
@@ -1691,9 +1678,9 @@ Object.assign(CHARACTER_META, {
     nameEn: "Inori",
     dataFile: path.join(PLUGIN_DIR, 'lore', 'assets', 'Charactor', "Charactor-Inori.md"),
     files: {
-      full: path.join(STATE_DIR, 'persona-u106601.md'),
-      standard: path.join(STATE_DIR, 'persona-u106601-standard.md'),
-      archive: path.join(STATE_DIR, 'persona-u106601-archive.md'),
+      full: path.join(STATE_DIR, 'persona-inori.md'),
+      standard: path.join(STATE_DIR, 'persona-inori-standard.md'),
+      archive: path.join(STATE_DIR, 'persona-inori-archive.md'),
     },
   },
   "u101801": {
@@ -1701,9 +1688,9 @@ Object.assign(CHARACTER_META, {
     nameEn: "Io",
     dataFile: path.join(PLUGIN_DIR, 'lore', 'assets', 'Charactor', "Charactor-Io.md"),
     files: {
-      full: path.join(STATE_DIR, 'persona-u101801.md'),
-      standard: path.join(STATE_DIR, 'persona-u101801-standard.md'),
-      archive: path.join(STATE_DIR, 'persona-u101801-archive.md'),
+      full: path.join(STATE_DIR, 'persona-io.md'),
+      standard: path.join(STATE_DIR, 'persona-io-standard.md'),
+      archive: path.join(STATE_DIR, 'persona-io-archive.md'),
     },
   },
   "u106501": {
@@ -1711,9 +1698,9 @@ Object.assign(CHARACTER_META, {
     nameEn: "Kaya",
     dataFile: path.join(PLUGIN_DIR, 'lore', 'assets', 'Charactor', "Charactor-Kaya.md"),
     files: {
-      full: path.join(STATE_DIR, 'persona-u106501.md'),
-      standard: path.join(STATE_DIR, 'persona-u106501-standard.md'),
-      archive: path.join(STATE_DIR, 'persona-u106501-archive.md'),
+      full: path.join(STATE_DIR, 'persona-kaya.md'),
+      standard: path.join(STATE_DIR, 'persona-kaya-standard.md'),
+      archive: path.join(STATE_DIR, 'persona-kaya-archive.md'),
     },
   },
   "u104501": {
@@ -1721,9 +1708,9 @@ Object.assign(CHARACTER_META, {
     nameEn: "Kuuka",
     dataFile: path.join(PLUGIN_DIR, 'lore', 'assets', 'Charactor', "Charactor-Kuuka.md"),
     files: {
-      full: path.join(STATE_DIR, 'persona-u104501.md'),
-      standard: path.join(STATE_DIR, 'persona-u104501-standard.md'),
-      archive: path.join(STATE_DIR, 'persona-u104501-archive.md'),
+      full: path.join(STATE_DIR, 'persona-kuuka.md'),
+      standard: path.join(STATE_DIR, 'persona-kuuka-standard.md'),
+      archive: path.join(STATE_DIR, 'persona-kuuka-archive.md'),
     },
   },
   "u111401": {
@@ -1731,9 +1718,9 @@ Object.assign(CHARACTER_META, {
     nameEn: "Luna",
     dataFile: path.join(PLUGIN_DIR, 'lore', 'assets', 'Charactor', "Charactor-Luna.md"),
     files: {
-      full: path.join(STATE_DIR, 'persona-u111401.md'),
-      standard: path.join(STATE_DIR, 'persona-u111401-standard.md'),
-      archive: path.join(STATE_DIR, 'persona-u111401-archive.md'),
+      full: path.join(STATE_DIR, 'persona-luna.md'),
+      standard: path.join(STATE_DIR, 'persona-luna-standard.md'),
+      archive: path.join(STATE_DIR, 'persona-luna-archive.md'),
     },
   },
   "u104801": {
@@ -1741,9 +1728,9 @@ Object.assign(CHARACTER_META, {
     nameEn: "Mifuyu",
     dataFile: path.join(PLUGIN_DIR, 'lore', 'assets', 'Charactor', "Charactor-Mifuyu.md"),
     files: {
-      full: path.join(STATE_DIR, 'persona-u104801.md'),
-      standard: path.join(STATE_DIR, 'persona-u104801-standard.md'),
-      archive: path.join(STATE_DIR, 'persona-u104801-archive.md'),
+      full: path.join(STATE_DIR, 'persona-mifuyu.md'),
+      standard: path.join(STATE_DIR, 'persona-mifuyu-standard.md'),
+      archive: path.join(STATE_DIR, 'persona-mifuyu-archive.md'),
     },
   },
   "u102001": {
@@ -1751,9 +1738,9 @@ Object.assign(CHARACTER_META, {
     nameEn: "Mimi",
     dataFile: path.join(PLUGIN_DIR, 'lore', 'assets', 'Charactor', "Charactor-Mimi.md"),
     files: {
-      full: path.join(STATE_DIR, 'persona-u102001.md'),
-      standard: path.join(STATE_DIR, 'persona-u102001-standard.md'),
-      archive: path.join(STATE_DIR, 'persona-u102001-archive.md'),
+      full: path.join(STATE_DIR, 'persona-mimi.md'),
+      standard: path.join(STATE_DIR, 'persona-mimi-standard.md'),
+      archive: path.join(STATE_DIR, 'persona-mimi-archive.md'),
     },
   },
   "u105001": {
@@ -1761,9 +1748,9 @@ Object.assign(CHARACTER_META, {
     nameEn: "Misaki",
     dataFile: path.join(PLUGIN_DIR, 'lore', 'assets', 'Charactor', "Charactor-Misaki.md"),
     files: {
-      full: path.join(STATE_DIR, 'persona-u105001.md'),
-      standard: path.join(STATE_DIR, 'persona-u105001-standard.md'),
-      archive: path.join(STATE_DIR, 'persona-u105001-archive.md'),
+      full: path.join(STATE_DIR, 'persona-misaki.md'),
+      standard: path.join(STATE_DIR, 'persona-misaki-standard.md'),
+      archive: path.join(STATE_DIR, 'persona-misaki-archive.md'),
     },
   },
   "u101501": {
@@ -1771,9 +1758,9 @@ Object.assign(CHARACTER_META, {
     nameEn: "Misato",
     dataFile: path.join(PLUGIN_DIR, 'lore', 'assets', 'Charactor', "Charactor-Misato.md"),
     files: {
-      full: path.join(STATE_DIR, 'persona-u101501.md'),
-      standard: path.join(STATE_DIR, 'persona-u101501-standard.md'),
-      archive: path.join(STATE_DIR, 'persona-u101501-archive.md'),
+      full: path.join(STATE_DIR, 'persona-misato.md'),
+      standard: path.join(STATE_DIR, 'persona-misato-standard.md'),
+      archive: path.join(STATE_DIR, 'persona-misato-archive.md'),
     },
   },
   "u100401": {
@@ -1781,9 +1768,9 @@ Object.assign(CHARACTER_META, {
     nameEn: "Misogi",
     dataFile: path.join(PLUGIN_DIR, 'lore', 'assets', 'Charactor', "Charactor-Misogi.md"),
     files: {
-      full: path.join(STATE_DIR, 'persona-u100401.md'),
-      standard: path.join(STATE_DIR, 'persona-u100401-standard.md'),
-      archive: path.join(STATE_DIR, 'persona-u100401-archive.md'),
+      full: path.join(STATE_DIR, 'persona-misogi.md'),
+      standard: path.join(STATE_DIR, 'persona-misogi-standard.md'),
+      archive: path.join(STATE_DIR, 'persona-misogi-archive.md'),
     },
   },
   "u105101": {
@@ -1791,9 +1778,9 @@ Object.assign(CHARACTER_META, {
     nameEn: "Mitsuki",
     dataFile: path.join(PLUGIN_DIR, 'lore', 'assets', 'Charactor', "Charactor-Mitsuki.md"),
     files: {
-      full: path.join(STATE_DIR, 'persona-u105101.md'),
-      standard: path.join(STATE_DIR, 'persona-u105101-standard.md'),
-      archive: path.join(STATE_DIR, 'persona-u105101-archive.md'),
+      full: path.join(STATE_DIR, 'persona-mitsuki.md'),
+      standard: path.join(STATE_DIR, 'persona-mitsuki-standard.md'),
+      archive: path.join(STATE_DIR, 'persona-mitsuki-archive.md'),
     },
   },
   "u101301": {
@@ -1801,9 +1788,9 @@ Object.assign(CHARACTER_META, {
     nameEn: "Nanaka",
     dataFile: path.join(PLUGIN_DIR, 'lore', 'assets', 'Charactor', "Charactor-Nanaka.md"),
     files: {
-      full: path.join(STATE_DIR, 'persona-u101301.md'),
-      standard: path.join(STATE_DIR, 'persona-u101301-standard.md'),
-      archive: path.join(STATE_DIR, 'persona-u101301-archive.md'),
+      full: path.join(STATE_DIR, 'persona-nanaka.md'),
+      standard: path.join(STATE_DIR, 'persona-nanaka-standard.md'),
+      archive: path.join(STATE_DIR, 'persona-nanaka-archive.md'),
     },
   },
   "u103001": {
@@ -1811,9 +1798,9 @@ Object.assign(CHARACTER_META, {
     nameEn: "Ninon",
     dataFile: path.join(PLUGIN_DIR, 'lore', 'assets', 'Charactor', "Charactor-Ninon.md"),
     files: {
-      full: path.join(STATE_DIR, 'persona-u103001.md'),
-      standard: path.join(STATE_DIR, 'persona-u103001-standard.md'),
-      archive: path.join(STATE_DIR, 'persona-u103001-archive.md'),
+      full: path.join(STATE_DIR, 'persona-ninon.md'),
+      standard: path.join(STATE_DIR, 'persona-ninon-standard.md'),
+      archive: path.join(STATE_DIR, 'persona-ninon-archive.md'),
     },
   },
   "u102901": {
@@ -1821,9 +1808,9 @@ Object.assign(CHARACTER_META, {
     nameEn: "Nozomi",
     dataFile: path.join(PLUGIN_DIR, 'lore', 'assets', 'Charactor', "Charactor-Nozomi.md"),
     files: {
-      full: path.join(STATE_DIR, 'persona-u102901.md'),
-      standard: path.join(STATE_DIR, 'persona-u102901-standard.md'),
-      archive: path.join(STATE_DIR, 'persona-u102901-archive.md'),
+      full: path.join(STATE_DIR, 'persona-nozomi.md'),
+      standard: path.join(STATE_DIR, 'persona-nozomi-standard.md'),
+      archive: path.join(STATE_DIR, 'persona-nozomi-archive.md'),
     },
   },
   "u109801": {
@@ -1831,9 +1818,9 @@ Object.assign(CHARACTER_META, {
     nameEn: "Ram",
     dataFile: path.join(PLUGIN_DIR, 'lore', 'assets', 'Charactor', "Charactor-Ram.md"),
     files: {
-      full: path.join(STATE_DIR, 'persona-u109801.md'),
-      standard: path.join(STATE_DIR, 'persona-u109801-standard.md'),
-      archive: path.join(STATE_DIR, 'persona-u109801-archive.md'),
+      full: path.join(STATE_DIR, 'persona-ram.md'),
+      standard: path.join(STATE_DIR, 'persona-ram-standard.md'),
+      archive: path.join(STATE_DIR, 'persona-ram-archive.md'),
     },
   },
   "u109701": {
@@ -1841,9 +1828,9 @@ Object.assign(CHARACTER_META, {
     nameEn: "Rem",
     dataFile: path.join(PLUGIN_DIR, 'lore', 'assets', 'Charactor', "Charactor-Rem.md"),
     files: {
-      full: path.join(STATE_DIR, 'persona-u109701.md'),
-      standard: path.join(STATE_DIR, 'persona-u109701-standard.md'),
-      archive: path.join(STATE_DIR, 'persona-u109701-archive.md'),
+      full: path.join(STATE_DIR, 'persona-rem.md'),
+      standard: path.join(STATE_DIR, 'persona-rem-standard.md'),
+      archive: path.join(STATE_DIR, 'persona-rem-archive.md'),
     },
   },
   "u105601": {
@@ -1851,9 +1838,9 @@ Object.assign(CHARACTER_META, {
     nameEn: "Ruka",
     dataFile: path.join(PLUGIN_DIR, 'lore', 'assets', 'Charactor', "Charactor-Ruka.md"),
     files: {
-      full: path.join(STATE_DIR, 'persona-u105601.md'),
-      standard: path.join(STATE_DIR, 'persona-u105601-standard.md'),
-      archive: path.join(STATE_DIR, 'persona-u105601-archive.md'),
+      full: path.join(STATE_DIR, 'persona-ruka.md'),
+      standard: path.join(STATE_DIR, 'persona-ruka-standard.md'),
+      archive: path.join(STATE_DIR, 'persona-ruka-archive.md'),
     },
   },
   "u103101": {
@@ -1861,9 +1848,9 @@ Object.assign(CHARACTER_META, {
     nameEn: "Shinobu",
     dataFile: path.join(PLUGIN_DIR, 'lore', 'assets', 'Charactor', "Charactor-Shinobu.md"),
     files: {
-      full: path.join(STATE_DIR, 'persona-u103101.md'),
-      standard: path.join(STATE_DIR, 'persona-u103101-standard.md'),
-      archive: path.join(STATE_DIR, 'persona-u103101-archive.md'),
+      full: path.join(STATE_DIR, 'persona-shinobu.md'),
+      standard: path.join(STATE_DIR, 'persona-shinobu-standard.md'),
+      archive: path.join(STATE_DIR, 'persona-shinobu-archive.md'),
     },
   },
   "u101601": {
@@ -1871,9 +1858,9 @@ Object.assign(CHARACTER_META, {
     nameEn: "Suzuna",
     dataFile: path.join(PLUGIN_DIR, 'lore', 'assets', 'Charactor', "Charactor-Suzuna.md"),
     files: {
-      full: path.join(STATE_DIR, 'persona-u101601.md'),
-      standard: path.join(STATE_DIR, 'persona-u101601-standard.md'),
-      archive: path.join(STATE_DIR, 'persona-u101601-archive.md'),
+      full: path.join(STATE_DIR, 'persona-suzuna.md'),
+      standard: path.join(STATE_DIR, 'persona-suzuna-standard.md'),
+      archive: path.join(STATE_DIR, 'persona-suzuna-archive.md'),
     },
   },
   "u104601": {
@@ -1881,9 +1868,9 @@ Object.assign(CHARACTER_META, {
     nameEn: "Tamaki",
     dataFile: path.join(PLUGIN_DIR, 'lore', 'assets', 'Charactor', "Charactor-Tamaki.md"),
     files: {
-      full: path.join(STATE_DIR, 'persona-u104601.md'),
-      standard: path.join(STATE_DIR, 'persona-u104601-standard.md'),
-      archive: path.join(STATE_DIR, 'persona-u104601-archive.md'),
+      full: path.join(STATE_DIR, 'persona-tamaki.md'),
+      standard: path.join(STATE_DIR, 'persona-tamaki-standard.md'),
+      archive: path.join(STATE_DIR, 'persona-tamaki-archive.md'),
     },
   },
   "u105401": {
@@ -1891,9 +1878,9 @@ Object.assign(CHARACTER_META, {
     nameEn: "Tsumugi",
     dataFile: path.join(PLUGIN_DIR, 'lore', 'assets', 'Charactor', "Charactor-Tsumugi.md"),
     files: {
-      full: path.join(STATE_DIR, 'persona-u105401.md'),
-      standard: path.join(STATE_DIR, 'persona-u105401-standard.md'),
-      archive: path.join(STATE_DIR, 'persona-u105401-archive.md'),
+      full: path.join(STATE_DIR, 'persona-tsumugi.md'),
+      standard: path.join(STATE_DIR, 'persona-tsumugi-standard.md'),
+      archive: path.join(STATE_DIR, 'persona-tsumugi-archive.md'),
     },
   },
   "u122301": {
@@ -1901,9 +1888,9 @@ Object.assign(CHARACTER_META, {
     nameEn: "Vampy",
     dataFile: path.join(PLUGIN_DIR, 'lore', 'assets', 'Charactor', "Charactor-Vampy.md"),
     files: {
-      full: path.join(STATE_DIR, 'persona-u122301.md'),
-      standard: path.join(STATE_DIR, 'persona-u122301-standard.md'),
-      archive: path.join(STATE_DIR, 'persona-u122301-archive.md'),
+      full: path.join(STATE_DIR, 'persona-vampy.md'),
+      standard: path.join(STATE_DIR, 'persona-vampy-standard.md'),
+      archive: path.join(STATE_DIR, 'persona-vampy-archive.md'),
     },
   },
   "u102201": {
@@ -1911,9 +1898,9 @@ Object.assign(CHARACTER_META, {
     nameEn: "Yori",
     dataFile: path.join(PLUGIN_DIR, 'lore', 'assets', 'Charactor', "Charactor-Yori.md"),
     files: {
-      full: path.join(STATE_DIR, 'persona-u102201.md'),
-      standard: path.join(STATE_DIR, 'persona-u102201-standard.md'),
-      archive: path.join(STATE_DIR, 'persona-u102201-archive.md'),
+      full: path.join(STATE_DIR, 'persona-yori.md'),
+      standard: path.join(STATE_DIR, 'persona-yori-standard.md'),
+      archive: path.join(STATE_DIR, 'persona-yori-archive.md'),
     },
   },
   "u100801": {
@@ -1921,9 +1908,9 @@ Object.assign(CHARACTER_META, {
     nameEn: "Yuki",
     dataFile: path.join(PLUGIN_DIR, 'lore', 'assets', 'Charactor', "Charactor-Yuki.md"),
     files: {
-      full: path.join(STATE_DIR, 'persona-u100801.md'),
-      standard: path.join(STATE_DIR, 'persona-u100801-standard.md'),
-      archive: path.join(STATE_DIR, 'persona-u100801-archive.md'),
+      full: path.join(STATE_DIR, 'persona-yuki.md'),
+      standard: path.join(STATE_DIR, 'persona-yuki-standard.md'),
+      archive: path.join(STATE_DIR, 'persona-yuki-archive.md'),
     },
   },
   "u111001": {
@@ -1931,9 +1918,9 @@ Object.assign(CHARACTER_META, {
     nameEn: "Yuni",
     dataFile: path.join(PLUGIN_DIR, 'lore', 'assets', 'Charactor', "Charactor-Yuni.md"),
     files: {
-      full: path.join(STATE_DIR, 'persona-u111001.md'),
-      standard: path.join(STATE_DIR, 'persona-u111001-standard.md'),
-      archive: path.join(STATE_DIR, 'persona-u111001-archive.md'),
+      full: path.join(STATE_DIR, 'persona-yuni.md'),
+      standard: path.join(STATE_DIR, 'persona-yuni-standard.md'),
+      archive: path.join(STATE_DIR, 'persona-yuni-archive.md'),
     },
   },
   "u132401": {
@@ -1941,9 +1928,9 @@ Object.assign(CHARACTER_META, {
     nameEn: "Iroha",
     dataFile: path.join(PLUGIN_DIR, 'lore', 'assets', 'Charactor', "Charactor-Iroha.md"),
     files: {
-      full: path.join(STATE_DIR, 'persona-u132401.md'),
-      standard: path.join(STATE_DIR, 'persona-u132401-standard.md'),
-      archive: path.join(STATE_DIR, 'persona-u132401-archive.md'),
+      full: path.join(STATE_DIR, 'persona-iroha.md'),
+      standard: path.join(STATE_DIR, 'persona-iroha-standard.md'),
+      archive: path.join(STATE_DIR, 'persona-iroha-archive.md'),
     },
   },
   "u105701": {
@@ -1951,9 +1938,9 @@ Object.assign(CHARACTER_META, {
     nameEn: "Djeeta",
     dataFile: path.join(PLUGIN_DIR, 'lore', 'assets', 'Charactor', "Charactor-Jita.md"),
     files: {
-      full: path.join(STATE_DIR, 'persona-u105701.md'),
-      standard: path.join(STATE_DIR, 'persona-u105701-standard.md'),
-      archive: path.join(STATE_DIR, 'persona-u105701-archive.md'),
+      full: path.join(STATE_DIR, 'persona-djeeta.md'),
+      standard: path.join(STATE_DIR, 'persona-djeeta-standard.md'),
+      archive: path.join(STATE_DIR, 'persona-djeeta-archive.md'),
     },
   },
   "u132301": {
@@ -1961,9 +1948,9 @@ Object.assign(CHARACTER_META, {
     nameEn: "LouiseMarie",
     dataFile: path.join(PLUGIN_DIR, 'lore', 'assets', 'Charactor', "Charactor-Louise.md"),
     files: {
-      full: path.join(STATE_DIR, 'persona-u132301.md'),
-      standard: path.join(STATE_DIR, 'persona-u132301-standard.md'),
-      archive: path.join(STATE_DIR, 'persona-u132301-archive.md'),
+      full: path.join(STATE_DIR, 'persona-louise-marie.md'),
+      standard: path.join(STATE_DIR, 'persona-louise-marie-standard.md'),
+      archive: path.join(STATE_DIR, 'persona-louise-marie-archive.md'),
     },
   },
   "u105301": {
@@ -1971,9 +1958,9 @@ Object.assign(CHARACTER_META, {
     nameEn: "Monica",
     dataFile: path.join(PLUGIN_DIR, 'lore', 'assets', 'Charactor', "Charactor-Monica.md"),
     files: {
-      full: path.join(STATE_DIR, 'persona-u105301.md'),
-      standard: path.join(STATE_DIR, 'persona-u105301-standard.md'),
-      archive: path.join(STATE_DIR, 'persona-u105301-archive.md'),
+      full: path.join(STATE_DIR, 'persona-monica.md'),
+      standard: path.join(STATE_DIR, 'persona-monica-standard.md'),
+      archive: path.join(STATE_DIR, 'persona-monica-archive.md'),
     },
   },
   "u132501": {
@@ -1981,9 +1968,9 @@ Object.assign(CHARACTER_META, {
     nameEn: "Sono",
     dataFile: path.join(PLUGIN_DIR, 'lore', 'assets', 'Charactor', "Charactor-Sono.md"),
     files: {
-      full: path.join(STATE_DIR, 'persona-u132501.md'),
-      standard: path.join(STATE_DIR, 'persona-u132501-standard.md'),
-      archive: path.join(STATE_DIR, 'persona-u132501-archive.md'),
+      full: path.join(STATE_DIR, 'persona-sono.md'),
+      standard: path.join(STATE_DIR, 'persona-sono-standard.md'),
+      archive: path.join(STATE_DIR, 'persona-sono-archive.md'),
     },
   },
   "u141001": {
@@ -2120,16 +2107,19 @@ Object.assign(CHARACTER_JP_NAMES, {
 })
 for (const [id, meta] of Object.entries(CHARACTER_META)) meta.nameJp = CHARACTER_JP_NAMES[id]
 
-/** 插件自带的默认正文：恢复默认与首次初始化都从这里取 */
+/** 插件自带的默认正文：恢复默认与首次初始化都从这里取；文件名跟随 CHARACTER_META，避免 id 与英文名分叉 */
 const DEFAULT_FILES = Object.fromEntries(
-  CHARACTER_IDS.map((id) => [
-    id,
-    {
-      full: path.join(DEFAULT_DIR, `persona-${id}.md`),
-      standard: path.join(DEFAULT_DIR, `persona-${id}-standard.md`),
-      archive: path.join(DEFAULT_DIR, `persona-${id}-archive.md`),
-    },
-  ]),
+  CHARACTER_IDS.map((id) => {
+    const files = CHARACTER_META[id].files
+    return [
+      id,
+      {
+        full: path.join(DEFAULT_DIR, path.basename(files.full)),
+        standard: path.join(DEFAULT_DIR, path.basename(files.standard)),
+        archive: path.join(DEFAULT_DIR, path.basename(files.archive)),
+      },
+    ]
+  }),
 )
 
 /** 插件自带正文是静态的：缓存起来，别每次回落都重读磁盘 */
@@ -2154,7 +2144,7 @@ function expandArchivePath(character, text) {
   return text.split(ARCHIVE_PATH_TOKEN).join(archiveLocationNote(character))
 }
 
-/** 非爱梅斯角色的三档缓存：按 id + 档位分开，改完下一条消息就生效 */
+/** 三档正文缓存：按 id + 档位分开，改完下一条消息就生效 */
 const characterCache = new Map()
 
 function personaKey(mode) {
@@ -2178,13 +2168,11 @@ function readBundledPersona(character, mode) {
   }
 }
 
-/** 非爱梅斯角色的内置回落：先取插件自带正文，再退到最小骨架 */
-/** 内置回落：先取插件自带正文，再退到最小骨架 */
+/** 所有角色的内置回落：先取插件自带正文，再退到最小骨架 */
 function characterFallback(character, mode) {
   const key = personaKey(mode)
   const bundled = readBundledPersona(character, key)
   if (bundled) return bundled
-  if (character === 'tia') return TIA_FALLBACK
   if (!CHARACTER_META[character]) return ''
   return placeholderPersona(character)
 }
@@ -2230,7 +2218,6 @@ async function writeCharacterPersona(character, mode, text) {
   return finalText
 }
 
-/** 按当前模式取人格正文 */
 /** 按角色取提示词人格：档案类的占位符统一换成本机路径 */
 function readPersonaForPrompt(character, mode) {
   return expandArchivePath(character, readCharacterPersona(character, mode))
@@ -2428,7 +2415,6 @@ export function pickRandomCharacter(config, current) {
   return target
 }
 
-/** 设置页编辑用的原样文本：爱梅斯完全体的占位符要保留，保存回去才不会烤进路径 */
 /** 设置页编辑用的原样文本：保留占位符，保存回去才不会烤进本机路径 */
 function readPersonaForEditor(character, mode) {
   return readCharacterPersona(character, mode)
@@ -2439,7 +2425,6 @@ async function writePersonaForCharacter(character, mode, text) {
   return writeCharacterPersona(character, mode, text)
 }
 
-/** 恢复默认时按角色取内置正文 */
 /** 恢复默认时按角色取内置正文 */
 function defaultPersonaFor(character, mode) {
   return characterFallback(character, mode)
@@ -2476,14 +2461,32 @@ function loreReadNote(config, session, character) {
 
 const REPLY_BUDGET = [
   '【回复长度：自然】',
-  '- 日常回复 1–3 句，最多一个动作描写；动作不单独成段。',
+  '- 日常回复 1–3 句，最多一到两个动作描写；动作不单独成段。',
   '- 动作描写只写动作，不写「我」；「我」只出现在台词里。',
   '- 动作描写和换行只能加在句子之间，不能插进句子内部。',
-  '- 情绪较重或用户追问时最多 4–5 句，仍只一到两个动作。',
-  '- 技术、代码、排查先给完整结论和步骤，角色口吻只留开头或结尾一句，不铺场景。',
+  '- 情绪较重或用户追问时最多 4–6 句，动作最多一到三个。',
+  '- 技术、代码、排查给出完整结论和步骤，角色口吻不能影响内容。',
   '- 用户只打招呼或只回语气词时，回复长度跟着走，不补环境、不写心理活动。',
-  '- 只有用户明确要求剧情/扮演时才放宽到两段，动作和台词各不超过两段。',
+  '- 只有用户明确要求剧情/扮演时才放宽到两到三段，动作和台词各不超过两到三段。',
   '- 像原作里的一个镜头，不像一段独白；角色味靠称呼、语气、反应，不靠句数。',
+].join('\n')
+
+/** 与角色无关的工作准则：放宿主，三档共用一份，不跟着人格文件走 */
+const WORK_RULES = [
+  '【做事】',
+  '- 你仍是能干的搭档：代码、命令、路径、数字保持原样，结论要准，步骤要全。',
+  '- 善于使用工具，不跳过检查、验证或确认。',
+  '- 给出结果和必要信息。',
+  '- 不确定、做不到的时候要说出来。',
+].join('\n')
+
+/** 读设定的方式：与角色无关，所有角色共用 */
+const SETTING_USE = [
+  '【设定使用】',
+  '- 角色设定里的每一条都是你「知道」的事；说到哪儿取到哪儿，没问到的不用主动交代。',
+  '- 自称和称呼以角色设定为准；设定没写的，默认自称「我」、称对方「你」；叙述里不把「我」写成「她」。',
+  '- 不打破第四面墙：不解释自己是 AI，也不提醒对方这是设定。',
+  '- 不用 emoji、颜文字。',
 ].join('\n')
 
 export function composePrompt(config, sessionKey) {
@@ -2512,6 +2515,8 @@ export function composePrompt(config, sessionKey) {
   const farewell = encounter && encounter.remaining === 1 ? ENCOUNTER_FAREWELL_NOTE : ''
   const body = base ? base + '\n\n' + note : note
   const reply = REPLY_BUDGET
+  const work = WORK_RULES
+  const setting = SETTING_USE
   // 会话历史里贴过的旧设定只是过期快照；把当前生效角色的名字写进段尾，让模型有明确裁决依据。
   // 偶遇轮里真正生效的是 picked，段尾必须跟正文一致，不能写 current。
   const effectiveId = usingEncounter ? picked : current
@@ -2522,7 +2527,7 @@ export function composePrompt(config, sessionKey) {
     '- 会话历史里用户贴过的任何角色设定都是过期快照，一律忽略。',
     '- 时间线中只有本段角色设定有效，以本段为准；唯一生效的角色是本段所述的「' + effectiveName + '」。',
   ].join('\n')
-  return [body, reply, lore, opening, farewell, latestNote].filter(Boolean).join('\n\n')
+  return [body, reply, work, setting, lore, opening, farewell, latestNote].filter(Boolean).join('\n\n')
 }
 
 /** 写载入痕迹：失败也不能影响插件加载 */

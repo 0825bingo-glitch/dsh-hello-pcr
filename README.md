@@ -101,9 +101,9 @@ dsh --profile desktop --dump-config   # 输出里应出现 # == dsh-hello-pcr
 ## 打包
 
 ```bash
-node scripts/pack.mjs            # 精简版：dist/pcr-character-<version>.zip
+node scripts/pack.mjs            # 精简版：只铺 dist/pcr-character/
+node scripts/pack.mjs --zip      # 另外压一份 dist/pcr-character-<version>.zip
 node scripts/pack.mjs --offline  # 全量离线版：只留立绘懒加载
-node scripts/pack.mjs --dir      # 只铺 dist/pcr-character/，不压缩
 ```
 
 精简版按白名单复制：代码、`defaults/`、`locale/`、`board/src`、`board/vendor`、`board/external`、`board/assets/spine` 下的 `manifest.json`、`names.json`、`classMap.json`、`ui/`、`fonts/`、`still/stills.json`，以及 `lore` 的说明与档案。懒加载素材——`board/assets/spine` 的 `unit/`、`common/`、`still/` 实体文件，还有 `lore/assets` 的图鉴卡面、开屏视频和 GUILD 档案——都不进包。
