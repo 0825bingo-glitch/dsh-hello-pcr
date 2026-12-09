@@ -45,7 +45,7 @@
 systemPrompt.section({
   name: 'pcr-character',
   order: 640,
-  text: (context) => composePrompt(state.config, promptSessionKey(context)),   // 合成：会话角色 → 开关 → 人格 → 对象段 → 档案复习/告别
+  text: (context) => composePrompt(state.config, promptSessionKey(context)),   // 合成：会话角色 → 开关 → 人格 → 对象段 → 档案开卷/告别
 })
 ```
 

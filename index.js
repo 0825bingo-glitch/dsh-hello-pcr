@@ -84,7 +84,6 @@ const DEFAULTS = {
   asYuuki: false,
   userName: '佑树',
   loreReadOnStart: false,
-  loreReadEvery: 0,
   character: 'ameth',
   sessionCharacters: {},
   sessionAsYuuki: {},
@@ -100,8 +99,6 @@ const DEFAULTS = {
 const MAX_USER_NAME_LENGTH = 24
 const MAX_PERSONA_LENGTH = 200000
 const PERSONA_SECTION_NAME = 'pcr-character'
-const LORE_READ_INTERVALS = [300, 500, 1000]
-const LORE_READ_DEFAULT = 500
 
 /** 把设置里的名字收拾干净：去掉换行、限长、空的回落到默认 */
 export function userNameOf(config) {
@@ -178,14 +175,6 @@ export function normalizeRandomSwitch(raw) {
   return out
 }
 
-/** 档案复习间隔：只接受 300/500/1000，其余值一律当作关闭 */
-export function normalizeLoreReadEvery(value) {
-  if (value === null || value === undefined || value === '') return 0
-  const n = typeof value === 'number' ? value : Number(value)
-  if (!Number.isFinite(n)) return 0
-  const rounded = Math.round(n)
-  return LORE_READ_INTERVALS.includes(rounded) ? rounded : 0
-}
 
 /** 局部更新：坏值忽略，保留原值；数值再由 normalize 夹到 0–100 */
 export function mergeRandomSwitch(current, patch) {
@@ -2254,7 +2243,6 @@ function encounterStateOf(sessionKey, create) {
       encounterTurnUsed: false,
       turnCount: 0,
       loreStartUsed: false,
-      lastLoreTurn: null,
     }
     encounterSessions.set(key, state)
   }
@@ -2430,37 +2418,29 @@ function defaultPersonaFor(character, mode) {
   return characterFallback(character, mode)
 }
 
-/** 完全体的开卷/复习提示：按会话计数，只在该读的那一轮出现一次 */
+/** 完全体的开卷提示：按会话计数，只在第一轮出现一次 */
 function loreReadNote(config, session, character) {
   if (!session || !config || config.mode !== 'archive') return ''
   const turnNumber = (session.turnCount || 0) + 1
-  // 定期复习依赖第一轮开卷：首轮没开，复习也不触发
-  const every = config.loreReadOnStart === true ? normalizeLoreReadEvery(config.loreReadEvery) : 0
   const onStart = config.loreReadOnStart === true && turnNumber === 1 && !session.loreStartUsed
-  const periodic =
-    every > 0 && turnNumber > 1 && turnNumber % every === 0 && session.lastLoreTurn !== turnNumber
-  if (!onStart && !periodic) return ''
-  if (onStart) session.loreStartUsed = true
-  if (periodic) session.lastLoreTurn = turnNumber
+  if (!onStart) return ''
+  session.loreStartUsed = true
   const meta = CHARACTER_META[character] || CHARACTER_META[DEFAULTS.character]
   const files = [
     meta && meta.dataFile ? { label: '自身角色档案', file: meta.dataFile } : null,
     { label: '档案库索引', file: LORE_INDEX_FILE },
     { label: '世界志', file: LORE_DOC_FILE },
   ].filter(Boolean)
-  const opening = onStart
-    ? '【开卷】这是这个会话的第一轮。'
-    : '【复习】已经进行到第 ' + turnNumber + ' 轮。'
   return [
-    opening,
-    '在继续之前，把下面三份文档读完；它们是你此刻这个身份的完整设定，不要跳过，也不要只读开头：',
+    '【开卷】这是这个会话的第一轮，用户需要你提前了解角色和所在世界的详情。',
+    '把下面三份文档读完：它们分别是你此刻这个身份的完整描述、所有角色和剧情的档案库的索引、角色所在世界的概要，不要跳过，也不要只读开头，记住要点以在用户问及时能找到答案：',
     ...files.map((item) => '- ' + item.label + '：' + item.file),
     '读的时候不要整段复述，也不要把文件路径念给用户；把它们当成你自己的记忆。实在读不到就直说读不到，不要编。',
   ].join('\n')
 }
 
 const REPLY_BUDGET = [
-  '【回复长度：自然】',
+  '【回复长度】',
   '- 日常回复 1–3 句，最多一到两个动作描写；动作不单独成段。',
   '- 动作描写只写动作，不写「我」；「我」只出现在台词里。',
   '- 动作描写和换行只能加在句子之间，不能插进句子内部。',
@@ -2469,6 +2449,7 @@ const REPLY_BUDGET = [
   '- 用户只打招呼或只回语气词时，回复长度跟着走，不补环境、不写心理活动。',
   '- 只有用户明确要求剧情/扮演时才放宽到两到三段，动作和台词各不超过两到三段。',
   '- 像原作里的一个镜头，不像一段独白；角色味靠称呼、语气、反应，不靠句数。',
+  '- 动作描写要写在小括号里',
 ].join('\n')
 
 /** 与角色无关的工作准则：放宿主，三档共用一份，不跟着人格文件走 */
@@ -2550,9 +2531,6 @@ export function pickConfig(raw) {
   else if (raw.mode === 'short') out.mode = 'standard'
   if (typeof raw.asYuuki === 'boolean') out.asYuuki = raw.asYuuki
   if (typeof raw.loreReadOnStart === 'boolean') out.loreReadOnStart = raw.loreReadOnStart
-  if (raw.loreReadEvery !== undefined) {
-    out.loreReadEvery = raw.loreReadOnStart === true ? normalizeLoreReadEvery(raw.loreReadEvery) : 0
-  }
   if (typeof raw.userName === 'string') out.userName = userNameOf({ userName: raw.userName })
   if (SELECTABLE_CHARACTER_IDS.includes(raw.character)) out.character = raw.character
   if (raw.sessionCharacters && typeof raw.sessionCharacters === 'object') {
@@ -2654,10 +2632,6 @@ function statusPayload(state, sessionKey) {
           : 'full',
     asYuuki: !!state.config.asYuuki,
     loreReadOnStart: state.config.loreReadOnStart === true,
-    loreReadEvery:
-      state.config.loreReadOnStart === true ? normalizeLoreReadEvery(state.config.loreReadEvery) : 0,
-    loreReadIntervals: LORE_READ_INTERVALS,
-    loreReadDefault: LORE_READ_DEFAULT,
     userName: userNameOf(state.config),
     character,
     ...(sessionId ? { sessionId, sessionOverride, sessionCharacter: sessionOverride || character, sessionAsYuuki, sessionAsYuukiValue: sessionAsYuuki === null ? !!state.config.asYuuki : sessionAsYuuki } : {}),
@@ -2953,8 +2927,6 @@ export function apply(ctx, config) {
                 else if (body.mode === 'short') next.mode = 'standard'
                 if (typeof body.asYuuki === 'boolean') next.asYuuki = body.asYuuki
                 if (typeof body.loreReadOnStart === 'boolean') next.loreReadOnStart = body.loreReadOnStart
-                if (body.loreReadEvery !== undefined) next.loreReadEvery = normalizeLoreReadEvery(body.loreReadEvery)
-                if (next.loreReadOnStart !== true) next.loreReadEvery = 0
                 if (typeof body.userName === 'string') next.userName = userNameOf({ userName: body.userName })
                 if (SELECTABLE_CHARACTER_IDS.includes(body.character)) {
                   if (body.character !== state.config.character) {

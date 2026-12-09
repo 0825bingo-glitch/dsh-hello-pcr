@@ -1,7 +1,7 @@
 /**
  * dsh-hello-pcr — Client 半：设置页「Hello~PCR~」，分「角色设定」「主题设定」「看板设定」「其它小功能」四页。
  *
- * 角色页：开关 + 偶遇 + 标准/高阶/完全体三档人格模式；主题页：角色/背景/遮罩/模糊/不透明度 + 开屏动画；看板页可开关插件自带的 Spine 桌宠，并调整形态/大小/角色；其它小功能页提供刷新与最终交付的收纳，收纳面板沿用旧 dsh-Sort 界面。顶部快捷按钮与自动收纳默认关闭，可在其它小功能页开启。明暗跟随 DSH。读写走宿主半的 /pcr-character/* 与 /deliverables-archive/* 路由；
+ * 角色页：开关 + 偶遇 + 中杯/大杯/超大杯三档人格模式；主题页：角色/背景/遮罩/模糊/不透明度 + 开屏动画；看板页可开关插件自带的 Spine 桌宠，并调整形态/大小/角色；其它小功能页提供刷新与最终交付的收纳，收纳面板沿用旧 dsh-Sort 界面。顶部快捷按钮与自动收纳默认关闭，可在其它小功能页开启。明暗跟随 DSH。读写走宿主半的 /pcr-character/* 与 /deliverables-archive/* 路由；
  * 人格文件由宿主读写 persona-<id>.md / persona-<id>-standard.md / persona-<id>-archive.md，设置改动下一条消息即生效，不需要重启。
  */
 
@@ -530,7 +530,6 @@ window.__ModuleLoader__.load({
       { character: 'neneka', weight: '0.5' },
       { character: 'others', weight: '2' },
     ]
-    const LORE_READ_INTERVALS = [300, 500, 1000]
 
     /** 状态里的全部角色 id；没拿到状态时由调用方退回内置 12 名。 */
     function randomCharacterIdsOf(status) {
@@ -4783,10 +4782,10 @@ window.__ModuleLoader__.load({
             } else if (patch && patch.mode) {
               setNote(
                 patch.mode === 'standard' || patch.mode === 'short'
-                  ? T('已切到标准，下一句话起生效。', 'Switched to Standard; takes effect from the next turn.')
+                  ? T('已切到中杯，下一句话起生效。', 'Switched to Standard; takes effect from the next turn.')
                   : patch.mode === 'archive'
-                    ? T('已切到完全体，下一句话起生效。', 'Switched to Complete; takes effect from the next turn.')
-                    : T('已切到高阶，下一句话起生效。', 'Switched to Advanced; takes effect from the next turn.'),
+                    ? T('已切到超大杯，下一句话起生效。', 'Switched to Complete; takes effect from the next turn.')
+                    : T('已切到大杯，下一句话起生效。', 'Switched to Advanced; takes effect from the next turn.'),
               )
             } else if (patch && patch.theme) {
               setNote(
@@ -4842,10 +4841,10 @@ window.__ModuleLoader__.load({
       const reset = React.useCallback(() => {
         const which =
           activeMode === 'standard'
-            ? T('标准', 'standard')
+            ? T('中杯', 'standard')
             : activeMode === 'archive'
-              ? T('完全体', 'complete')
-              : T('高阶', 'full')
+              ? T('超大杯', 'complete')
+              : T('大杯', 'full')
         const who = characterName(activeCharacter)
         const ok = typeof window !== 'undefined' && typeof window.confirm === 'function'
           ? window.confirm(T('把' + who + '的' + which + '恢复成内置默认？当前的修改会被覆盖。', 'Restore ' + who + '\u2019s built-in ' + which + ' persona? Your edits will be lost.'))
@@ -4962,26 +4961,14 @@ window.__ModuleLoader__.load({
         void save({ randomSwitch: { enabled: randomEnabled, slots: randomValues(), turnsMin: min, turnsMax: max } })
       }
       const loreOnStart = !!(status && status.loreReadOnStart)
-      const loreEvery =
-        status && LORE_READ_INTERVALS.includes(Number(status.loreReadEvery)) ? Number(status.loreReadEvery) : 0
       const loreBusy = !status || busy === 'save'
       const toggleLoreOnStart = () => {
         if (!status || busy === 'save') return
         void save(
           loreOnStart
-            ? { loreReadOnStart: false, loreReadEvery: 0 }
+            ? { loreReadOnStart: false }
             : { loreReadOnStart: true },
         )
-      }
-      const toggleLoreEvery = () => {
-        if (!status || busy === 'save' || !loreOnStart) return
-        void save({ loreReadEvery: loreEvery ? 0 : 500 })
-      }
-      const commitLoreEvery = (value) => {
-        if (!status || busy === 'save' || !loreOnStart) return
-        const next = Number(value)
-        if (next === loreEvery) return
-        void save({ loreReadEvery: next })
       }
       const lastPick = status && status.lastRandomPick
       const encounter = status && status.encounter
@@ -6202,9 +6189,9 @@ window.__ModuleLoader__.load({
               'div',
               { style: S.row },
               h('span', { style: S.label }, T('设定等级', 'Setting level')),
-              h('button', { type: 'button', style: S.tab(activeMode === 'standard'), disabled: busy === 'save', onClick: () => void save({ mode: 'standard' }) }, T('标准', 'Standard')),
-              h('button', { type: 'button', style: S.tab(activeMode === 'full'), disabled: busy === 'save', onClick: () => void save({ mode: 'full' }) }, T('高阶', 'Advanced')),
-              h('button', { type: 'button', style: S.tab(activeMode === 'archive'), disabled: busy === 'save', onClick: () => void save({ mode: 'archive' }) }, T('完全体', 'Complete')),
+              h('button', { type: 'button', style: S.tab(activeMode === 'standard'), disabled: busy === 'save', onClick: () => void save({ mode: 'standard' }) }, T('中杯', 'Standard')),
+              h('button', { type: 'button', style: S.tab(activeMode === 'full'), disabled: busy === 'save', onClick: () => void save({ mode: 'full' }) }, T('大杯', 'Advanced')),
+              h('button', { type: 'button', style: S.tab(activeMode === 'archive'), disabled: busy === 'save', onClick: () => void save({ mode: 'archive' }) }, T('超大杯', 'Complete')),
               h(
                 'span',
                 { style: S.stat },
@@ -6220,15 +6207,15 @@ window.__ModuleLoader__.load({
                 'span',
                 { style: S.hint(true) },
                 activeMode === 'standard'
-                  ? T('标准：对高阶版再进行一次精炼，高度概括角色特点，能节省上下文，适合普通骑士君。', 'Standard: Advanced refined once more into a highly condensed character summary that saves context. For regular Knights.')
+                  ? T('适合普通骑士君：高度概括，仅保留角色特点和部分角色细节，不包含原作其它内容，能节省上下文，满足不涉及游戏的聊天', 'Standard: Advanced refined once more into a highly condensed character summary that saves context. For regular Knights.')
                   : activeMode === 'archive'
                     ? status && status.archivePersona
-                      ? T('完全体：根据所收集、整理的材料编写的角色设定/描述，文本量最大，适合有厨力的骑士君。', 'Complete: a character setting/description compiled from collected and organized material. The largest text; for devoted Knights.')
+                      ? T('适合有厨力的骑士君：根据所收集材料编写的角色描述，除了角色特点和细节外还包含了角色相关的原作内容概述，文本量最大，满足希望角色知道一些游戏内容的聊天', 'Complete: a character setting/description compiled from collected and organized material. The largest text; for devoted Knights.')
                       : T(
-                          '完全体：' + characterName(activeCharacter) + '的完全体文本还没填写；填好并保存后生效。',
+                          '超大杯：' + characterName(activeCharacter) + '的超大杯文本还没填写；填好并保存后生效。',
                           'Complete: the complete text for ' + characterName(activeCharacter) + ' is not written yet; fill and save it to use it.',
                         )
-                    : T('高阶：对完全体进行精炼的详细设定，适合希望保留角色细节的骑士君。', 'Advanced: a detailed setting refined from Complete, for Knights who want to keep the character details.'),
+                    : T('适合希望保留角色细节的骑士君：节选自超大杯，删除了一些次要角色相关内容，保留了角色特点、主要细节和一些原作内容，满足希望稍微带点游戏相关的聊天', 'Advanced: a detailed setting refined from Complete, for Knights who want to keep the character details.'),
               ),
             ),
           ),
@@ -6384,8 +6371,8 @@ window.__ModuleLoader__.load({
                   h('span', { style: S.label }, T('正在苦学PCR', 'Studying up on PCR')),
                   h(
                     'span',
-                    { style: S.badge(loreOnStart || loreEvery > 0) },
-                    loreOnStart || loreEvery > 0 ? T('已开启', 'On') : T('已关闭', 'Off'),
+                    { style: S.badge(loreOnStart) },
+                    loreOnStart ? T('已开启', 'On') : T('已关闭', 'Off'),
                   ),
                 ),
                 h(
@@ -6399,6 +6386,11 @@ window.__ModuleLoader__.load({
                   T(
                     '警告！警告！TOKEN饕餮来袭！警告！警告！',
                     'Warning! Warning! TOKEN devourer incoming! Warning! Warning!',
+                  ),
+                  h('br'),
+                  T(
+                    '（不建议，除非想详细聊角色和游戏剧情）',
+                    '(Not recommended, unless you want to talk about characters and game lore in detail)',
                   ),
                 ),
                 h(
@@ -6419,47 +6411,6 @@ window.__ModuleLoader__.load({
                       'Read the character file, archive index, and world chronicle on the first turn of a new session (see /lore folder)',
                     ),
                   ),
-                ),
-                h(
-                  'div',
-                  { style: { ...S.row, gap: 8, flexWrap: 'wrap' } },
-                  h(
-                    'label',
-                    {
-                      style: {
-                        ...S.row,
-                        gap: 8,
-                        cursor: loreBusy || !loreOnStart ? 'default' : 'pointer',
-                        opacity: loreOnStart ? 1 : 0.55,
-                      },
-                    },
-                    h('input', {
-                      type: 'checkbox',
-                      style: S.check,
-                      checked: loreOnStart && loreEvery > 0,
-                      disabled: loreBusy || !loreOnStart,
-                      onChange: () => toggleLoreEvery(),
-                    }),
-                    h('span', null, T('定期复习', 'Periodic review')),
-                  ),
-                  h(
-                    'select',
-                    {
-                      style: {
-                        ...S.select,
-                        flex: '0 0 auto',
-                        width: 'auto',
-                        maxWidth: 110,
-                      },
-                      value: String(loreEvery || 500),
-                      disabled: loreBusy || !loreOnStart || loreEvery === 0,
-                      onChange: (e) => commitLoreEvery(e.target.value),
-                    },
-                    ...LORE_READ_INTERVALS.map((value) =>
-                      h('option', { key: value, value: String(value) }, T(value + ' 轮', value + ' turns')),
-                    ),
-                  ),
-                  h('span', { style: S.stat }, T('读一次', 'per read')),
                 ),
               )
             : null,
