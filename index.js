@@ -15,6 +15,7 @@
 
 import fs, { promises as fsp } from 'node:fs'
 import http from 'node:http'
+import { spawn } from 'node:child_process'
 import path from 'node:path'
 import os from 'node:os'
 import { fileURLToPath } from 'node:url'
@@ -222,7 +223,7 @@ const THEME_BACKGROUND_ID = /^[A-Za-z0-9_-]{3,32}$/
 // 未分给任何角色的 NPC 卡面（密涅瓦 / 幸雨澄花）不作为背景（m118047）
 const THEME_BACKGROUND_EXCLUDED = new Set(['minerva', 'sumika', 'sumika-capsule'])
 export function normalizeThemeBackground(value) {
-  if (value === 'none' || value === 'self' || value === 'all') return value
+  if (value === 'none' || value === 'custom' || value === 'self' || value === 'all') return value
   if (typeof value !== 'string') return null
   if (THEME_LEGACY_BACKGROUNDS[value]) return THEME_LEGACY_BACKGROUNDS[value]
   if (THEME_BACKGROUND_EXCLUDED.has(value)) return null
@@ -352,6 +353,20 @@ const SPLASH_POSTER_FILE = path.join(LORE_DIR, 'assets', 'splash-poster.jpg')
 const CHARACTER_INDEX_FILE = path.join(LORE_DIR, 'assets', 'character-index.json')
 const AVATAR_DIR = path.join(PLUGIN_DIR, 'avatars')
 const AVATAR_MANIFEST_FILE = path.join(AVATAR_DIR, 'manifest.json')
+const BG_DIR = path.join(PLUGIN_DIR, 'bg')
+
+// 用系统文件管理器打开目录：三平台各走各的命令，失败由调用方兜底
+function openPath(target) {
+  const dir = path.resolve(target)
+  if (process.platform === 'win32') {
+    spawn('explorer.exe', [dir], { detached: true, stdio: 'ignore' }).unref()
+  } else if (process.platform === 'darwin') {
+    spawn('open', [dir], { detached: true, stdio: 'ignore' }).unref()
+  } else {
+    spawn('xdg-open', [dir], { detached: true, stdio: 'ignore' }).unref()
+  }
+}
+const BG_EXT_MIME = { '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp', '.gif': 'image/gif' }
 const DEFAULT_DIR = path.join(PLUGIN_DIR, 'defaults')
 const ARCHIVE_DATA_FILE = path.join(PLUGIN_DIR, 'lore', 'assets', 'Charactor', 'Charactor-Ameth.md')
 const LORE_INDEX_FILE = path.join(LORE_DIR, 'ARCHIVE-INDEX.md')
@@ -2774,6 +2789,94 @@ export function apply(ctx, config) {
                 sendJson(res, 200, statusPayload(state, sessionId || undefined))
               } catch (err) {
                 sendJson(res, 500, { error: String((err && err.message) || err) })
+              }
+            },
+          }),
+        )
+
+
+        // 打开自定义背景目录：用户在设置面板点「打开文件夹」时走这里
+        disposers.push(
+          web.register({
+            kind: 'exact',
+            path: ROUTE_PREFIX + '/bg-open',
+            handler: async (req, res) => {
+              try {
+                await fsp.mkdir(BG_DIR, { recursive: true })
+                openPath(BG_DIR)
+                res.statusCode = 200
+                res.setHeader('content-type', 'application/json; charset=utf-8')
+                res.end(JSON.stringify({ ok: true, dir: BG_DIR }))
+              } catch (err) {
+                res.statusCode = 500
+                res.setHeader('content-type', 'application/json; charset=utf-8')
+                res.end(JSON.stringify({ error: String((err && err.message) || err) }))
+              }
+            },
+          }),
+        )
+
+        disposers.push(
+          web.register({
+            kind: 'exact',
+            path: ROUTE_PREFIX + '/bg-list',
+            handler: async (req, res) => {
+              try {
+                let names = []
+                try { names = await fsp.readdir(BG_DIR) } catch {}
+                const listed = names
+                  .filter((name) => {
+                    const ext = path.extname(name).toLowerCase()
+                    return Object.hasOwn(BG_EXT_MIME, ext) && !/[\\/\x00]/.test(name)
+                  })
+                  .sort()
+                res.statusCode = 200
+                res.setHeader('content-type', 'application/json; charset=utf-8')
+                res.setHeader('cache-control', 'no-store')
+                res.end(JSON.stringify({ names: listed }))
+              } catch {
+                res.statusCode = 200
+                res.setHeader('content-type', 'application/json; charset=utf-8')
+                res.end(JSON.stringify({ names: [] }))
+              }
+            },
+          }),
+        )
+
+        disposers.push(
+          web.register({
+            kind: 'exact',
+            path: ROUTE_PREFIX + '/bg',
+            handler: async (req, res) => {
+              try {
+                const url = new URL(req.url || '', 'http://localhost')
+                const id = url.searchParams.get('id') || ''
+                if (!id || id.length > 128 || /[\\/\x00]/.test(id)) {
+                  res.statusCode = 400
+                  res.end('bad id')
+                  return
+                }
+                const ext = path.extname(id).toLowerCase()
+                const contentType = BG_EXT_MIME[ext]
+                if (!contentType) {
+                  res.statusCode = 400
+                  res.end('bad id')
+                  return
+                }
+                const file = path.join(BG_DIR, id)
+                if (!file.startsWith(BG_DIR + path.sep)) {
+                  res.statusCode = 400
+                  res.end('bad id')
+                  return
+                }
+                const buffer = await fsp.readFile(file)
+                res.statusCode = 200
+                res.setHeader('content-type', contentType)
+                res.setHeader('cache-control', 'public, max-age=3600')
+                res.end(buffer)
+              } catch {
+                res.statusCode = 404
+                res.end('not found')
               }
             },
           }),

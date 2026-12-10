@@ -1483,6 +1483,7 @@ window.__ModuleLoader__.load({
       return out
     })()
     const THEME_BACKGROUND_NONE = { id: 'none', zh: '无', en: 'None' }
+    const THEME_BACKGROUND_CUSTOM = { id: 'custom', zh: '自定义随机', en: 'Custom random' }
     const THEME_BACKGROUND_SELF = { id: 'self', zh: '所选角色随机', en: 'Selected character' }
     const THEME_BACKGROUND_ALL = { id: 'all', zh: '全角色随机', en: 'All random' }
     const THEME_GALLERY_IDS = new Set(
@@ -1532,7 +1533,7 @@ window.__ModuleLoader__.load({
     }
 
     function normalizeThemeBackground(value) {
-      if (value === 'none' || value === 'self' || value === 'all') return value
+      if (value === 'none' || value === 'custom' || value === 'self' || value === 'all') return value
       if (typeof value !== 'string') return null
       if (THEME_LEGACY_BACKGROUNDS[value]) return THEME_LEGACY_BACKGROUNDS[value]
       if (/^[A-Za-z0-9_-]{3,32}$/.test(value)) return value
@@ -1545,6 +1546,10 @@ window.__ModuleLoader__.load({
 
     function galleryUrl(id) {
       return API + '/gallery?id=' + encodeURIComponent(id)
+    }
+
+    function customBgUrl(name) {
+      return API + '/bg?id=' + encodeURIComponent(name)
     }
 
     // 头像和背景图同一套取法：素材由服务端按 icon 发，前端不缓存路径。
@@ -2130,6 +2135,7 @@ window.__ModuleLoader__.load({
       allForms: {},
       allLoading: false,
       bgHost: null,
+      customBgState: null,
       layers: null,
       activeLayer: 0,
       currentImage: '',
@@ -2292,7 +2298,8 @@ window.__ModuleLoader__.load({
         const nextIndex = this.currentImage ? 1 - this.activeLayer : 0
         const next = this.layers[nextIndex]
         const prev = this.layers[1 - nextIndex]
-        const url = 'url("' + galleryUrl(id) + '")'
+        const isCustomBg = this.config && this.config.background === 'custom'
+        const url = 'url("' + (isCustomBg ? customBgUrl(id) : galleryUrl(id)) + '")'
         if (!this.currentImage) {
           next.style.transition = 'none'
           prev.style.transition = 'none'
@@ -2420,6 +2427,25 @@ window.__ModuleLoader__.load({
         }
       },
 
+
+      // force 为真时跳过 30 秒节流：用户在设置面板点「读取刷新」要立刻看到新图
+      loadCustomBackgrounds(force) {
+        const now = Date.now()
+        if (!force && this.customBgState && now - this.customBgState.at < 30000) return Promise.resolve(this.customBgState.names || [])
+        this.customBgState = { at: now, names: [] }
+        return callJson(API + '/bg-list', { cache: 'no-store' })
+          .then((data) => {
+            const names = data && Array.isArray(data.names) ? data.names.filter((name) => typeof name === 'string' && name.length > 0 && name.length <= 128 && !/[\\/\x00]/.test(name)) : []
+            this.customBgState = { at: Date.now(), names }
+            if (this.config && this.config.enabled && this.config.background === 'custom') this.paint()
+            return names
+          })
+          .catch(() => {
+            this.customBgState = { at: Date.now(), names: [] }
+            return []
+          })
+      },
+
       loadAllGallery() {
         if (this.allGallery.length || this.allLoading) return
         this.allLoading = true
@@ -2470,7 +2496,7 @@ window.__ModuleLoader__.load({
 
       rotationImage(kind, list) {
         const seconds = this.config && this.config.rotationSeconds ? this.config.rotationSeconds : 30
-        const source = kind === 'all' ? 'all' : this.themeGalleryCharacter()
+        const source = kind === 'all' ? 'all' : kind === 'custom' ? 'custom' : this.themeGalleryCharacter()
         const key = source + '|' + kind + '|' + seconds + '|' + list.map((item) => item.id).join(',')
         if (this.rotationKey !== key) {
           this.stopRotation()
@@ -2544,7 +2570,10 @@ window.__ModuleLoader__.load({
         const alpha = config.surfaceOpacity / 100
         const background = normalizeThemeBackground(config.background) || 'none'
         let image = null
-        if (background === 'self' || background === 'all') {
+        if (background === 'custom') {
+          this.loadCustomBackgrounds()
+          image = this.rotationImage('custom', this.customBgState && this.customBgState.names ? this.customBgState.names.map((name) => ({ id: name })) : [])
+        } else if (background === 'self' || background === 'all') {
           image = this.rotationImage(background, this.rotationGallery(background))
         } else {
           this.stopRotation()
@@ -4888,6 +4917,40 @@ window.__ModuleLoader__.load({
         [themeDraft, activeCharacter],
       )
 
+      // 打开插件 bg 目录：让用户直接往里拖图片
+      const openBgFolder = React.useCallback(async () => {
+        if (busy === 'bg') return
+        setError(null)
+        setNote(null)
+        try {
+          await callJson(API + '/bg-open', { method: 'POST' })
+        } catch (err) {
+          setError(T('打开文件夹失败：' + err.message, 'Open folder failed: ' + err.message))
+        }
+      }, [busy])
+
+      // 重读 bg 目录：绕过 30 秒节流，换完图片不用重启插件
+      const reloadBgFiles = React.useCallback(async () => {
+        if (busy === 'bg') return
+        setBusy('bg')
+        setError(null)
+        setNote(null)
+        try {
+          const names = await Theme.loadCustomBackgrounds(true)
+          const count = Array.isArray(names) ? names.length : 0
+          if (themeDraft.background === 'custom') Theme.paint()
+          setNote(
+            count
+              ? T('已重读背景：' + count + ' 张', 'Reloaded backgrounds: ' + count)
+              : T('bg 文件夹里还没有图片（支持 png / jpg / jpeg / webp / gif）', 'No images in the bg folder (png / jpg / jpeg / webp / gif)'),
+          )
+        } catch (err) {
+          setError(T('重读失败：' + err.message, 'Reload failed: ' + err.message))
+        } finally {
+          setBusy('')
+        }
+      }, [busy, themeDraft.background])
+
       const enabled = !!(status && status.enabled)
       const asYuuki = !!(status && status.asYuuki)
       const commitName = React.useCallback(() => {
@@ -5045,6 +5108,7 @@ window.__ModuleLoader__.load({
         (typeof document !== 'undefined' && document.documentElement.getAttribute('data-pcr-theme')) || 'dark'
       const backgroundOptions = [
         THEME_BACKGROUND_NONE,
+        { ...THEME_BACKGROUND_CUSTOM, previewId: null },
         { ...THEME_BACKGROUND_SELF, previewId: currentGallery[0] ? currentGallery[0].id : null },
         { ...THEME_BACKGROUND_ALL, previewId: THEME_ALL_GALLERY.length ? THEME_ALL_GALLERY[Math.floor(THEME_ALL_GALLERY.length / 2)].id : null },
         ...currentGallery,
@@ -5441,22 +5505,21 @@ window.__ModuleLoader__.load({
                   themeDraft.background === item.id,
                   'bg-' + item.id,
                   T(item.zh, item.en),
-                  item.id === 'none' || !thumb ? null : galleryUrl(thumb),
+                  item.id === 'none' || !thumb ? null : item.id === 'custom' ? customBgUrl(thumb) : galleryUrl(thumb),
                   () => updateTheme({ background: item.id }),
                 )
               }),
             ),
           ),
-          themeDraft.background === 'self' || themeDraft.background === 'all'
+          themeDraft.background === 'custom' || themeDraft.background === 'self' || themeDraft.background === 'all'
             ? h(
                 'div',
                 {
                   style: {
                     ...S.themeGroup,
-                    flexDirection: 'row',
-                    flexWrap: 'wrap',
-                    alignItems: 'center',
-                    gap: 16,
+                    flexDirection: 'column',
+                    alignItems: 'stretch',
+                    gap: 8,
                   },
                 },
                 h(
@@ -5484,6 +5547,52 @@ window.__ModuleLoader__.load({
                       const label = THEME_ROTATION_LABELS[seconds] || [seconds + ' 秒', seconds + 's']
                       return h('option', { key: seconds, value: seconds }, T(label[0], label[1]))
                     }),
+                  ),
+                ),
+                h(
+                  'div',
+                  {
+                    style: {
+                      ...S.themeGroup,
+                      borderTop: 'none',
+                      paddingTop: 0,
+                      gap: 6,
+                      display: themeDraft.background === 'custom' ? 'flex' : 'none',
+                    },
+                  },
+                  h(
+                    'div',
+                    { style: { ...S.themeRow, flexWrap: 'nowrap' } },
+                    h(
+                      'span',
+                      { style: { ...S.label, minWidth: 58, whiteSpace: 'nowrap' } },
+                      T('背景文件夹', 'Background folder'),
+                    ),
+                    h(
+                      'button',
+                      {
+                        type: 'button',
+                        style: { ...S.tab(false), display: 'inline-flex', alignItems: 'center', gap: 6, height: 24 },
+                        disabled: busy === 'bg',
+                        onClick: () => { void openBgFolder() },
+                      },
+                      T('打开文件夹', 'Open folder'),
+                    ),
+                    h(
+                      'button',
+                      {
+                        type: 'button',
+                        style: { ...S.tab(false), display: 'inline-flex', alignItems: 'center', gap: 6, height: 24 },
+                        disabled: busy === 'bg',
+                        onClick: () => { void reloadBgFiles() },
+                      },
+                      busy === 'bg' ? T('读取中…', 'Reading…') : T('读取刷新', 'Reload'),
+                    ),
+                  ),
+                  h(
+                    'span',
+                    { style: { fontSize: 12, color: 'var(--dsw-alias-label-secondary)', lineHeight: '18px' } },
+                    T('仅支持 .png .jpg .jpeg .webp .gif', 'Only .png .jpg .jpeg .webp .gif are supported'),
                   ),
                 ),
                 themeDraft.background === 'all'
