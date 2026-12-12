@@ -64,6 +64,22 @@ function log(line) {
   try { console.log(text) } catch {}
 }
 
+// Electron 的 setAlwaysOnTop 在这套透明无框窗上不生效（44.x），直接走 Win32。
+function forceWin32Topmost() {
+  if (process.platform !== 'win32' || !win || win.isDestroyed()) return
+  try {
+    const handle = win.getNativeWindowHandle()
+    const hwnd = handle.length >= 8 ? handle.readBigInt64LE(0).toString() : handle.readInt32LE(0).toString()
+    const child = spawn('powershell.exe', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-WindowStyle', 'Hidden', '-File', path.join(__dirname, 'topmost.ps1'), hwnd], { stdio: ['ignore', 'pipe', 'pipe'] })
+    let out = '', err = ''
+    if (child.stdout) child.stdout.on('data', (d) => { out += String(d) })
+    if (child.stderr) child.stderr.on('data', (d) => { err += String(d) })
+    log('win32 topmost hwnd=' + hwnd + ' len=' + handle.length + ' child=' + child.pid)
+    child.on('error', (e) => log('win32 spawn err ' + (e && e.message)))
+    child.on('exit', (code) => log('win32 exit=' + code + ' out=[' + out.trim() + '] err=[' + err.trim() + ']'))
+  } catch (e) { log('win32 topmost err ' + (e && e.message)) }
+}
+
 function isAlive(pid) {
   if (!pid) return true
   try {
@@ -473,6 +489,10 @@ function createWindow() {
   win.once('ready-to-show', () => {
     if (!win) return
     try { win.showInactive() } catch { try { win.show() } catch {} }
+    // 置顶要在 show 之后补：createWindow 里 show:false 时设的 alwaysOnTop 在 Windows 上不保留，
+    // moveTop() 只做一次性 Z 序提升，切窗后照样掉到底下。
+    forceWin32Topmost()
+    setTimeout(forceWin32Topmost, 300)
     postJson('/ameth-external/ready', { window: win.getBounds(), electron: ELECTRON_VERSION })
     try { win.moveTop() } catch {}
   })
