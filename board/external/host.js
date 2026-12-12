@@ -114,15 +114,17 @@ export function createExternalHost(opts) {
   }
 
   function electronBinary() {
-    const name = process.platform === 'win32' ? 'electron.exe' : 'electron'
-    const candidates = [
-      process.env.PCR_CHARACTER_ELECTRON,
-      path.join(stateDir, 'electron', name),
-      path.join(stateDir, 'electron', 'electron-v' + ELECTRON_VERSION + '-win32-x64', name),
-      path.join(stateDir, '_electron_mirror', 'electron', name),
-      path.join(stateDir, '_electron', name),
-    ].filter(Boolean)
-    for (const candidate of candidates) {
+    const names = process.platform === 'win32' ? ['PCR外部看板.exe', 'electron.exe'] : ['electron']
+    const candidates = [process.env.PCR_CHARACTER_ELECTRON]
+    for (const name of names) {
+      candidates.push(
+        path.join(stateDir, 'electron', name),
+        path.join(stateDir, 'electron', 'electron-v' + ELECTRON_VERSION + '-win32-x64', name),
+        path.join(stateDir, '_electron_mirror', 'electron', name),
+        path.join(stateDir, '_electron', name),
+      )
+    }
+    for (const candidate of candidates.filter(Boolean)) {
       try {
         if (fs.statSync(candidate).isFile()) return candidate
       } catch {}
@@ -148,6 +150,12 @@ export function createExternalHost(opts) {
       palettes: readPalettes(),
       updatedAt: raw && Number(raw.updatedAt) || 0,
     }
+  }
+
+  // 心跳只回 keys：/status 的常驻轮询不能每 400ms 把 palettes/panel 几百 KB 重读重发。
+  function readKeysOnly() {
+    const raw = readJson(stateFile, null)
+    return normalizeKeys(raw && raw.keys)
   }
 
   function writeState(next) {
@@ -224,6 +232,19 @@ export function createExternalHost(opts) {
       previewRequest,
       electron: electronBinary(),
       version: ELECTRON_VERSION,
+    }
+  }
+
+  // 给常驻轮询用的轻量状态：不带 palettes/panel，避免每次几百 KB。
+  function statusLight() {
+    return {
+      ok: true,
+      running,
+      ready: running && ready,
+      state: { keys: readKeysOnly() },
+      settingsRequest,
+      error: lastError,
+      exit: lastExit,
     }
   }
 
@@ -457,7 +478,11 @@ export function createExternalHost(opts) {
           const body = await readBody(req)
           if (body && Array.isArray(body.palettes)) writePalettes(body.palettes)
         }
-        send(200, status())
+        let light = false
+        if (req.method === 'GET' || req.method === 'HEAD') {
+          try { light = new URL(req.url || '/', 'http://127.0.0.1').searchParams.get('light') === '1' } catch {}
+        }
+        send(200, light ? statusLight() : status())
         return true
       }
       if (pathname === '/ameth-external/state') {
@@ -693,7 +718,7 @@ export function createExternalHost(opts) {
       '<head>',
       '<meta charset="utf-8">',
       '<meta name="viewport" content="width=device-width,initial-scale=1">',
-      '<title>PCR Character</title>',
+      '<title>PCR外部看板</title>',
       '<style>',
       'html,body{margin:0;padding:0;width:100%;height:100%;overflow:hidden;background:transparent;}',
       '#ameth-external-root{position:fixed;inset:0;}',

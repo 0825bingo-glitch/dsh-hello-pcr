@@ -872,29 +872,6 @@ var QUESTION_WAIT_TEXT = '想听你的选择';
     var setSwitchHover = switchHoverState[1];
     var switchBtnHoverRef = React.useRef(false);
     var switchHideTimerRef = React.useRef(0);
-    // 外部窗口第三颗按钮跟着 DSH 主窗走：正常显示且在最前面时是设置，最小化/隐藏/被其他窗口盖住时是「打开DSH」。
-    var dshStateTag = React.useState('unknown');
-    var dshState = dshStateTag[0];
-    var setDshState = dshStateTag[1];
-    React.useEffect(function () {
-      if (!external || typeof window === 'undefined') return undefined;
-      var api = window.amethExternal;
-      if (!api) return undefined;
-      var off = null;
-      try {
-        if (typeof api.onDshState === 'function') {
-          off = api.onDshState(function (next) { if (next) setDshState(String(next)); });
-        }
-      } catch (e) {}
-      try {
-        if (typeof api.getDshState === 'function') {
-          api.getDshState().then(function (next) { if (next) setDshState(String(next)); }).catch(function () {});
-        }
-      } catch (e) {}
-      return function () {
-        if (typeof off === 'function') { try { off(); } catch (e) {} }
-      };
-    }, [external]);
     // 记下按钮栏上一次的矩形：鼠标移开后余额卡还要停在原位。
     var railGeomRef = React.useRef(null);
     // 小人模式悬浮余额卡：只在刚移上人物时冒 2 秒，不跟着按钮常驻。
@@ -3562,18 +3539,6 @@ var QUESTION_WAIT_TEXT = '想听你的选择';
       setLedgerOpen(true);
     }
 
-    // 外部模式的设置位：把 DSH 主窗口从后台/最小化拉回来。
-    // 按钮已暂时收起（改由设置按钮负责唤回），函数留着以备恢复。
-    function openDshFromButton(e) {
-      if (e && e.stopPropagation) e.stopPropagation();
-      switchBtnHoverRef.current = false;
-      setSwitchHover(false);
-      setTip(null);
-      if (window.amethExternal && typeof window.amethExternal.openDsh === 'function') {
-        try { window.amethExternal.openDsh(); } catch (err) {}
-      }
-    }
-
     // 设置按钮：只打开宿主已有的 Settings 面板，并定位到本插件的 section。
     function openSettingsFromButton(e) {
       if (e && e.stopPropagation) e.stopPropagation();
@@ -3849,7 +3814,6 @@ var QUESTION_WAIT_TEXT = '想听你的选择';
           'data-ameth-unit-picker': opts.unitPicker ? '1' : undefined,
           'data-ameth-ledger': opts.ledger ? '1' : undefined,
           'data-ameth-settings': opts.settings ? '1' : undefined,
-          'data-ameth-open-dsh': opts.openDsh ? '1' : undefined,
           'data-ameth-random-unit': opts.randomUnit ? '1' : undefined,
           'data-ameth-action': opts.action ? '1' : undefined,
           'data-ameth-size-step': opts.step == null ? undefined : String(opts.step),
@@ -5871,7 +5835,7 @@ var QUESTION_WAIT_TEXT = '想听你的选择';
       var timer = 0;
       var interval = external ? 400 : 2000;
       function check() {
-        fetchJSON('/ameth-external/status').then(function (status) {
+        fetchJSON('/ameth-external/status?light=1').then(function (status) {
           if (stopped) return;
           var request = status && Number(status.settingsRequest) || 0;
           if (request > 0 && request !== settingsRequestRef.current) {

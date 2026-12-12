@@ -1,7 +1,7 @@
 'use strict'
 
 const { app, BrowserWindow, ipcMain, screen } = require('electron')
-const { execFile, spawn } = require('node:child_process')
+const { spawn } = require('node:child_process')
 const fs = require('node:fs')
 const path = require('node:path')
 const http = require('node:http')
@@ -9,10 +9,10 @@ const http = require('node:http')
 const ELECTRON_VERSION = '44.7.0'
 
 // 不能和 DSH 共用 userData：Chromium 的单实例锁与缓存会打架。
-app.setName('PCR Character External')
+app.setName('PCR外部看板')
 try {
   const isolatedUserData = process.env.PCR_EXTERNAL_USER_DATA
-  app.setPath('userData', isolatedUserData || path.join(process.env.APPDATA || app.getPath('appData'), 'PCR-Character-External'))
+  app.setPath('userData', isolatedUserData || path.join(process.env.APPDATA || app.getPath('appData'), 'PCR外部看板'))
 } catch {}
 
 app.commandLine.appendSwitch('disable-backgrounding-occluded-windows')
@@ -54,12 +54,6 @@ let probeAt = 0
 let hitTimer = null
 // 页面会上报人物非透明区域在舞台里的比例；窗口夹取按它算，保证人物完整可见。
 let contentBox = null
-const focusNative = path.join(__dirname, 'focus-dsh.exe')
-let focusServer = null
-let focusServerBuf = ''
-let focusPending = null
-let dshState = 'unknown'
-let dshStatePending = false
 const DIAG = process.env.PCR_EXTERNAL_DIAG === '1'
 
 function log(line) {
@@ -231,145 +225,13 @@ function postJson(pathname, body) {
   })
 }
 
-// 「打开 DSH」：从 helper 的父进程往上找带主窗口的进程，把宿主窗口恢复并置前。
-function runFocus(command, args, timeout) {
-  return new Promise((resolve) => {
-    const started = Date.now()
-    execFile(command, args, { windowsHide: true, timeout }, (err, stdout) => {
-      const ms = Date.now() - started
-      if (err) {
-        log('focus-dsh failed ' + ms + 'ms ' + (err.message || err) + ' ' + String(stdout || '').trim())
-        resolve({ ok: false })
-        return
-      }
-      log('focus-dsh ok ' + ms + 'ms')
-      resolve({ ok: true })
-    })
-  })
-}
 
-function finishFocusPending(result) {
-  const pending = focusPending
-  focusPending = null
-  if (!pending) return
-  if (pending.timer) clearTimeout(pending.timer)
-  pending.resolve(Object.assign({}, result, { ms: Date.now() - pending.started }))
-}
 
-// 只有主窗正常显示且在最前面才算 open；最小化/隐藏/被其他窗口盖住时外部窗口要保留「打开DSH」按钮。
-function publishDshState(next) {
-  const value = String(next || '').trim()
-  if (!value || value === dshState) return
-  dshState = value
-  log('dsh state ' + dshState)
-  if (win && !win.isDestroyed()) {
-    try { win.webContents.send('external:dsh-state', dshState) } catch {}
-  }
-}
 
-function requestDshState() {
-  if (!focusServer || dshStatePending) return
-  dshStatePending = true
-  try {
-    focusServer.stdin.write('state\n')
-  } catch {
-    dshStatePending = false
-  }
-}
 
-function stopFocusServer() {
-  const child = focusServer
-  focusServer = null
-  dshStatePending = false
-  if (focusPending) finishFocusPending({ ok: false, handled: false })
-  if (!child) return
-  try { child.stdin.write('quit\n') } catch {}
-  const timer = setTimeout(() => {
-    try { child.kill() } catch {}
-  }, 400)
-  if (timer && typeof timer.unref === 'function') timer.unref()
-}
 
-// 长驻模式把 CLR 启动和进程创建成本挪到外部窗口打开时，点击「打开DSH」只走管道。
-function startFocusServer() {
-  if (focusServer || !parentPid || !fs.existsSync(focusNative)) return
-  let child
-  try {
-    child = spawn(focusNative, ['--serve', String(parentPid)], {
-      windowsHide: true,
-      stdio: ['pipe', 'pipe', 'ignore'],
-    })
-  } catch (err) {
-    log('focus server spawn failed ' + (err && err.message || err))
-    return
-  }
-  focusServer = child
-  focusServerBuf = ''
-  child.stdout.setEncoding('utf8')
-  child.stdout.on('data', (chunk) => {
-    focusServerBuf += chunk
-    let index
-    while ((index = focusServerBuf.indexOf('\n')) >= 0) {
-      const line = focusServerBuf.slice(0, index).trim()
-      focusServerBuf = focusServerBuf.slice(index + 1)
-      if (line === 'ready') {
-        log('focus server ready')
-        requestDshState()
-        continue
-      }
-      if (line.indexOf('state ') === 0) {
-        dshStatePending = false
-        publishDshState(line.slice(6))
-        continue
-      }
-      if (!focusPending) continue
-      if (line === 'focused' || line === 'not-found' || line === 'focus-unconfirmed') {
-        finishFocusPending({ ok: line === 'focused', handled: true, line: line })
-      }
-    }
-  })
-  child.on('error', (err) => {
-    log('focus server error ' + (err && err.message || err))
-  })
-  child.on('exit', (code, signal) => {
-    if (focusServer === child) focusServer = null
-    dshStatePending = false
-    if (focusPending) finishFocusPending({ ok: false, handled: false })
-    log('focus server exit ' + code + ' ' + (signal || ''))
-  })
-}
 
-function focusViaServer() {
-  if (!focusServer) {
-    startFocusServer()
-    return Promise.resolve({ ok: false, handled: false })
-  }
-  if (focusPending) return Promise.resolve({ ok: false, handled: false })
-  return new Promise((resolve) => {
-    const started = Date.now()
-    const timer = setTimeout(() => {
-      if (!focusPending) return
-      finishFocusPending({ ok: false, handled: false })
-      log('focus server timeout')
-    }, 1200)
-    focusPending = { timer: timer, started: started, resolve: resolve }
-    try {
-      focusServer.stdin.write('focus\n')
-    } catch (err) {
-      finishFocusPending({ ok: false, handled: false })
-    }
-  })
-}
 
-function runPowerShellFocus() {
-  return runFocus('powershell.exe', [
-    '-NoProfile',
-    '-NonInteractive',
-    '-ExecutionPolicy', 'Bypass',
-    '-File', path.join(__dirname, 'focus-dsh.ps1'),
-    String(parentPid),
-  ], 6000)
-}
 
 // 托盘恢复走的是 DSH 自己的 focusPrimaryWindow()；外部强行 ShowWindow 对着已隐藏的
 // 窗口有时只捞到 Chromium 的辅助窗，看起来就是「弹了个死界面」。窗口不在前台时改为
@@ -390,7 +252,7 @@ function launchDshWindow() {
       })
       child.unref()
       log('launch dsh ' + dshExe)
-      setTimeout(() => { publishDshState('open'); settle({ ok: true, launched: true }) }, 900)
+      setTimeout(() => { settle({ ok: true, launched: true }) }, 900)
     } catch (err) {
       log('launch dsh threw ' + (err && err.message || err))
       settle({ ok: false, error: 'launch-failed' })
@@ -398,47 +260,7 @@ function launchDshWindow() {
   })
 }
 
-function focusDshWindow() {
-  if (!parentPid) return Promise.resolve({ ok: false, error: 'no-parent' })
-  const relaunch = (previous) => launchDshWindow().then((launched) => {
-    if (launched.ok) return launched
-    log('launch dsh unavailable (' + (launched.error || '') + '), fallback to focus')
-    return focusWindowDirect()
-  })
-  if (dshState !== 'open') return relaunch(null)
-  // 状态可能过时（窗口其实已经隐藏，只是 helper 没报），先试原生聚焦；
-  // 聚焦没确认成功就再拉一次 DSH，让单实例锁把主窗恢复出来。
-  return focusWindowDirect().then((result) => {
-    if (result && result.ok) return result
-    log('focus unconfirmed (' + (result && (result.line || result.error || '')) + '), relaunch dsh')
-    return relaunch(result)
-  })
-}
 
-function focusWindowDirect() {
-  if (!parentPid) return Promise.resolve({ ok: false, error: 'no-parent' })
-  // 优先用随插件编译好的原生小程序：PowerShell 冷启动 + Add-Type 每次要 2 秒左右。
-  if (fs.existsSync(focusNative)) {
-    const retryNative = () => runFocus(focusNative, [String(parentPid)], 3000).then((once) => {
-      if (once.ok) { publishDshState('open'); return once }
-      log('focus-dsh native fallback to powershell')
-      return runPowerShellFocus().then((fallback) => {
-        if (fallback.ok) publishDshState('open')
-        return fallback
-      })
-    })
-    return focusViaServer().then((result) => {
-      if (result.handled) {
-        log('focus-dsh ' + (result.ok ? 'ok' : 'failed') + ' ' + result.ms + 'ms server')
-        if (result.ok) { publishDshState('open'); return result }
-        // 第一次聚焦可能撞上 DSH 正在隐藏/恢复的瞬间；立刻用原生 helper 再试一次。
-        return retryNative()
-      }
-      return retryNative()
-    })
-  }
-  return runPowerShellFocus()
-}
 
 function setInteractive(on) {
   const next = !!on
@@ -551,8 +373,6 @@ function armProbe() {
   if (hitTimer || !win) return
   probeKey = ''
   probeAt = 0
-  // 鼠标进窗顺手问一次 DSH 状态：既不需要常驻轮询，又能保证点击按钮前状态是新鲜的。
-  requestDshState()
   probeHit().catch(() => {})
   hitTimer = setInterval(() => { probeHit().catch(() => {}) }, 100)
   if (hitTimer && typeof hitTimer.unref === 'function') hitTimer.unref()
@@ -567,6 +387,7 @@ ipcMain.on('external:mouse-inside', () => { armProbe() })
 function createWindow() {
   const bounds = initialBounds()
   win = new BrowserWindow({
+    title: 'PCR外部看板',
     x: bounds.x,
     y: bounds.y,
     width: bounds.width,
@@ -653,7 +474,6 @@ function createWindow() {
     if (!win) return
     try { win.showInactive() } catch { try { win.show() } catch {} }
     postJson('/ameth-external/ready', { window: win.getBounds(), electron: ELECTRON_VERSION })
-    try { win.webContents.send('external:dsh-state', dshState) } catch {}
     try { win.moveTop() } catch {}
   })
 
@@ -686,13 +506,9 @@ ipcMain.on('external:content-box', (event, box) => {
   probeKey = ''
   snapBottom()
 })
-ipcMain.handle('external:open-dsh', () => focusDshWindow())
-ipcMain.handle('external:get-dsh-state', () => dshState)
 // 外部窗里的「设置」：先把请求记到 host，再去把 DSH 主窗拉回来（单实例锁交给 DSH 自己的
 // show()+focus()）。顺序不能反：先拉窗的话要等 launchDshWindow 里那句 900ms 定时器
 // 才发请求，面板就整整慢一拍；先置位计数器，DSH 页一挂载读到它就直接开面板。
-// 直接 ShowWindow 一个已隐藏的窗口有时只捞到 Chromium 辅助窗，弹出来就是死界面，
-// 所以拉窗仍然走 launch / focus 这条老路。
 ipcMain.handle('external:open-settings', async () => {
   const postSettings = async () => {
     try {
@@ -708,12 +524,6 @@ ipcMain.handle('external:open-settings', async () => {
     const launched = await launchDshWindow()
     focused = !!(launched && launched.ok)
   } catch {}
-  if (!focused) {
-    try {
-      const result = await focusDshWindow()
-      focused = !!(result && result.ok)
-    } catch {}
-  }
   // 第一次发的时候 host 可能还没起来（DSH 整个进程不在），窗口起来后补发一次。
   if (!response) response = await postSettings()
   return { ok: !!(response && response.status === 200), focused, status: (response && response.status) || 0 }
@@ -809,15 +619,11 @@ if (!app.requestSingleInstanceLock()) {
   app.on('window-all-closed', () => app.quit())
   app.on('before-quit', () => {
     quitting = true
-    stopFocusServer()
     stopDrag()
     saveBounds()
   })
   app.whenReady().then(() => {
-    startFocusServer()
     createWindow()
-    // 状态由 focus-dsh 在窗口事件里主动推；这里只问一次拿初始值，不再每 1.5 秒轮询。
-    requestDshState()
     if (parentPid) {
       const timer = setInterval(() => {
         if (!isAlive(parentPid)) {

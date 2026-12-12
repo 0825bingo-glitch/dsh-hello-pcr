@@ -763,6 +763,33 @@ window.__ModuleLoader__.load({
         fontWeight: on ? 600 : 400,
         cursor: 'pointer',
       }),
+      segBar: {
+        display: 'flex',
+        flexWrap: 'wrap',
+        gap: 6,
+        marginTop: 6,
+      },
+      segTab: (on) => ({
+        flex: '0 0 auto',
+        padding: '4px 11px',
+        borderRadius: 7,
+        border: '1px solid ' + (on
+          ? 'color-mix(in srgb, var(--dsw-alias-state-business-primary) 34%, transparent)'
+          : 'transparent'),
+        background: on
+          ? 'color-mix(in srgb, var(--dsw-alias-state-business-primary) 14%, transparent)'
+          : 'transparent',
+        color: on
+          ? 'color-mix(in srgb, var(--dsw-alias-state-business-primary) 62%, var(--dsw-alias-label-primary))'
+          : 'var(--dsw-alias-label-secondary)',
+        fontSize: 11.5,
+        fontWeight: on ? 600 : 400,
+        fontFamily: 'inherit',
+        lineHeight: '17px',
+        whiteSpace: 'nowrap',
+        cursor: 'pointer',
+        transition: 'background 120ms ease, border-color 120ms ease, color 120ms ease',
+      }),
       badge: (on) => ({
         display: 'inline-block',
         padding: '1px 8px',
@@ -953,6 +980,13 @@ window.__ModuleLoader__.load({
           ? item.lightHex || item.swatch
           : item.darkHex || item.swatch
         : item.swatch
+    const THEME_TEXT_AREAS = [
+      { key: 'textColorSidebar', colorKey: 'textColorSidebarColor', zh: '左侧菜单适用', en: 'Apply to sidebar', tabZh: '左侧菜单', tabEn: 'Sidebar' },
+      { key: 'textColorUser', colorKey: 'textColorUserColor', zh: '自己消息适用', en: 'Apply to your own messages', tabZh: '自己消息', tabEn: 'Your messages' },
+      { key: 'textColorChrome', colorKey: 'textColorChromeColor', zh: '助手消息适用', en: 'Apply to assistant messages', tabZh: '助手消息', tabEn: 'Assistant messages' },
+      { key: 'textColorPlate', colorKey: 'textColorPlateColor', zh: '会话窗顶/底栏适用', en: 'Apply to session header and footer', tabZh: '会话窗顶/底栏', tabEn: 'Session header/footer' },
+    ]
+    const THEME_TEXT_AREA_COLOR_KEYS = THEME_TEXT_AREAS.map((area) => area.colorKey)
     const CHARACTER_JP_NAMES = {
       ameth: 'アメス',
       tia: 'ティア',
@@ -982,6 +1016,10 @@ window.__ModuleLoader__.load({
       textColorUser: true,
       textColorChrome: true,
       textColorPlate: true,
+      textColorSidebarColor: 'inherit',
+      textColorUserColor: 'inherit',
+      textColorChromeColor: 'inherit',
+      textColorPlateColor: 'inherit',
       assistantBubble: true,
       userAvatar: true,
       assistantAvatar: true,
@@ -1599,6 +1637,14 @@ window.__ModuleLoader__.load({
       }
       if (THEME_TEXT_COLORS.some((item) => item.id === raw.textColor)) out.textColor = raw.textColor
       for (const k of ['textColorSidebar','textColorUser','textColorChrome','textColorPlate']) if (typeof raw[k] === 'boolean') out[k] = raw[k]
+      for (const k of THEME_TEXT_AREA_COLOR_KEYS) {
+        const v = raw[k]
+        if (v === 'inherit' || v === 'default' || THEME_TEXT_COLORS.some((item) => item.id === v)) out[k] = v
+      }
+      // 旧版的「适用」开关：关掉就等于系统默认，迁移成色卡里的「默认」。
+      for (const area of THEME_TEXT_AREAS) {
+        if (raw[area.key] === false && (!raw[area.colorKey] || raw[area.colorKey] === 'inherit')) out[area.colorKey] = 'default'
+      }
       if (typeof raw.headerPanel === 'boolean') out.headerPanel = raw.headerPanel
       if (typeof raw.dockPlate === 'boolean') out.dockPlate = raw.dockPlate
       if (typeof raw.assistantBubble === 'boolean') out.assistantBubble = raw.assistantBubble
@@ -1781,6 +1827,7 @@ window.__ModuleLoader__.load({
       // The text color only paints the two areas that have a switch. Agent
       // messages and the rest of the chrome keep the palette's own colors.
       ':root[data-pcr-theme][data-pcr-text-custom]:not([data-pcr-tx-noside]) [class*="sidebarCol"] {',
+      '  --pcr-text-color: var(--pcr-text-color-side);',
       '  --dsw-alias-label-primary: var(--pcr-text-color);',
       '  --dsw-alias-label-secondary: color-mix(in srgb, var(--pcr-text-color) 76%, var(--pcr-base));',
       '  --dsw-alias-label-tertiary: color-mix(in srgb, var(--pcr-text-color) 58%, var(--pcr-base));',
@@ -1792,6 +1839,7 @@ window.__ModuleLoader__.load({
       '  --dsw-alias-label-deep-diving-shimmer: color-mix(in srgb, var(--pcr-text-color) 58%, var(--pcr-base));',
       '}',
       ':root[data-pcr-theme][data-pcr-text-custom]:not([data-pcr-tx-nouser]) [data-message-bubble] {',
+      '  --pcr-text-color: var(--pcr-text-color-user);',
       '  --dsw-alias-label-primary: var(--pcr-text-color);',
       '  --dsw-alias-label-secondary: color-mix(in srgb, var(--pcr-text-color) 76%, var(--pcr-base));',
       '  --dsw-alias-label-tertiary: color-mix(in srgb, var(--pcr-text-color) 58%, var(--pcr-base));',
@@ -1807,6 +1855,7 @@ window.__ModuleLoader__.load({
       // messages" switch only becomes visible after sending. Mirrors the bubble
       // block above; falls back to the palette when the switch is off.
       ':root[data-pcr-theme][data-pcr-text-custom]:not([data-pcr-tx-nouser]) [data-composer-card] {',
+      '  --pcr-text-color: var(--pcr-text-color-user);',
       '  --dsw-alias-label-primary: var(--pcr-text-color);',
       '  --dsw-alias-label-secondary: color-mix(in srgb, var(--pcr-text-color) 76%, var(--pcr-base));',
       '  --dsw-alias-label-tertiary: color-mix(in srgb, var(--pcr-text-color) 58%, var(--pcr-base));',
@@ -1845,6 +1894,7 @@ window.__ModuleLoader__.load({
       // other switch into them.
       ':root[data-pcr-theme][data-pcr-text-custom]:not([data-pcr-tx-nochrome]) [data-chat-flow-kind="assistant-step"],',
       ':root[data-pcr-theme][data-pcr-text-custom]:not([data-pcr-tx-nochrome]) [data-chat-flow-kind="assistant"] {',
+      '  --pcr-text-color: var(--pcr-text-color-chrome);',
       '  --dsw-alias-label-primary: var(--pcr-text-color);',
       '  --dsw-alias-label-secondary: color-mix(in srgb, var(--pcr-text-color) 76%, var(--pcr-base));',
       '  --dsw-alias-label-tertiary: color-mix(in srgb, var(--pcr-text-color) 58%, var(--pcr-base));',
@@ -1867,6 +1917,7 @@ window.__ModuleLoader__.load({
       ':root[data-pcr-theme][data-pcr-text-custom]:not([data-pcr-tx-noplate]) [class*="mainPanel"],',
       ':root[data-pcr-theme][data-pcr-text-custom]:not([data-pcr-tx-noplate]) [data-window-drag]:has(> [data-conversation-header-leading]),',
       ':root[data-pcr-theme][data-pcr-text-custom]:not([data-pcr-tx-noplate]) [data-composer-dock] {',
+      '  --pcr-text-color: var(--pcr-text-color-plate);',
       '  --dsw-alias-label-primary: var(--pcr-text-color);',
       '  --dsw-alias-label-secondary: color-mix(in srgb, var(--pcr-text-color) 76%, var(--pcr-base));',
       '  --dsw-alias-label-tertiary: color-mix(in srgb, var(--pcr-text-color) 58%, var(--pcr-base));',
@@ -2126,6 +2177,11 @@ window.__ModuleLoader__.load({
       // 当前这张脸属于哪个会话。全局 status 带来的脸不属于任何会话，
       // 只有按会话取回或 PCR☆ 改过之后才对上号，避免窗口期拿旧脸记新桶。
       avatarUrlSession: '',
+      // 偶遇客人当前那张脸。散场后回到会话自己的脸，但这轮已经说完的回复不动。
+      encounterAvatar: '',
+      // 偶遇查询的节流与在途标记：消息在流的时候 DOM 一直在变，不能每一帧都发请求。
+      encounterAt: 0,
+      encounterBusy: false,
       rotationTimer: null,
       rotationKey: '',
       rotationList: [],
@@ -2258,6 +2314,10 @@ window.__ModuleLoader__.load({
         if (values.blur !== undefined) decls.push('--pcr-bg-blur: ' + values.blur)
         if (values.overlay !== undefined) decls.push('--pcr-overlay: ' + values.overlay)
         if (values.textColor) decls.push('--pcr-text-color: ' + values.textColor)
+        if (values.textColorSide) decls.push('--pcr-text-color-side: ' + values.textColorSide)
+        if (values.textColorUser) decls.push('--pcr-text-color-user: ' + values.textColorUser)
+        if (values.textColorChrome) decls.push('--pcr-text-color-chrome: ' + values.textColorChrome)
+        if (values.textColorPlate) decls.push('--pcr-text-color-plate: ' + values.textColorPlate)
         style.textContent = ':root[data-pcr-theme]{' + decls.join(';') + ';}'
       },
 
@@ -2334,6 +2394,11 @@ window.__ModuleLoader__.load({
           this.avatarUrl = avatarUrlOf(this.sessionAvatarIcon)
           this.avatarUrlSession = this.sessionId
         }
+        // 偶遇客人在场时，面板改配色或重新同步都不能把他的脸顶掉。
+        if (this.encounterAvatar) {
+          this.avatarUrl = this.encounterAvatar
+          this.avatarUrlSession = this.sessionId
+        }
         this.ensureStyle()
         this.config = normalizeThemeClient(raw)
         if (!this.config.enabled) this.dismissSplash()
@@ -2387,9 +2452,91 @@ window.__ModuleLoader__.load({
           // 刷新后 localStorage 里那些旧脸得靠这一趟才贴回历史消息。
           this.stampAvatars()
           this.settleAvatarMemo()
+          // 刷新进来时偶遇可能已经开场了：立刻补一次，别等下一帧消息。
+          void this.syncEncounter()
         } catch (error) {
           // 取不到就先留着当前头像；把 sessionId 退掉，下一轮订阅还能再试。
           if (this.sessionId === sid) this.sessionId = ''
+        }
+      },
+
+      // 偶遇的客人上场时，回复头像也得跟着换。历史消息已经记过账，不动；
+      // 只认最后一个用户气泡之后的那几条回复，别把整屏旧账翻出来重画。
+      latestTurnReplyNodes() {
+        if (typeof document === 'undefined' || !document.body) return []
+        const nodes = Array.from(document.querySelectorAll('[data-chat-flow-kind="assistant-step"]:not([data-chat-group-part="reasoning"])'))
+        if (!nodes.length) return []
+        const bubbles = document.querySelectorAll('[data-message-bubble]')
+        // 找不到用户气泡就不动手：宁可不换，也不能把整屏历史一起改成客人的脸。
+        if (!bubbles.length) return []
+        const lastUser = bubbles[bubbles.length - 1]
+        const following = typeof Node !== 'undefined' ? Node.DOCUMENT_POSITION_FOLLOWING : 4
+        return nodes.filter((node) => (lastUser.compareDocumentPosition(node) & following) !== 0)
+      },
+
+      // 把这一轮的回复换成指定脸；顺手写进记账，宿主重挂节点也不会掉。
+      repaintLatestTurn(url) {
+        if (!url) return
+        const memo = this.avatarMemoForSession()
+        const keyed =
+          !!this.sessionId &&
+          !this.avatarMemoPending &&
+          this.avatarMemoReady &&
+          this.avatarUrlSession === this.sessionId
+        for (const node of this.latestTurnReplyNodes()) {
+          const key = node.getAttribute('data-chat-node-key') || ''
+          if (keyed && key) memo.set(key, url)
+          node.setAttribute('data-pcr-av-url', url)
+          node.style.setProperty('--pcr-av', 'url("' + url + '")')
+        }
+        if (keyed) this.avatarMemoSave()
+      },
+
+      // 一次偶遇查询的结果：客人上场、散场都在这里换脸。
+      applyEncounter(next) {
+        if (this.retired || typeof document === 'undefined') return
+        if (!this.config || !this.config.enabled) return
+        const character = next && typeof next.character === 'string' ? next.character : ''
+        const icon = next && typeof next.avatarIcon === 'string' ? next.avatarIcon : ''
+        const url = character && icon ? avatarUrlOf(icon) : ''
+        if (!url) {
+          // 散场：这一轮已经说完的客人回复留着，之后的消息回到会话自己的脸。
+          this.encounterAvatar = ''
+          const base = avatarUrlOf(this.sessionAvatarIcon)
+          if (base === this.avatarUrl) return
+          this.avatarUrl = base
+          this.avatarUrlSession = this.sessionId
+          return
+        }
+        this.encounterAvatar = url
+        if (url === this.avatarUrl) return
+        // 换脸前把这一屏还挂着旧脸的消息记进桶，历史保持原样。
+        this.refreshAvatarMemo()
+        this.avatarUrl = url
+        this.avatarUrlSession = this.sessionId
+        // 客人这一轮可能已经开口了：把这一轮的回复补成客人的脸。
+        this.repaintLatestTurn(url)
+      },
+
+      // 消息节点一变就问一次偶遇；空闲时 DOM 不动，也就不会发请求。
+      // 会话的脸还没结算时先别问，免得把全局脸记进这个会话的桶里。
+      async syncEncounter() {
+        if (this.retired || typeof document === 'undefined') return
+        if (!this.config || !this.config.enabled) return
+        if (!this.sessionId || !this.avatarMemoReady) return
+        const now = Date.now()
+        if (this.encounterBusy || now - this.encounterAt < 600) return
+        this.encounterAt = now
+        this.encounterBusy = true
+        const sid = this.sessionId
+        try {
+          const next = await callJson(API + '/encounter?session=' + encodeURIComponent(sid))
+          if (this.sessionId !== sid) return
+          this.applyEncounter(next)
+        } catch {
+          // 取不到就维持现状，等下一次消息变动再试。
+        } finally {
+          this.encounterBusy = false
         }
       },
 
@@ -2595,19 +2742,28 @@ window.__ModuleLoader__.load({
         else root.style.removeProperty('--pcr-assistant-avatar')
         this.refreshPaletteStyle(config.palette)
         const overlayRgb = config.overlayColor === 'white' ? '255, 255, 255' : '0, 0, 0'
-        const selectedTextColor = THEME_TEXT_COLORS.find((item) => item.id === config.textColor)
         const rolePalette = THEME_PALETTES[config.palette] || THEME_PALETTES.ameth
-        const customTextColor = selectedTextColor
-          ? selectedTextColor.id === 'role'
-            ? scheme === 'light' ? rolePalette.light.accent : rolePalette.dark.accent
-            : textSwatchFor(selectedTextColor, scheme)
-          : ''
+        // 每区一个取色口：'inherit' 跟随主色，'default' 用系统默认，'role' 取当前角色色，其余取色卡。
+        const textColorHex = (id) => {
+          const item = THEME_TEXT_COLORS.find((entry) => entry.id === id)
+          if (!item) return ''
+          if (item.id === 'role') return scheme === 'light' ? rolePalette.light.accent : rolePalette.dark.accent
+          return textSwatchFor(item, scheme)
+        }
+        const customTextColor = textColorHex(config.textColor)
+        const areaTextColor = (key) => {
+          const value = config[key]
+          if (value === 'default') return ''
+          if (!value || value === 'inherit') return customTextColor
+          return textColorHex(value) || customTextColor
+        }
+        const areaDefault = (colorKey) => config[colorKey] === 'default'
         if (customTextColor) {
           root.setAttribute('data-pcr-text-custom', '')
-          root.toggleAttribute('data-pcr-tx-noside', config.textColorSidebar === false)
-          root.toggleAttribute('data-pcr-tx-nouser', config.textColorUser === false)
-          root.toggleAttribute('data-pcr-tx-nochrome', config.textColorChrome === false)
-          root.toggleAttribute('data-pcr-tx-noplate', config.textColorPlate === false)
+          root.toggleAttribute('data-pcr-tx-noside', areaDefault('textColorSidebarColor'))
+          root.toggleAttribute('data-pcr-tx-nouser', areaDefault('textColorUserColor'))
+          root.toggleAttribute('data-pcr-tx-nochrome', areaDefault('textColorChromeColor'))
+          root.toggleAttribute('data-pcr-tx-noplate', areaDefault('textColorPlateColor'))
         } else {
           root.style.removeProperty('--pcr-text-color')
           root.removeAttribute('data-pcr-text-custom')
@@ -2622,6 +2778,10 @@ window.__ModuleLoader__.load({
           blur: config.blur + 'px',
           overlay: 'rgba(' + overlayRgb + ', ' + config.overlay / 100 + ')',
           textColor: customTextColor,
+          textColorSide: areaTextColor('textColorSidebarColor'),
+          textColorUser: areaTextColor('textColorUserColor'),
+          textColorChrome: areaTextColor('textColorChromeColor'),
+          textColorPlate: areaTextColor('textColorPlateColor'),
         })
         this.showImage(image)
         this.refreshWindowsChrome()
@@ -2746,6 +2906,9 @@ window.__ModuleLoader__.load({
         this.avatarMemoPending = true
         this.avatarMemoReady = false
         this.avatarUrlSession = ''
+        this.encounterAvatar = ''
+        this.encounterAt = 0
+        this.encounterBusy = false
         if (typeof document === 'undefined') return
         const nodes = document.querySelectorAll('[data-pcr-av-url]')
         for (const node of nodes) {
@@ -2783,7 +2946,10 @@ window.__ModuleLoader__.load({
         // 新消息是插进来的，不触发上面那个属性观察器；单独盯节点增减，
         // 只补头像不重绘，免得和 paint 打架。
         this.listObserver = new MutationObserver(() => {
-          if (this.config && this.config.enabled) this.stampAvatars()
+          if (!this.config || !this.config.enabled) return
+          this.stampAvatars()
+          // 消息在动的时候顺带问一下偶遇：空闲时 DOM 不动，也就不会发请求。
+          void this.syncEncounter()
         })
         // 除了新消息插进来，宿主重渲染还会把节点上的 inline 样式冲掉，所以也要盯 style。
         this.listObserver.observe(document.body, {
@@ -3647,6 +3813,7 @@ window.__ModuleLoader__.load({
       const [turnsDraft, setTurnsDraft] = React.useState(() => randomTurnsOf(null))
       const [themeDraft, setThemeDraft] = React.useState(() => themeDraftOf(null))
       const [themeSaved, setThemeSaved] = React.useState(() => themeDraftOf(null))
+      const [textAreaTab, setTextAreaTab] = React.useState('textColorSidebar')
       const [page, setPage] = React.useState('character')
       const [boardState, setBoardState] = React.useState(() => readBoardPanelCache() || (boardExternalNow() ? (boardPanelSnapshot || emptyBoardPanelState()) : null))
       const [boardError, setBoardError] = React.useState(null)
@@ -5104,13 +5271,14 @@ window.__ModuleLoader__.load({
       const themeGalleryCharacter = themeDraft.palette || activeCharacter
       const currentGallery = galleryFor(themeGalleryCharacter)
       const roleSwatch = (THEME_PALETTES[themeDraft.palette] || THEME_PALETTES.ameth).swatch
+      const textAreaActive = THEME_TEXT_AREAS.find((area) => area.key === textAreaTab) || THEME_TEXT_AREAS[0]
       const uiScheme =
         (typeof document !== 'undefined' && document.documentElement.getAttribute('data-pcr-theme')) || 'dark'
       const backgroundOptions = [
         THEME_BACKGROUND_NONE,
         { ...THEME_BACKGROUND_CUSTOM, previewId: null },
-        { ...THEME_BACKGROUND_SELF, previewId: currentGallery[0] ? currentGallery[0].id : null },
         { ...THEME_BACKGROUND_ALL, previewId: THEME_ALL_GALLERY.length ? THEME_ALL_GALLERY[Math.floor(THEME_ALL_GALLERY.length / 2)].id : null },
+        { ...THEME_BACKGROUND_SELF, previewId: currentGallery[0] ? currentGallery[0].id : null },
         ...currentGallery,
       ]
       const backgroundForeign =
@@ -5327,85 +5495,53 @@ window.__ModuleLoader__.load({
               h('span', { style: S.label }, T('字体颜色', 'Text color')),
               h(
                     'div',
-                    { style: { ...S.colorGrid, paddingLeft: 0 } },
-                    ...THEME_TEXT_COLORS.map((item) =>
+                    { style: { ...S.themeFold, marginTop: 6 }, 'data-ameth-text-tabs': '1' },
+                    h(
+                      'div',
+                      { style: S.segBar, role: 'tablist', 'aria-label': T('字体颜色适用范围', 'Text color areas') },
+                      ...THEME_TEXT_AREAS.map((area) =>
+                        h(
+                          'button',
+                          {
+                            key: 'text-area-tab-' + area.key,
+                            type: 'button',
+                            role: 'tab',
+                            'aria-selected': textAreaTab === area.key,
+                            style: {
+                              ...S.segTab(textAreaTab === area.key),
+                              opacity: busy === 'save' ? 0.55 : 1,
+                              cursor: busy === 'save' ? 'default' : 'pointer',
+                            },
+                            disabled: busy === 'save',
+                            onClick: () => setTextAreaTab(area.key),
+                          },
+                          T(area.tabZh, area.tabEn),
+                        ),
+                      ),
+                    ),
+                    h(
+                      'div',
+                      { style: { ...S.colorGrid, paddingLeft: 0, marginTop: 8 } },
                       themeChoice(
-                        themeDraft.textColor === item.id,
-                        'text-color-' + item.id,
-                        T(item.zh, item.en),
-                        item.id === 'role' ? roleSwatch : textSwatchFor(item, uiScheme),
-                        () => updateTheme({ textColor: item.id }),
+                        themeDraft[textAreaActive.colorKey] === 'default',
+                        'text-area-color-' + textAreaActive.key + '-default',
+                        T('默认', 'Default'),
+                        'radial-gradient(circle at center, transparent 0 44%, var(--dsw-alias-label-tertiary) 45% 57%, transparent 58%)',
+                        () => updateTheme({ [textAreaActive.colorKey]: 'default' }),
+                      ),
+                      ...THEME_TEXT_COLORS.map((item) =>
+                        themeChoice(
+                          themeDraft[textAreaActive.colorKey] === item.id ||
+                            (item.id === 'role' &&
+                              (!themeDraft[textAreaActive.colorKey] || themeDraft[textAreaActive.colorKey] === 'inherit')),
+                          'text-area-color-' + textAreaActive.key + '-' + item.id,
+                          T(item.zh, item.en),
+                          item.id === 'role' ? roleSwatch : textSwatchFor(item, uiScheme),
+                          () => updateTheme({ [textAreaActive.colorKey]: item.id }),
+                        ),
                       ),
                     ),
                   ),
-              h(
-                    'div',
-                    { style: { ...S.row, flexDirection: 'column', alignItems: 'flex-start', gap: 8, marginTop: 6 } },
-                  h(
-                    'div',
-                    { style: { ...S.row, gap: 14, flexWrap: 'wrap' } },
-                  h(
-                    'label',
-                    {
-                      style: { ...S.row, gap: 6, cursor: 'pointer' },
-                      'data-ameth-text-toggle': 'textColorSidebar',
-                    },
-                    h('input', {
-                      type: 'checkbox',
-                      style: S.check,
-                      checked: themeDraft.textColorSidebar !== false,
-                      disabled: busy === 'save',
-                      onChange: () => updateTheme({ textColorSidebar: themeDraft.textColorSidebar === false }),
-                    }),
-                    h('span', null, T('左侧菜单适用', 'Apply to sidebar')),
-                  ),
-                  h(
-                    'label',
-                    {
-                      style: { ...S.row, gap: 6, cursor: 'pointer' },
-                      'data-ameth-text-toggle': 'textColorUser',
-                    },
-                    h('input', {
-                      type: 'checkbox',
-                      style: S.check,
-                      checked: themeDraft.textColorUser !== false,
-                      disabled: busy === 'save',
-                      onChange: () => updateTheme({ textColorUser: themeDraft.textColorUser === false }),
-                    }),
-                    h('span', null, T('自己消息适用', 'Apply to your own messages')),
-                  ),
-                  h(
-                    'label',
-                    {
-                      style: { ...S.row, gap: 6, cursor: 'pointer' },
-                      'data-ameth-text-toggle': 'textColorChrome',
-                    },
-                    h('input', {
-                      type: 'checkbox',
-                      style: S.check,
-                      checked: themeDraft.textColorChrome !== false,
-                      disabled: busy === 'save',
-                      onChange: () => updateTheme({ textColorChrome: themeDraft.textColorChrome === false }),
-                    }),
-                    h('span', null, T('助手消息适用', 'Apply to assistant messages')),
-                  ),
-                  h(
-                    'label',
-                    {
-                      style: { ...S.row, gap: 6, cursor: 'pointer' },
-                      'data-ameth-text-toggle': 'textColorPlate',
-                    },
-                    h('input', {
-                      type: 'checkbox',
-                      style: S.check,
-                      checked: themeDraft.textColorPlate !== false,
-                      disabled: busy === 'save',
-                      onChange: () => updateTheme({ textColorPlate: themeDraft.textColorPlate === false }),
-                    }),
-                    h('span', null, T('会话窗顶/底栏适用', 'Apply to session header and footer')),
-                  ),
-                  ),
-              ),
             ),
           ),
           h(
@@ -23638,29 +23774,6 @@ var QUESTION_WAIT_TEXT = '想听你的选择';
     var setSwitchHover = switchHoverState[1];
     var switchBtnHoverRef = React.useRef(false);
     var switchHideTimerRef = React.useRef(0);
-    // 外部窗口第三颗按钮跟着 DSH 主窗走：正常显示且在最前面时是设置，最小化/隐藏/被其他窗口盖住时是「打开DSH」。
-    var dshStateTag = React.useState('unknown');
-    var dshState = dshStateTag[0];
-    var setDshState = dshStateTag[1];
-    React.useEffect(function () {
-      if (!external || typeof window === 'undefined') return undefined;
-      var api = window.amethExternal;
-      if (!api) return undefined;
-      var off = null;
-      try {
-        if (typeof api.onDshState === 'function') {
-          off = api.onDshState(function (next) { if (next) setDshState(String(next)); });
-        }
-      } catch (e) {}
-      try {
-        if (typeof api.getDshState === 'function') {
-          api.getDshState().then(function (next) { if (next) setDshState(String(next)); }).catch(function () {});
-        }
-      } catch (e) {}
-      return function () {
-        if (typeof off === 'function') { try { off(); } catch (e) {} }
-      };
-    }, [external]);
     // 记下按钮栏上一次的矩形：鼠标移开后余额卡还要停在原位。
     var railGeomRef = React.useRef(null);
     // 小人模式悬浮余额卡：只在刚移上人物时冒 2 秒，不跟着按钮常驻。
@@ -26328,18 +26441,6 @@ var QUESTION_WAIT_TEXT = '想听你的选择';
       setLedgerOpen(true);
     }
 
-    // 外部模式的设置位：把 DSH 主窗口从后台/最小化拉回来。
-    // 按钮已暂时收起（改由设置按钮负责唤回），函数留着以备恢复。
-    function openDshFromButton(e) {
-      if (e && e.stopPropagation) e.stopPropagation();
-      switchBtnHoverRef.current = false;
-      setSwitchHover(false);
-      setTip(null);
-      if (window.amethExternal && typeof window.amethExternal.openDsh === 'function') {
-        try { window.amethExternal.openDsh(); } catch (err) {}
-      }
-    }
-
     // 设置按钮：只打开宿主已有的 Settings 面板，并定位到本插件的 section。
     function openSettingsFromButton(e) {
       if (e && e.stopPropagation) e.stopPropagation();
@@ -26615,7 +26716,6 @@ var QUESTION_WAIT_TEXT = '想听你的选择';
           'data-ameth-unit-picker': opts.unitPicker ? '1' : undefined,
           'data-ameth-ledger': opts.ledger ? '1' : undefined,
           'data-ameth-settings': opts.settings ? '1' : undefined,
-          'data-ameth-open-dsh': opts.openDsh ? '1' : undefined,
           'data-ameth-random-unit': opts.randomUnit ? '1' : undefined,
           'data-ameth-action': opts.action ? '1' : undefined,
           'data-ameth-size-step': opts.step == null ? undefined : String(opts.step),
@@ -28637,7 +28737,7 @@ var QUESTION_WAIT_TEXT = '想听你的选择';
       var timer = 0;
       var interval = external ? 400 : 2000;
       function check() {
-        fetchJSON('/ameth-external/status').then(function (status) {
+        fetchJSON('/ameth-external/status?light=1').then(function (status) {
           if (stopped) return;
           var request = status && Number(status.settingsRequest) || 0;
           if (request > 0 && request !== settingsRequestRef.current) {

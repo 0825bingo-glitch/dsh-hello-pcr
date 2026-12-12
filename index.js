@@ -55,6 +55,9 @@ const THEME_TEXT_COLORS = [
   'cyan', 'sky', 'blue', 'royal', 'indigo',
   'purple', 'violet', 'magenta', 'rose', 'sakura',
 ]
+// 四个适用范围各自的取色：'inherit' 跟随主色（textColor），否则是 THEME_TEXT_COLORS 的 id。
+const THEME_TEXT_AREA_KEYS = ['textColorSidebarColor', 'textColorUserColor', 'textColorChromeColor', 'textColorPlateColor']
+const THEME_TEXT_AREA_TOGGLES = ['textColorSidebar', 'textColorUser', 'textColorChrome', 'textColorPlate']
 const THEME_LEGACY_BACKGROUNDS = { dream: '123001', forest: '105901', feast: '105801' }
 const THEME_DEFAULT_BACKGROUND = 'self'
 const THEME_DEFAULTS = {
@@ -70,6 +73,10 @@ const THEME_DEFAULTS = {
   textColorUser: true,
   textColorChrome: true,
   textColorPlate: true,
+  textColorSidebarColor: 'inherit',
+  textColorUserColor: 'inherit',
+  textColorChromeColor: 'inherit',
+  textColorPlateColor: 'inherit',
   assistantBubble: true,
   userAvatar: true,
   assistantAvatar: true,
@@ -265,6 +272,14 @@ export function normalizeTheme(raw) {
   }
   if (THEME_TEXT_COLORS.includes(raw.textColor)) out.textColor = raw.textColor
   for (const k of ['textColorSidebar','textColorUser','textColorChrome','textColorPlate']) if (typeof raw[k] === 'boolean') out[k] = raw[k]
+  for (const k of THEME_TEXT_AREA_KEYS) {
+    const v = raw[k]
+    if (v === 'inherit' || v === 'default' || THEME_TEXT_COLORS.includes(v)) out[k] = v
+  }
+  for (let i = 0; i < THEME_TEXT_AREA_KEYS.length; i += 1) {
+    const colorKey = THEME_TEXT_AREA_KEYS[i]
+    if (raw[THEME_TEXT_AREA_TOGGLES[i]] === false && (!raw[colorKey] || raw[colorKey] === 'inherit')) out[colorKey] = 'default'
+  }
   if (typeof raw.headerPanel === 'boolean') out.headerPanel = raw.headerPanel
   if (typeof raw.dockPlate === 'boolean') out.dockPlate = raw.dockPlate
   if (typeof raw.assistantBubble === 'boolean') out.assistantBubble = raw.assistantBubble
@@ -295,6 +310,14 @@ export function mergeTheme(current, patch) {
   }
   if (THEME_TEXT_COLORS.includes(patch.textColor)) out.textColor = patch.textColor
   for (const k of ['textColorSidebar','textColorUser','textColorChrome','textColorPlate']) if (typeof patch[k] === 'boolean') out[k] = patch[k]
+  for (const k of THEME_TEXT_AREA_KEYS) {
+    const v = patch[k]
+    if (v === 'inherit' || v === 'default' || THEME_TEXT_COLORS.includes(v)) out[k] = v
+  }
+  for (let i = 0; i < THEME_TEXT_AREA_KEYS.length; i += 1) {
+    const colorKey = THEME_TEXT_AREA_KEYS[i]
+    if (patch[THEME_TEXT_AREA_TOGGLES[i]] === false && (!patch[colorKey] || patch[colorKey] === 'inherit')) out[colorKey] = 'default'
+  }
   if (typeof patch.headerPanel === 'boolean') out.headerPanel = patch.headerPanel
   if (typeof patch.dockPlate === 'boolean') out.dockPlate = patch.dockPlate
   if (typeof patch.assistantBubble === 'boolean') out.assistantBubble = patch.assistantBubble
@@ -2272,6 +2295,19 @@ function clearSessionPick(sessionKey) {
   state.encounterTurnUsed = false
 }
 
+/** 前端换脸用：只认人设已经采用的偶遇，避免头像比人设早一轮 */
+export function settledEncounter(sessionKey) {
+  const encounter = currentEncounter(sessionKey)
+  return encounter && encounter.settled ? encounter : null
+}
+
+/** composePrompt 采用客人后标记：从这一轮起头像才跟着切 */
+function settleEncounter(sessionKey, character) {
+  const state = encounterStateOf(sessionKey, true)
+  const encounter = state && state.activeEncounter
+  if (encounter && encounter.character === character) encounter.settled = true
+}
+
 /** 设置页显示用：当前偶遇还剩几轮；不传会话时取最近活跃的一场 */
 export function currentEncounter(sessionKey) {
   if (sessionKey !== undefined && sessionKey !== null) {
@@ -2321,7 +2357,7 @@ export function pickRandomForTurn(config, current, sessionKey) {
   const target = pickRandomCharacter(config, current)
   if (target) {
     const turns = randomTurnsOf(random)
-    session.activeEncounter = { character: target, remaining: turns, total: turns, at: new Date().toISOString() }
+    session.activeEncounter = { character: target, remaining: turns, total: turns, at: new Date().toISOString(), settled: false }
     session.encounterTurnUsed = true
   }
   session.randomPickCache = { key, target }
@@ -2505,6 +2541,7 @@ export function composePrompt(config, sessionKey) {
   }
   const note = sessionAsYuukiOf(config, sessionKey) ? asYuukiNote(config) : notYuukiNote()
   const key = sessionKey === undefined ? DEFAULT_SESSION_KEY : sessionKey
+  if (usingEncounter) settleEncounter(key, picked)
   const encounter = usingEncounter ? currentEncounter(key) : null
   const lore = loreReadNote(config, encounterStateOf(key, true), usingEncounter ? picked : current)
   const opening = encounter && encounter.total === encounter.remaining ? ENCOUNTER_OPENING_NOTE : ''
@@ -2654,7 +2691,7 @@ function statusPayload(state, sessionKey) {
     theme: normalizeTheme(state.config.theme),
     themeDefaults: defaultTheme(),
     lastRandomPick: lastRandomPick ? { ...lastRandomPick } : null,
-    encounter: currentEncounter(),
+    encounter: sessionId ? currentEncounter(sessionId) : currentEncounter(),
     characters: SELECTABLE_CHARACTER_IDS.map((id) => ({
       id,
       name: CHARACTER_META[id].name,
@@ -2794,6 +2831,33 @@ export function apply(ctx, config) {
           }),
         )
 
+        // 偶遇换人时前端要立刻给回复换脸：只回这几项，别拉整套人格。
+        disposers.push(
+          web.register({
+            kind: 'exact',
+            path: ROUTE_PREFIX + '/encounter',
+            handler: async (req, res) => {
+              try {
+                await ready
+                const url = new URL(req.url || '', 'http://localhost')
+                const raw = url.searchParams.get('session') || ''
+                const sessionId = raw ? normalizeSessionKey(raw) : ''
+                const encounter = sessionId ? settledEncounter(sessionId) : null
+                const character = encounter && encounter.character ? encounter.character : ''
+                sendJson(res, 200, {
+                  active: !!character,
+                  character,
+                  remaining: encounter ? encounter.remaining : 0,
+                  total: encounter ? encounter.total : 0,
+                  at: encounter ? encounter.at : null,
+                  avatarIcon: character ? avatarIconOf(state.config, character) : '',
+                })
+              } catch (err) {
+                sendJson(res, 500, { error: String((err && err.message) || err) })
+              }
+            },
+          }),
+        )
 
         // 打开自定义背景目录：用户在设置面板点「打开文件夹」时走这里
         disposers.push(
