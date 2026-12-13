@@ -119,18 +119,6 @@ function scheduleSaveBounds() {
   if (typeof saveTimer.unref === 'function') saveTimer.unref()
 }
 
-// setBounds（拖动/换档/贴底）在 Windows 上会让 Electron 按内部 alwaysOnTop=false
-// 写回 NOTOPMOST，清掉我们用 Win32 设的置顶；move 事件后补一次。
-let reTopTimer = 0
-function scheduleReTop() {
-  if (reTopTimer) clearTimeout(reTopTimer)
-  reTopTimer = setTimeout(() => {
-    reTopTimer = 0
-    forceWin32Topmost()
-  }, 180)
-  if (typeof reTopTimer.unref === 'function') reTopTimer.unref()
-}
-
 function schedulePostWindow() {
   if (windowPostTimer) return
   windowPostTimer = setTimeout(() => {
@@ -474,7 +462,6 @@ function createWindow() {
   win.on('move', () => {
     scheduleSaveBounds()
     schedulePostWindow()
-    scheduleReTop()
   })
   win.on('resize', () => {
     schedulePostWindow()
