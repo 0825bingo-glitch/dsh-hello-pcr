@@ -351,7 +351,7 @@ const KEEP_DAYS = 400;
 
 // events: { ts, turn, amount, tokens, officialTokens, otherTokens, sessionId, title, byModel: { key: { model, provider, official, amount, tokens } } }
 let usage = { v: 3, seq: 0, events: [] };
-let settings = { budget: 10, warn: 5, sessionBudget: 0, wbBudget: 500, wbWarn: 300, bubble: true, bubbleSec: 3 };
+let settings = { budget: 10, warn: 5, sessionBudget: 0, wbBudget: 500, wbWarn: 300, wbSessionBudget: 0, bubble: true, bubbleSec: 3 };
 let lastTurn = null;
 let lastTurnSeq = 0;
 const turnAggs = new Map(); // sessionId -> { turn, amount, tokens, officialTokens, otherTokens, ts, byModel }
@@ -455,6 +455,8 @@ export function normalizeUsageEvent(e) {
   let changed = false;
   let amount = 0;
   let officialTokens = 0;
+  let workbuddyTokens = 0;
+  let workbuddyCredits = 0;
   let otherTokens = 0;
   for (const key of keys) {
     const slot = e.byModel[key];
@@ -472,18 +474,25 @@ export function normalizeUsageEvent(e) {
     if (workbuddy && Number(slot.amount) !== 0) { slot.amount = 0; changed = true; }
     if (slot.model !== model) { slot.model = model; changed = true; }
     if (slot.official !== official) { slot.official = official; changed = true; }
+    if (slot.workbuddy !== workbuddy) { slot.workbuddy = workbuddy; changed = true; }
     if (slot.provider !== provider) { slot.provider = provider; changed = true; }
     const slotAmount = Number(slot.amount) || 0;
     const tokens = Number(slot.tokens) || 0;
+    const slotCredits = Number(slot.workbuddyCredits) || 0;
     if (official) {
       amount = addMoney(amount, slotAmount);
       officialTokens += tokens;
+    } else if (workbuddy) {
+      workbuddyTokens += tokens;
+      workbuddyCredits += slotCredits;
     } else {
       otherTokens += tokens;
     }
   }
   if (e.amount !== amount) { e.amount = amount; changed = true; }
   if (e.officialTokens !== officialTokens) { e.officialTokens = officialTokens; changed = true; }
+  if (e.workbuddyTokens !== workbuddyTokens) { e.workbuddyTokens = workbuddyTokens; changed = true; }
+  if (e.workbuddyCredits !== workbuddyCredits) { e.workbuddyCredits = workbuddyCredits; changed = true; }
   if (e.otherTokens !== otherTokens) { e.otherTokens = otherTokens; changed = true; }
   return changed;
 }
@@ -502,7 +511,7 @@ function loadUsage() {
     }
     if (j && j.date && Number(j.amount) > 0) {
       const ts = Date.now();
-      usage = { v: 3, seq: 0, events: [{ ts, turn: null, amount: Number(j.amount) || 0, tokens: Number(j.tokens) || 0, officialTokens: Number(j.tokens) || 0, otherTokens: 0, byModel: {} }] };
+      usage = { v: 3, seq: 0, events: [{ ts, turn: null, amount: Number(j.amount) || 0, tokens: Number(j.tokens) || 0, officialTokens: Number(j.tokens) || 0, workbuddyTokens: 0, workbuddyCredits: 0, otherTokens: 0, byModel: {} }] };
       // 迁移完立刻落盘，不然每次重启都拿旧文件再迁一遍
       saveUsage();
       return;
@@ -545,6 +554,8 @@ function finalizeTurn(sessionId) {
       amount: agg.amount,
       tokens: agg.tokens,
       officialTokens: agg.officialTokens || 0,
+      workbuddyTokens: agg.workbuddyTokens || 0,
+      workbuddyCredits: agg.workbuddyCredits || 0,
       otherTokens: agg.otherTokens || 0,
       sessionId,
       parentSessionId: agg.parentSessionId || null,
@@ -559,6 +570,10 @@ function finalizeTurn(sessionId) {
           turn: agg.turn,
           amount: agg.amount,
           tokens: agg.tokens,
+          credits: agg.workbuddyCredits || 0,
+          // 这一轮有没有走 WorkBuddy：免费模型上报的积分是 0，
+          // 光看 credits 分不出「WB 免费模型」和「官方模型」，得留个标记。
+          workbuddy: (agg.workbuddyTokens || 0) > 0,
           ts: agg.ts,
           sessionId,
           title: sessionTitles.get(sessionId) || sessionId
@@ -604,7 +619,7 @@ function trackTurn(sessionId, event, session) {
     let agg = turnAggs.get(sessionId);
     if (!agg || agg.turn !== turn) {
       if (agg) finalizeTurn(sessionId);
-      agg = { turn, amount: 0, tokens: 0, officialTokens: 0, otherTokens: 0, ts: Date.now(), subagent: isSubagent, parentSessionId, byModel: {} };
+      agg = { turn, amount: 0, tokens: 0, officialTokens: 0, workbuddyTokens: 0, workbuddyCredits: 0, otherTokens: 0, ts: Date.now(), subagent: isSubagent, parentSessionId, byModel: {} };
       turnAggs.set(sessionId, agg);
     }
     const input = Number(use.inputTokens) || 0;
@@ -617,6 +632,7 @@ function trackTurn(sessionId, event, session) {
     const model = source.model || '未知';
     const provider = source.provider || '';
     const official = modelIsOfficial(model, provider);
+    const workbuddy = isWorkBuddyProvider(provider) || isWorkBuddyModel(model);
     let cost = 0;
     if (official) {
       const p = priceFor(model);
@@ -624,19 +640,28 @@ function trackTurn(sessionId, event, session) {
       cost = (cache / 1e6) * p.hit[off] + (input / 1e6) * p.miss[off] + (output / 1e6) * p.out[off];
       agg.amount = addMoney(agg.amount, cost);
       agg.officialTokens += tokens;
+    } else if (workbuddy) {
+      agg.workbuddyTokens += tokens;
     } else {
       agg.otherTokens += tokens;
     }
+    // 本轮上游结算的积分；免费模型上报 0，未上报为 null，都只累计有效值。
+    const credits = Number(use.workbuddyCredits);
+    const settled = isFinite(credits) && credits > 0 ? credits : 0;
+    if (settled > 0) agg.workbuddyCredits += settled;
     const key = byModelKey(provider, model);
     const slot = agg.byModel[key] || (agg.byModel[key] = {
       model,
       provider: provider || (official ? 'deepseek-account' : 'other'),
       official,
+      workbuddy,
       amount: 0,
-      tokens: 0
+      tokens: 0,
+      workbuddyCredits: 0
     });
     slot.amount = addMoney(slot.amount, cost);
     slot.tokens += tokens;
+    if (workbuddy && settled > 0) slot.workbuddyCredits += settled;
     agg.ts = Date.now();
   } catch {}
 }
@@ -647,16 +672,20 @@ function pendingToday() {
   let amount = 0;
   let tokens = 0;
   let officialTokens = 0;
+  let workbuddyTokens = 0;
+  let workbuddyCredits = 0;
   let otherTokens = 0;
   turnAggs.forEach((agg) => {
     if (bjDate(agg.ts) === today) {
       amount = addMoney(amount, agg.amount);
       tokens += agg.tokens;
       officialTokens += agg.officialTokens || 0;
+      workbuddyTokens += agg.workbuddyTokens || 0;
+      workbuddyCredits += agg.workbuddyCredits || 0;
       otherTokens += agg.otherTokens || 0;
     }
   });
-  return { amount, tokens, officialTokens, otherTokens };
+  return { amount, tokens, officialTokens, workbuddyTokens, workbuddyCredits, otherTokens };
 }
 
 function dayOf(ts) {
@@ -664,25 +693,31 @@ function dayOf(ts) {
   let amount = 0;
   let tokens = 0;
   let officialTokens = 0;
+  let workbuddyTokens = 0;
+  let workbuddyCredits = 0;
   let otherTokens = 0;
   for (const e of usage.events) {
     if (bjDate(e.ts) !== date) continue;
     amount = addMoney(amount, e.amount);
     tokens += e.tokens;
     officialTokens += e.officialTokens || 0;
+    workbuddyTokens += e.workbuddyTokens || 0;
+    workbuddyCredits += e.workbuddyCredits || 0;
     otherTokens += e.otherTokens || 0;
   }
-  return { amount, tokens, officialTokens, otherTokens };
+  return { amount, tokens, officialTokens, workbuddyTokens, workbuddyCredits, otherTokens };
 }
 
 /** 把一个会话的用量累加进某个时间范围。 */
-function addSessionUse(map, sessionId, title, amount, tokens, officialTokens, otherTokens) {
+function addSessionUse(map, sessionId, title, amount, tokens, officialTokens, workbuddyTokens, workbuddyCredits, otherTokens) {
   if (!sessionId) return;
-  const slot = map[sessionId] || (map[sessionId] = { sessionId, title: title || sessionId, amount: 0, tokens: 0, officialTokens: 0, otherTokens: 0 });
+  const slot = map[sessionId] || (map[sessionId] = { sessionId, title: title || sessionId, amount: 0, tokens: 0, officialTokens: 0, workbuddyTokens: 0, workbuddyCredits: 0, otherTokens: 0 });
   if (title) slot.title = title;
   slot.amount = addMoney(slot.amount, amount);
   slot.tokens += Number(tokens) || 0;
   slot.officialTokens += Number(officialTokens) || 0;
+  slot.workbuddyTokens += Number(workbuddyTokens) || 0;
+  slot.workbuddyCredits += Number(workbuddyCredits) || 0;
   slot.otherTokens += Number(otherTokens) || 0;
 }
 
@@ -697,20 +732,31 @@ export function addModelUse(map, modelName, slot) {
   if (!slot || typeof slot !== 'object') return;
   const model = String(slot.model || modelName || '未知');
   const tokens = Number(slot.tokens) || 0;
-  const official = typeof slot.official === 'boolean'
-    ? slot.official
-    : modelIsOfficial(model, slot.provider);
+  const workbuddy = typeof slot.workbuddy === 'boolean'
+    ? slot.workbuddy
+    : (isWorkBuddyProvider(slot.provider) || isWorkBuddyModel(model));
+  const official = workbuddy
+    ? false
+    : (typeof slot.official === 'boolean'
+      ? slot.official
+      : modelIsOfficial(model, slot.provider));
   const cur = map[model] || (map[model] = {
     model,
     amount: 0,
     tokens: 0,
     officialTokens: 0,
+    workbuddyTokens: 0,
+    workbuddyCredits: 0,
     otherTokens: 0
   });
   // 旧账本可能给其它家也写了金额补丁，按模型统计时仍然只累计官方金额。
   cur.amount = addMoney(cur.amount, official ? (Number(slot.amount) || 0) : 0);
   cur.tokens += tokens;
-  if (official) cur.officialTokens += tokens;
+  if (workbuddy) {
+    cur.workbuddyTokens += tokens;
+    cur.workbuddyCredits += Number(slot.workbuddyCredits) || 0;
+  }
+  else if (official) cur.officialTokens += tokens;
   else cur.otherTokens += tokens;
 }
 
@@ -725,13 +771,17 @@ function sessionDayAmount(sessionId, date) {
   let amount = 0;
   let tokens = 0;
   let officialTokens = 0;
+  let workbuddyTokens = 0;
+  let workbuddyCredits = 0;
   let otherTokens = 0;
-  if (!sessionId) return { amount, tokens, officialTokens, otherTokens };
+  if (!sessionId) return { amount, tokens, officialTokens, workbuddyTokens, workbuddyCredits, otherTokens };
   for (const e of usage.events) {
     if (effectiveSessionId(e) !== sessionId || bjDate(e.ts) !== date) continue;
     amount = addMoney(amount, e.amount);
     tokens += e.tokens;
     officialTokens += e.officialTokens || 0;
+    workbuddyTokens += e.workbuddyTokens || 0;
+    workbuddyCredits += e.workbuddyCredits || 0;
     otherTokens += e.otherTokens || 0;
   }
   turnAggs.forEach((agg, aggSessionId) => {
@@ -740,9 +790,11 @@ function sessionDayAmount(sessionId, date) {
     amount = addMoney(amount, agg.amount);
     tokens += agg.tokens;
     officialTokens += agg.officialTokens || 0;
+    workbuddyTokens += agg.workbuddyTokens || 0;
+    workbuddyCredits += agg.workbuddyCredits || 0;
     otherTokens += agg.otherTokens || 0;
   });
-  return { amount, tokens, officialTokens, otherTokens };
+  return { amount, tokens, officialTokens, workbuddyTokens, workbuddyCredits, otherTokens };
 }
 
 /** 账本：今天的、近 7 天、近 30 天、近 30 天每日、各会话与各模型用量、设置。 */
@@ -752,6 +804,8 @@ function usageBody(withDaily) {
   let weekAmount = 0;
   let weekTokens = 0;
   let weekOfficialTokens = 0;
+  let weekWorkbuddyTokens = 0;
+  let weekWorkbuddyCredits = 0;
   let weekOtherTokens = 0;
   const sessionMap = { today: {}, week: {}, month: {} };
   const modelMap = { today: {}, week: {}, month: {} };
@@ -768,6 +822,8 @@ function usageBody(withDaily) {
           amount: e.amount,
           tokens: e.tokens,
           officialTokens: e.officialTokens || 0,
+          workbuddyTokens: e.workbuddyTokens || 0,
+          workbuddyCredits: e.workbuddyCredits || 0,
           otherTokens: e.otherTokens || 0,
           sessionId: sid || e.sessionId || null,
           title: sessionTitleFor(sid, e) || e.title || '',
@@ -777,8 +833,10 @@ function usageBody(withDaily) {
     weekAmount = addMoney(weekAmount, sums.amount);
     weekTokens += sums.tokens;
     weekOfficialTokens += sums.officialTokens || 0;
+    weekWorkbuddyTokens += sums.workbuddyTokens || 0;
+    weekWorkbuddyCredits += sums.workbuddyCredits || 0;
     weekOtherTokens += sums.otherTokens || 0;
-    days.push({ date, amount: sums.amount, tokens: sums.tokens, officialTokens: sums.officialTokens || 0, otherTokens: sums.otherTokens || 0, events });
+    days.push({ date, amount: sums.amount, tokens: sums.tokens, officialTokens: sums.officialTokens || 0, workbuddyTokens: sums.workbuddyTokens || 0, workbuddyCredits: sums.workbuddyCredits || 0, otherTokens: sums.otherTokens || 0, events });
   }
   const weekDates = new Set(days.map((d) => d.date));
   const pending = pendingToday();
@@ -786,6 +844,8 @@ function usageBody(withDaily) {
   today.amount = addMoney(today.amount, pending.amount);
   today.tokens += pending.tokens;
   today.officialTokens = (today.officialTokens || 0) + (pending.officialTokens || 0);
+  today.workbuddyTokens = (today.workbuddyTokens || 0) + (pending.workbuddyTokens || 0);
+  today.workbuddyCredits = (today.workbuddyCredits || 0) + (pending.workbuddyCredits || 0);
   today.otherTokens = (today.otherTokens || 0) + (pending.otherTokens || 0);
 
   // 近 30 个自然日，每天一份汇总；设置页一次显示 7 天，剩下的滚动。
@@ -797,7 +857,7 @@ function usageBody(withDaily) {
     for (let i = 0; i < 30; i++) {
       const date = bjDate(now - i * 86400000);
       dailyDates.push(date);
-      dailyMap[date] = { date, amount: 0, tokens: 0, officialTokens: 0, otherTokens: 0 };
+      dailyMap[date] = { date, amount: 0, tokens: 0, officialTokens: 0, workbuddyTokens: 0, workbuddyCredits: 0, otherTokens: 0 };
     }
     for (const e of usage.events) {
       const slot = dailyMap[bjDate(e.ts)];
@@ -805,12 +865,16 @@ function usageBody(withDaily) {
       slot.amount = addMoney(slot.amount, e.amount);
       slot.tokens += e.tokens;
       slot.officialTokens += e.officialTokens || 0;
+      slot.workbuddyTokens += e.workbuddyTokens || 0;
+      slot.workbuddyCredits += e.workbuddyCredits || 0;
       slot.otherTokens += e.otherTokens || 0;
     }
     const todaySlot = dailyMap[today.date];
     todaySlot.amount = addMoney(todaySlot.amount, pending.amount);
     todaySlot.tokens += pending.tokens;
     todaySlot.officialTokens += pending.officialTokens || 0;
+    todaySlot.workbuddyTokens += pending.workbuddyTokens || 0;
+    todaySlot.workbuddyCredits += pending.workbuddyCredits || 0;
     todaySlot.otherTokens += pending.otherTokens || 0;
     daily = dailyDates.map((date) => dailyMap[date]);
   }
@@ -820,12 +884,16 @@ function usageBody(withDaily) {
   let monthAmount = 0;
   let monthTokens = 0;
   let monthOfficialTokens = 0;
+  let monthWorkbuddyTokens = 0;
+  let monthWorkbuddyCredits = 0;
   let monthOtherTokens = 0;
   for (const e of usage.events) {
     if (e.ts < from30) continue;
     monthAmount = addMoney(monthAmount, e.amount);
     monthTokens += e.tokens;
     monthOfficialTokens += e.officialTokens || 0;
+    monthWorkbuddyTokens += e.workbuddyTokens || 0;
+    monthWorkbuddyCredits += e.workbuddyCredits || 0;
     monthOtherTokens += e.otherTokens || 0;
     const date = bjDate(e.ts);
     for (const key of Object.keys(e.byModel || {})) {
@@ -837,25 +905,25 @@ function usageBody(withDaily) {
     const sid = effectiveSessionId(e);
     if (!sid) continue;
     const title = sessionTitleFor(sid, e);
-    if (date === today.date) addSessionUse(sessionMap.today, sid, title, e.amount, e.tokens, e.officialTokens, e.otherTokens);
-    if (weekDates.has(date)) addSessionUse(sessionMap.week, sid, title, e.amount, e.tokens, e.officialTokens, e.otherTokens);
-    addSessionUse(sessionMap.month, sid, title, e.amount, e.tokens, e.officialTokens, e.otherTokens);
+    if (date === today.date) addSessionUse(sessionMap.today, sid, title, e.amount, e.tokens, e.officialTokens, e.workbuddyTokens, e.workbuddyCredits, e.otherTokens);
+    if (weekDates.has(date)) addSessionUse(sessionMap.week, sid, title, e.amount, e.tokens, e.officialTokens, e.workbuddyTokens, e.workbuddyCredits, e.otherTokens);
+    addSessionUse(sessionMap.month, sid, title, e.amount, e.tokens, e.officialTokens, e.workbuddyTokens, e.workbuddyCredits, e.otherTokens);
   }
   // 当前还没结束的轮，今日总数里已经算了，会话表也要补上。
   turnAggs.forEach((agg, sessionId) => {
     if (bjDate(agg.ts) !== today.date) return;
     const sid = effectiveSessionId({ sessionId, parentSessionId: agg.parentSessionId });
     if (!sid) return;
-    addSessionUse(sessionMap.today, sid, sessionTitleFor(sid, null), agg.amount, agg.tokens, agg.officialTokens, agg.otherTokens);
+    addSessionUse(sessionMap.today, sid, sessionTitleFor(sid, null), agg.amount, agg.tokens, agg.officialTokens, agg.workbuddyTokens, agg.workbuddyCredits, agg.otherTokens);
     for (const key of Object.keys(agg.byModel || {})) addModelUse(modelMap.today, key, agg.byModel[key]);
   });
 
   return {
     ok: true,
-    today: { date: today.date, amount: today.amount, tokens: today.tokens, officialTokens: today.officialTokens || 0, otherTokens: today.otherTokens || 0 },
+    today: { date: today.date, amount: today.amount, tokens: today.tokens, officialTokens: today.officialTokens || 0, workbuddyTokens: today.workbuddyTokens || 0, workbuddyCredits: today.workbuddyCredits || 0, otherTokens: today.otherTokens || 0 },
     days,
-    week: { amount: weekAmount, tokens: weekTokens, officialTokens: weekOfficialTokens, otherTokens: weekOtherTokens },
-    month: { amount: monthAmount, tokens: monthTokens, officialTokens: monthOfficialTokens, otherTokens: monthOtherTokens },
+    week: { amount: weekAmount, tokens: weekTokens, officialTokens: weekOfficialTokens, workbuddyTokens: weekWorkbuddyTokens, workbuddyCredits: weekWorkbuddyCredits, otherTokens: weekOtherTokens },
+    month: { amount: monthAmount, tokens: monthTokens, officialTokens: monthOfficialTokens, workbuddyTokens: monthWorkbuddyTokens, workbuddyCredits: monthWorkbuddyCredits, otherTokens: monthOtherTokens },
     daily,
     sessions: {
       today: sessionUseList(sessionMap.today),
@@ -878,13 +946,17 @@ function usageDayBody(date) {
   let amount = 0;
   let tokens = 0;
   let officialTokens = 0;
+  let workbuddyTokens = 0;
+  let workbuddyCredits = 0;
   let otherTokens = 0;
   const collect = (sessionId, title, use, byModel) => {
     amount = addMoney(amount, use.amount);
     tokens += use.tokens || 0;
     officialTokens += use.officialTokens || 0;
+    workbuddyTokens += use.workbuddyTokens || 0;
+    workbuddyCredits += use.workbuddyCredits || 0;
     otherTokens += use.otherTokens || 0;
-    if (sessionId) addSessionUse(sessionMap, sessionId, title || '', use.amount, use.tokens || 0, use.officialTokens || 0, use.otherTokens || 0);
+    if (sessionId) addSessionUse(sessionMap, sessionId, title || '', use.amount, use.tokens || 0, use.officialTokens || 0, use.workbuddyTokens || 0, use.workbuddyCredits || 0, use.otherTokens || 0);
     for (const key of Object.keys(byModel || {})) addModelUse(modelMap, key, byModel[key]);
   };
   for (const e of usage.events) {
@@ -900,7 +972,7 @@ function usageDayBody(date) {
     if (!sid) return;
     collect(sid, sessionTitleFor(sid, null), agg, agg.byModel);
   });
-  return { ok: true, date: String(date), amount, tokens, officialTokens, otherTokens, sessions: sessionUseList(sessionMap), models: modelUseList(modelMap) };
+  return { ok: true, date: String(date), amount, tokens, officialTokens, workbuddyTokens, workbuddyCredits, otherTokens, sessions: sessionUseList(sessionMap), models: modelUseList(modelMap) };
 }
 
 /** /ameth-usage 或 /ameth-usage?date=YYYY-MM-DD。 */
@@ -921,8 +993,9 @@ function sendUsage(req, res) {
 function lastTurnBody() {
   const today = usageBody(false).today;
   const sessionBudget = Number(settings.sessionBudget) || 0;
+  const sessionWbBudget = Number(settings.wbSessionBudget) || 0;
   if (!lastTurn) {
-    return { ok: true, seq: 0, turn: null, amount: null, tokens: null, ts: null, sessionId: null, title: '', sessionToday: 0, sessionBudget, today };
+    return { ok: true, seq: 0, turn: null, amount: null, tokens: null, credits: null, workbuddy: false, ts: null, sessionId: null, title: '', sessionToday: 0, sessionTodayCredits: 0, sessionBudget, sessionWbBudget, today };
   }
   const sum = sessionDayAmount(lastTurn.sessionId, today.date);
   return {
@@ -931,11 +1004,15 @@ function lastTurnBody() {
     turn: lastTurn.turn,
     amount: lastTurn.amount,
     tokens: lastTurn.tokens,
+    credits: lastTurn.credits || 0,
+    workbuddy: !!lastTurn.workbuddy,
     ts: lastTurn.ts,
     sessionId: lastTurn.sessionId,
     title: lastTurn.title || sessionTitles.get(lastTurn.sessionId) || '',
     sessionToday: sum.amount,
+    sessionTodayCredits: sum.workbuddyCredits || 0,
     sessionBudget,
+    sessionWbBudget,
     today
   };
 }
@@ -1380,7 +1457,7 @@ async function handleSettings(req, res) {
   if (req.method === 'PUT' || req.method === 'POST') {
     try {
       const parsed = JSON.parse(await readBody(req));
-      for (const key of ['budget', 'warn', 'sessionBudget', 'wbBudget', 'wbWarn', 'bubbleSec']) {
+      for (const key of ['budget', 'warn', 'sessionBudget', 'wbBudget', 'wbWarn', 'wbSessionBudget', 'bubbleSec']) {
         if (typeof parsed[key] === 'number' && isFinite(parsed[key]) && parsed[key] >= 0) settings[key] = parsed[key];
       }
       if (typeof parsed.bubble === 'boolean') settings.bubble = parsed.bubble;

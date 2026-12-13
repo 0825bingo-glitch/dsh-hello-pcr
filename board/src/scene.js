@@ -1544,6 +1544,7 @@ function amethScene(opts) {
   }
 
   function dispose() {
+    if (disposed) return;
     disposed = true;
     stop();
     if (typeof document !== 'undefined' && document.removeEventListener) document.removeEventListener('visibilitychange', onDocVisibility);
@@ -1553,6 +1554,12 @@ function amethScene(opts) {
     try { if (shader && shader.dispose) shader.dispose(); } catch (e) {}
     try { if (batcher && batcher.dispose) batcher.dispose(); } catch (e) {}
     try { if (skelRenderer && skelRenderer.dispose) skelRenderer.dispose(); } catch (e) {}
+    try {
+      if (canvas && gl && !canvas.isConnected) {
+        var loseCtx = gl.getExtension('WEBGL_lose_context');
+        if (loseCtx) loseCtx.loseContext();
+      }
+    } catch (eLose) {}
   }
 
   return {

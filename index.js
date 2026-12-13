@@ -605,7 +605,7 @@ function serveBoardAsset(req, res) {
 }
 
 /** 桌面壳的 dsh-app:// 页面取不到同源素材，另开一条回环：记账与素材共用一个端口。 */
-function startBoardAssetLoopback(metrics) {
+function startBoardAssetLoopback(metrics, getHostOrigin) {
   let loopbackPort = 0
   let externalHost = null
   try {
@@ -622,10 +622,47 @@ function startBoardAssetLoopback(metrics) {
   } catch (err) {
     console.warn('[pcr-character] 外部模式控制器起不来:', err && err.message)
   }
+  // 外部窗（127.0.0.1:514xx）只认得这条回环，/plugins/* 在回环上没人接。
+  // WorkBuddy 的余额与计价都挂在宿主 /plugins/dsh-connect-workbuddy/* 上，
+  // 这里按原样转发过去，外部模式才能读到 WB 数据。
+  const proxyToHost = (req, res, origin) => {
+    let target = null
+    try { target = new URL(req.url || '/', origin) } catch { target = null }
+    if (!target) { try { res.writeHead(502); res.end() } catch {} ; return }
+    if (target.protocol !== 'http:') { try { res.writeHead(502); res.end() } catch {} ; return }
+    // getOrigin() 给的是绑定地址形态（可能是 0.0.0.0），宿主的准入校验只认
+    // 127.0.0.1 / localhost；顺手去掉 Origin：外部窗的 Origin 是回环口，留着会被拒。
+    const host = '127.0.0.1'
+    const port = target.port || 80
+    const headers = Object.assign({}, req.headers)
+    delete headers.origin
+    delete headers.host
+    headers.host = host + ':' + port
+    const transport = http
+    const up = transport.request({
+      hostname: host,
+      port,
+      path: target.pathname + target.search,
+      method: req.method,
+      headers,
+    }, (upRes) => {
+      try {
+        res.writeHead(upRes.statusCode || 502, upRes.headers)
+        upRes.pipe(res)
+      } catch {}
+    })
+    up.on('error', () => { try { res.writeHead(502); res.end() } catch {} })
+    req.pipe(up)
+  }
   const server = http.createServer((req, res) => {
     try {
       if (metrics && metrics.handle(req, res)) return
       if (externalHost && externalHost.handle(req, res)) return
+      if (req.url && req.url.indexOf('/plugins/') === 0) {
+        let origin = ''
+        try { origin = typeof getHostOrigin === 'function' ? getHostOrigin() : '' } catch {}
+        if (origin) { proxyToHost(req, res, origin); return }
+      }
       serveBoardAsset(req, res)
     } catch {
       try { res.destroy() } catch {}
@@ -2279,6 +2316,7 @@ function encounterStateOf(sessionKey, create) {
       randomPickCache: null,
       activeEncounter: null,
       encounterTurnUsed: false,
+      lastCountedTurn: null,
       turnCount: 0,
       loreStartUsed: false,
     }
@@ -2358,6 +2396,7 @@ export function pickRandomForTurn(config, current, sessionKey) {
   if (target) {
     const turns = randomTurnsOf(random)
     session.activeEncounter = { character: target, remaining: turns, total: turns, at: new Date().toISOString(), settled: false }
+    session.lastCountedTurn = null
     session.encounterTurnUsed = true
   }
   session.randomPickCache = { key, target }
@@ -2382,6 +2421,11 @@ export function endRandomTurn(payload) {
   const agent = payload && typeof payload === 'object' ? payload.agent || payload.sessionId : payload
   const state = encounterStateOf(agent, false)
   if (!state) return
+  // 一轮只扣一次：turn-stopping 在 steering 续跑后会再发一次，按轮号去重，
+  // 否则偶遇轮数会被扣成两倍，告别提示词就会提前一轮出现。
+  const turn = payload && typeof payload === 'object' && typeof payload.turn === 'number' ? payload.turn : null
+  if (turn !== null && state.lastCountedTurn === turn) return
+  if (turn !== null) state.lastCountedTurn = turn
   state.turnCount = (state.turnCount || 0) + 1
   state.randomPickCache = null
   if (!state.activeEncounter || !state.encounterTurnUsed) {
@@ -3320,7 +3364,10 @@ export function apply(ctx, config) {
   }
   let stopBoardAssetLoopback = null
   try {
-    stopBoardAssetLoopback = startBoardAssetLoopback(boardMetrics)
+    stopBoardAssetLoopback = startBoardAssetLoopback(boardMetrics, () => {
+      const web = ctx.get && ctx.get('webServer')
+      return web && typeof web.getOrigin === 'function' ? web.getOrigin() : ''
+    })
   } catch (err) {
     mark(APPLY_MARK, { stage: 'board-loopback-error', error: String((err && err.message) || err) })
   }

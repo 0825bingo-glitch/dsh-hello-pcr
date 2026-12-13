@@ -3836,9 +3836,67 @@ window.__ModuleLoader__.load({
       const [boardLedgerDayLoading, setBoardLedgerDayLoading] = React.useState(false)
       const boardLedgerDaySeq = React.useRef(0)
       const boardLedgerTimer = React.useRef(0)
+      // 设置页记账卡的数据独立于看板：直接读宿主的 /ameth-usage 与 /ameth-settings。
+      // 这样看板开着、关着、外部模式三种情况下面板内容一致，不再借道 Companion 快照。
+      const [ledgerUsage, setLedgerUsage] = React.useState(null)
+      const [ledgerSettings, setLedgerSettings] = React.useState(null)
+      const [ledgerWb, setLedgerWb] = React.useState(false)
       React.useEffect(() => () => {
         if (boardLedgerTimer.current) window.clearTimeout(boardLedgerTimer.current)
         boardLedgerDaySeq.current += 1
+      }, [])
+      React.useEffect(() => {
+        let alive = true
+        let wbAbsent = false
+        // 新版插件只有 /usage、旧版只有 account-credits：两个都 404 才算没装。
+        const wbRouteAbsent = (url) => fetch(url, {
+          headers: { accept: 'application/json' }, credentials: 'same-origin', cache: 'no-store',
+        }).then((r) => !!r && r.status === 404, () => false)
+        const probeWbPlugin = () => wbRouteAbsent('/plugins/dsh-connect-workbuddy/usage?region=cn&detail=fast')
+          .then((usageGone) => usageGone ? wbRouteAbsent('/plugins/dsh-connect-workbuddy/account-credits?region=cn') : false)
+          .then((gone) => {
+            if (!alive) return
+            if (gone) { wbAbsent = true; return }
+            // 路由在，再看有没有能显示的行：/usage 的账号或旧版的 accounts。
+            fetch('/plugins/dsh-connect-workbuddy/account-credits?region=cn', {
+              headers: { accept: 'application/json' }, credentials: 'same-origin', cache: 'no-store',
+            }).then((r) => (r && r.ok ? r.json() : null)).then((d) => {
+              if (!alive) return
+              if (d && Array.isArray(d.accounts) && d.accounts.length) { setLedgerWb(true); return }
+              fetch('/plugins/dsh-connect-workbuddy/usage?region=cn&detail=fast', {
+                headers: { accept: 'application/json' }, credentials: 'same-origin', cache: 'no-store',
+              }).then((r) => (r && r.ok ? r.json() : null)).then((u) => {
+                if (!alive || !u) return
+                const pool = u.pool && Array.isArray(u.pool.accounts) ? u.pool.accounts : (Array.isArray(u.accounts) ? u.accounts : [])
+                setLedgerWb(pool.length > 0)
+              }).catch(() => {})
+            }).catch(() => {})
+          })
+          .catch(() => {})
+        const pull = () => {
+          amethLedgerFetch('/ameth-usage')
+            .then((next) => {
+              if (!alive) return
+              if (next && typeof next === 'object') {
+                setLedgerUsage(next)
+                if (next.settings && typeof next.settings === 'object') setLedgerSettings(next.settings)
+              }
+            })
+            .catch(() => {})
+          amethLedgerFetch('/ameth-settings')
+            .then((next) => {
+              if (!alive) return
+              if (next && next.settings && typeof next.settings === 'object') setLedgerSettings(next.settings)
+            })
+            .catch(() => {})
+          if (!wbAbsent && typeof fetch === 'function') probeWbPlugin()
+        }
+        pull()
+        const timer = window.setInterval(pull, 15000)
+        return () => {
+          alive = false
+          window.clearInterval(timer)
+        }
       }, [])
       const syncBoard = React.useCallback(() => {
         if (typeof window === 'undefined') return
@@ -3967,21 +4025,24 @@ window.__ModuleLoader__.load({
         const raw = input ? String(input.value || '').trim() : ''
         const n = Number(raw)
         if (!raw || !isFinite(n) || n < 0) {
-          const cur = boardState && boardState.ledger ? boardState.ledger[key] : 0
+          const settingsSource = ledgerSettings || (boardState && boardState.ledger) || null
+          const cur = settingsSource && settingsSource[key] != null ? settingsSource[key] : 0
           if (input) input.value = String(cur == null ? 0 : cur)
           setBoardLedgerNote(T('请输入不小于 0 的数字', 'Enter a number >= 0'))
           return
         }
         if (typeof window === 'undefined') return
         const api = window.__amethCompanion
-        if (!api || typeof api.saveLedger !== 'function') {
-          setBoardLedgerNote(T('桌宠暂时没有响应。', 'Companion is not responding.'))
-          return
-        }
         setBoardLedgerNote(T('保存中…', 'Saving…'))
         let pending
         try {
-          pending = api.saveLedger({ [key]: n })
+          pending = api && typeof api.saveLedger === 'function'
+            ? api.saveLedger({ [key]: n })
+            : amethLedgerFetch('/ameth-settings', {
+                method: 'POST',
+                headers: { 'Content-Type': 'text/plain;charset=UTF-8' },
+                body: JSON.stringify({ [key]: n }),
+              }).then((next) => (next && next.settings) || { [key]: n })
         } catch (e) {
           setBoardLedgerNote((e && e.message) || T('保存失败', 'Save failed'))
           return
@@ -3992,6 +4053,7 @@ window.__ModuleLoader__.load({
               const v = next && next[key] != null ? next[key] : n
               input.value = String(v)
             }
+            setLedgerSettings((prev) => Object.assign({}, prev || {}, { [key]: n }))
             setBoardLedgerNote(T('已保存', 'Saved'))
             if (boardLedgerTimer.current) window.clearTimeout(boardLedgerTimer.current)
             boardLedgerTimer.current = window.setTimeout(() => setBoardLedgerNote(''), 1600)
@@ -4029,7 +4091,8 @@ window.__ModuleLoader__.load({
           h('span', { style: S.label }, T(zh, en)),
         )
       const boardNumberField = (key, zh, en, unitZh, unitEn) => {
-        const value = boardState && boardState.ledger && boardState.ledger[key] != null ? boardState.ledger[key] : 0
+        const settingsSource = ledgerSettings || (boardState && boardState.ledger) || null
+        const value = settingsSource && settingsSource[key] != null ? settingsSource[key] : 0
         return h(
           'label',
           {
@@ -4068,13 +4131,29 @@ window.__ModuleLoader__.load({
         return s === '-0' ? '0' : s
       }
       const boardLedgerTotal = (id) => {
-        const u = boardState && boardState.usage
+        const u = ledgerUsage || (boardState && boardState.usage)
         if (!u) return 0
         const pack = id === 'week' ? u.week : id === 'month' ? u.month : u.today
         return Number(pack && pack.amount) || 0
       }
+      const boardLedgerCredits = (id) => {
+        const u = ledgerUsage || (boardState && boardState.usage)
+        if (!u) return 0
+        const pack = id === 'week' ? u.week : id === 'month' ? u.month : u.today
+        return Number(pack && pack.workbuddyCredits) || 0
+      }
+      const boardLedgerValue = (row) => {
+        const amt = Number(row && row.amount) || 0
+        const credits = Number(row && row.workbuddyCredits) || 0
+        if (amt > 0 && credits > 0) {
+          return '¥' + boardMoney(amt) + ' / ' + boardCreditsText(credits) + T(' 积分', ' credits')
+        }
+        if (credits > 0) return boardCreditsText(credits) + T(' 积分', ' credits')
+        return '¥' + boardMoney(amt)
+      }
       const boardLedgerRangeTab = (id, zh, en) => {
         const active = boardLedgerRange === id
+        const credits = boardLedgerCredits(id)
         return h(
           'button',
           {
@@ -4100,9 +4179,27 @@ window.__ModuleLoader__.load({
               fontSize: 12,
               cursor: 'pointer',
               fontVariantNumeric: 'tabular-nums',
+              textAlign: 'left',
+              lineHeight: 1.3,
+              whiteSpace: 'normal',
+              wordBreak: 'break-word',
             },
           },
-          T(zh, en) + ' ¥' + boardMoney(boardLedgerTotal(id)),
+          h('span', { style: { display: 'block' } }, T(zh, en)),
+          h(
+            'span',
+            {
+              style: {
+                display: 'block',
+                marginTop: 2,
+                fontSize: 11,
+                opacity: 0.85,
+                whiteSpace: 'normal',
+                wordBreak: 'break-word',
+              },
+            },
+            '¥' + boardMoney(boardLedgerTotal(id)) + (credits > 0 ? ' · ' + boardCreditsText(credits) + T(' 积分', ' credits') : ''),
+          ),
         )
       }
       const boardLedgerGroupTab = (id, zh, en) => {
@@ -4133,7 +4230,7 @@ window.__ModuleLoader__.load({
       }
       const boardLedgerSessionRow = (row, index) => {
         const sid = row && row.sessionId ? String(row.sessionId) : 'board-session-' + index
-        const onlyTokens = !(Number(row && row.amount) > 0)
+        const onlyTokens = !(Number(row && row.amount) > 0 || Number(row && row.workbuddyCredits) > 0)
         return h(
           'div',
           {
@@ -4174,7 +4271,7 @@ window.__ModuleLoader__.load({
                   fontVariantNumeric: 'tabular-nums',
                 },
               },
-              onlyTokens ? T('仅 token', 'Tokens only') : '¥' + boardMoney(row.amount),
+              onlyTokens ? T('仅 token', 'Tokens only') : boardLedgerValue(row),
             ),
           ),
           h(
@@ -4195,7 +4292,7 @@ window.__ModuleLoader__.load({
       }
       const boardLedgerModelRow = (row, index) => {
         const model = row && (row.model || row.key) ? String(row.model || row.key) : 'board-model-' + index
-        const onlyTokens = !(Number(row && row.amount) > 0)
+        const onlyTokens = !(Number(row && row.amount) > 0 || Number(row && row.workbuddyCredits) > 0)
         return h(
           'div',
           {
@@ -4237,7 +4334,7 @@ window.__ModuleLoader__.load({
                   fontVariantNumeric: 'tabular-nums',
                 },
               },
-              onlyTokens ? T('仅 token', 'Tokens only') : '¥' + boardMoney(row.amount),
+              onlyTokens ? T('仅 token', 'Tokens only') : boardLedgerValue(row),
             ),
           ),
           h(
@@ -4292,8 +4389,7 @@ window.__ModuleLoader__.load({
         if (!date) return null
         const data = boardLedgerDayData && boardLedgerDayData.date === date ? boardLedgerDayData : null
         const ready = !!(data && data.ok)
-        const wbDays = (boardState && boardState.workbuddy && boardState.workbuddy.days) || {}
-        const credits = Number(wbDays[date]) || 0
+        const credits = Number(data && data.workbuddyCredits) || 0
         const sessions = ready && Array.isArray(data.sessions) ? data.sessions : []
         const models = ready && Array.isArray(data.models) ? data.models : []
         const column = (title, rows, rowOf) =>
@@ -4395,9 +4491,8 @@ window.__ModuleLoader__.load({
       }
       const boardLedgerDayRow = (row) => {
         const date = row && row.date ? String(row.date) : ''
-        const onlyTokens = !(Number(row && row.amount) > 0)
-        const wbDays = (boardState && boardState.workbuddy && boardState.workbuddy.days) || {}
-        const credits = Number(wbDays[date]) || 0
+        const onlyTokens = !(Number(row && row.amount) > 0 || Number(row && row.workbuddyCredits) > 0)
+        const credits = Number(row && row.workbuddyCredits) || 0
         const hasCredits = credits > 0
         const active = boardLedgerDay === date
         const amountText = hasCredits
@@ -4455,16 +4550,15 @@ window.__ModuleLoader__.load({
       }
       const boardDailyRows = (u) => {
         const allRows = u && Array.isArray(u.daily) ? u.daily : (u && Array.isArray(u.days) ? u.days : [])
-        const wbDays = (boardState && boardState.workbuddy && boardState.workbuddy.days) || {}
         let last = -1
         for (let i = 0; i < allRows.length; i++) {
           const row = allRows[i] || {}
-          if (Number(row.amount) > 0 || Number(row.tokens) > 0 || Number(wbDays[row.date]) > 0) last = i
+          if (Number(row.amount) > 0 || Number(row.tokens) > 0 || Number(row.workbuddyCredits) > 0) last = i
         }
         return last < 0 ? [] : allRows.slice(0, last + 1)
       }
       const boardLedgerDaily = () => {
-        const u = boardState && boardState.usage
+        const u = ledgerUsage || (boardState && boardState.usage)
         const rows = boardDailyRows(u)
         if (!rows.length) return null
         return h(
@@ -4528,7 +4622,7 @@ window.__ModuleLoader__.load({
         )
       }
       const boardLedgerStats = () => {
-        const u = boardState && boardState.usage
+        const u = ledgerUsage || (boardState && boardState.usage)
         if (!u || !u.ok) {
           return h(
             'div',
@@ -4541,19 +4635,6 @@ window.__ModuleLoader__.load({
           ? (u.models && u.models[boardLedgerRange]) || []
           : (u.sessions && u.sessions[boardLedgerRange]) || []
         const total = boardLedgerTotal(boardLedgerRange)
-        const wb = boardState && boardState.workbuddy
-        const wbRangeUsed = wb
-          ? boardLedgerRange === 'week'
-            ? wb.week
-            : boardLedgerRange === 'month'
-              ? wb.month
-              : wb.used
-          : 0
-        const wbText = (n) => {
-          const v = Math.round((Number(n) || 0) * 100) / 100
-          const s = v.toFixed(2).replace(/\.?0+$/, '')
-          return s === '-0' ? '0' : s
-        }
         const emptyText = group === 'model'
           ? !u.hasModels
             ? T('模型统计要重启宿主，从新对话开始累计', 'Restart the host to track models')
@@ -4565,70 +4646,6 @@ window.__ModuleLoader__.load({
             : total > 0
               ? T('旧记录没有会话号，新的对话才会分组', 'Old records have no session ids; new chats are grouped')
               : T('这段时间还没有会话', 'No sessions in this period')
-        const wbStats = group === 'model' && wb
-        ? h(
-            'div',
-            {
-              'data-ameth-board-wb-usage': '1',
-              title: T(
-                '按账号余额下降累计，只记录看板运行期间的变化',
-                'Accumulated from account balance drops; only while the board is running',
-              ),
-              style: {
-                flex: '0 0 auto',
-                display: 'flex',
-                flexDirection: 'column',
-                gap: 2,
-                padding: '2px 0 4px',
-              },
-            },
-            h(
-              'div',
-              { style: { display: 'flex', alignItems: 'baseline', gap: 8 } },
-              h(
-                'span',
-                {
-                  style: {
-                    flex: '1 1 auto',
-                    minWidth: 0,
-                    fontSize: 12,
-                    color: 'var(--dsw-alias-label-tertiary)',
-                  },
-                },
-                T('WorkBuddy 使用量', 'WorkBuddy usage'),
-              ),
-              h(
-                'span',
-                {
-                  style: {
-                    flex: '0 0 auto',
-                    fontSize: 12,
-                    fontWeight: 600,
-                    color: 'var(--dsw-alias-state-business-primary)',
-                    fontVariantNumeric: 'tabular-nums',
-                  },
-                },
-                wbText(wbRangeUsed),
-              ),
-            ),
-            h(
-              'div',
-              {
-                style: {
-                  marginTop: 2,
-                  textAlign: 'right',
-                  fontSize: 11,
-                  color: 'var(--dsw-alias-label-tertiary)',
-                },
-              },
-              T('余额 ', 'Balance ') +
-                wbText(wb.total) +
-                T(' 积分 · ', ' credits · ') +
-                (Number(wb.accounts) || 0) +
-                T(' 个账号', ' accounts'),
-            ),
-          )
-          : null
         return h(
           'div',
           {
@@ -4693,7 +4710,7 @@ window.__ModuleLoader__.load({
                 boardLedgerGroupTab('session', '按会话', 'By session'),
                 boardLedgerGroupTab('model', '按模型', 'By model'),
               ),
-              rows.length || wbStats
+              rows.length
                 ? h(
                     'div',
                     {
@@ -4712,7 +4729,6 @@ window.__ModuleLoader__.load({
                         scrollbarColor: 'var(--dsw-alias-border-l2) transparent',
                       },
                     },
-                    wbStats,
                     rows.length
                       ? rows.map(group === 'model' ? boardLedgerModelRow : boardLedgerSessionRow)
                       : h(
@@ -6083,7 +6099,7 @@ window.__ModuleLoader__.load({
               )
             : null,
         ),
-        boardState
+        boardState || ledgerUsage
           ? h(
               'div',
               { style: S.card, 'data-ameth-board-ledger-card': '1' },
@@ -6119,7 +6135,7 @@ window.__ModuleLoader__.load({
                 boardNumberField('budget', '每日总饭量提醒', 'Daily total alert'),
                 boardNumberField('warn', '白饭不足提醒', 'Low balance alert'),
                 boardNumberField('sessionBudget', '每日单会话饭量', 'Per-session daily'),
-                h(
+                ledgerWb || (boardState && boardState.workbuddy) ? h(
                   'div',
                   {
                     'data-ameth-board-ledger-wb-fields': '1',
@@ -6127,7 +6143,8 @@ window.__ModuleLoader__.load({
                   },
                   boardNumberField('wbBudget', 'WorkBuddy 每日总饭量提醒', 'WorkBuddy daily total alert', '积分', 'credits'),
                   boardNumberField('wbWarn', 'WorkBuddy 白饭不足提醒', 'WorkBuddy low balance alert', '积分', 'credits'),
-                ),
+                  boardNumberField('wbSessionBudget', 'WorkBuddy 单会话积分', 'WorkBuddy per-session credits', '积分', 'credits'),
+                ) : null,
               ),
               boardLedgerNote ? h('div', { style: S.themeNote }, boardLedgerNote) : null,
               boardLedgerStats(),
@@ -8812,6 +8829,7 @@ function amethScene(opts) {
   }
 
   function dispose() {
+    if (disposed) return;
     disposed = true;
     stop();
     if (typeof document !== 'undefined' && document.removeEventListener) document.removeEventListener('visibilitychange', onDocVisibility);
@@ -8821,6 +8839,12 @@ function amethScene(opts) {
     try { if (shader && shader.dispose) shader.dispose(); } catch (e) {}
     try { if (batcher && batcher.dispose) batcher.dispose(); } catch (e) {}
     try { if (skelRenderer && skelRenderer.dispose) skelRenderer.dispose(); } catch (e) {}
+    try {
+      if (canvas && gl && !canvas.isConnected) {
+        var loseCtx = gl.getExtension('WEBGL_lose_context');
+        if (loseCtx) loseCtx.loseContext();
+      }
+    } catch (eLose) {}
   }
 
   return {
@@ -22932,10 +22956,11 @@ function amethPlugin(React, SP, boardPaletteFor, storage) {
 
   var POS_KEY = 'ameth.companion.pos.v2';       // 按形态保存的画布位置 {x,y,mode}
   var HOME_KEY = 'ameth.companion.home.v1';      // 两种形态共用的默认位置：人物底边中点的屏幕 x
-  var QUOTA_KEY = 'ameth.companion.quota.v1';    // 单会话饭量提醒记录：{ date, ids: [] }
+  var QUOTA_KEY = 'ameth.companion.quota.v1';    // 单会话饭量提醒记录：{ date, ids: [], wbIds: [] }
   var SESSION_BUDGET_KEY = 'ameth.companion.sessionBudget.v1'; // 单会话饭量本地兜底，旧宿主也能先保存
-  var DAILY_WARN_KEY = 'ameth.companion.dailyWarn.v1';         // 今日总饭量提醒：{ date }
-  var BALANCE_WARN_KEY = 'ameth.companion.balanceWarn.v1';     // 白饭不足提醒：{ date, low }
+  var WB_SESSION_BUDGET_KEY = 'ameth.companion.wbSessionBudget.v1'; // WorkBuddy 单会话积分阈值本地兜底
+  var DAILY_WARN_KEY = 'ameth.companion.dailyWarn.v1';         // 今日总饭量提醒：{ date, low, wbLow }
+  var BALANCE_WARN_KEY = 'ameth.companion.balanceWarn.v1';     // 白饭不足提醒：{ date, low, wbLow }
   var UNIT_KEY = 'ameth.companion.unit.v2';
   var ANIM_KEY = 'ameth.companion.anim.v2';
   var SIZE_KEY = 'ameth.companion.size.v9';
@@ -22959,11 +22984,11 @@ function amethPlugin(React, SP, boardPaletteFor, storage) {
       } catch (e) {}
     }
   }
-  var WB_CREDITS_KEY = 'ameth.workbuddy.credits.v1'; // WorkBuddy 各账号最近一次积分与每日用量，用来按余额差累计今日/近7日/近30日
+  // 新版 WorkBuddy 插件把余额挂在 /usage 的 pool.accounts[] 上，
+  // account-credits 只留作旧版插件的兜底，别当主接口。
+  var WB_USAGE_ENDPOINT = '/plugins/dsh-connect-workbuddy/usage';
   var WB_CREDITS_ENDPOINT = '/plugins/dsh-connect-workbuddy/account-credits';
   var WB_CREDITS_POLL_MS = 5 * 60 * 1000;
-  var WB_DAILY_WARN_KEY = 'ameth.companion.wbDailyWarn.v1';   // WorkBuddy 今日总饭量提醒：{ date }
-  var WB_BALANCE_WARN_KEY = 'ameth.companion.wbBalanceWarn.v1'; // WorkBuddy 白饭不足提醒：{ date, low }
   var STILL_BASE_PHYS = 480;                    // 立绘 100% 时的物理高度
   // 立绘三件套第一次要由宿主去源站补下载；这段单独等，别算进 boot 的 15 秒上限。
   var STILL_WARM_MS = 60000;
@@ -22986,8 +23011,6 @@ var QUESTION_WAIT_TEXT = '想听你的选择';
     { kind: 'warn', warn: 'balance' },
     { kind: 'warn', warn: 'session' },
     { kind: 'warn', warn: 'today' },
-    { kind: 'warn', warn: 'wbBalance' },
-    { kind: 'warn', warn: 'wbToday' },
     { kind: 'idle' },
     { kind: 'click' }
   ];
@@ -23007,7 +23030,7 @@ var QUESTION_WAIT_TEXT = '想听你的选择';
     var scheme = palette.light || palette.dark;
     return scheme && typeof scheme.accent === 'string' ? scheme.accent : '';
   }
-  var LEDGER_DEFAULTS = { budget: 10, warn: 5, sessionBudget: 0, wbBudget: 500, wbWarn: 300 };
+  var LEDGER_DEFAULTS = { budget: 10, warn: 5, sessionBudget: 0, wbBudget: 500, wbWarn: 300, wbSessionBudget: 0 };
 
   // 小人：100% 时人物取景高 340 CSS 像素
   // 100% = 人物「物理像素」高 340（屏幕上数出来的那种），换算成 CSS 要除以设备像素比
@@ -23102,103 +23125,76 @@ var QUESTION_WAIT_TEXT = '想听你的选择';
     return changed;
   }
 
-  // WorkBuddy 只提供「账号当前积分」，没有逐请求/逐模型账单；这里按同一账号相邻两次
-  // 读数的下降量累计成今日消耗。插件没装时路由 404，下面的 fetch 返回 null，界面不显示。
-  function wbDayKey(ms) {
-    var d = new Date(ms || Date.now());
-    var m = d.getMonth() + 1;
-    var day = d.getDate();
-    return d.getFullYear() + '-' + (m < 10 ? '0' + m : m) + '-' + (day < 10 ? '0' + day : day);
-  }
+  // 新版 WorkBuddy 插件把余额挂在 /usage 的 pool.accounts[] 上，
+  // account-credits 只在旧版插件上存在，留作兜底。
   function wbRounded(n) {
     var v = Number(n);
     return isFinite(v) ? Math.round(v * 100) / 100 : 0;
-  }
-  function wbDayKeyAgo(daysAgo) {
-    var d = new Date();
-    d.setHours(0, 0, 0, 0);
-    d.setDate(d.getDate() - (daysAgo || 0));
-    return wbDayKey(d.getTime());
-  }
-  function wbSumDays(days, span) {
-    var from = wbDayKeyAgo(span - 1);
-    var today = wbDayKey();
-    var total = 0;
-    Object.keys(days).forEach(function (k) {
-      if (k >= from && k <= today) total += Number(days[k]) || 0;
-    });
-    return wbRounded(total);
   }
   function wbCreditsText(n) {
     var v = wbRounded(n);
     var s = v.toFixed(2).replace(/\.?0+$/, '');
     return s === '-0' ? '0' : s;
   }
-  function wbFetchRegion(region) {
+  function wbFetchJSON(url) {
     if (typeof fetch !== 'function') return Promise.resolve(null);
-    return fetch(WB_CREDITS_ENDPOINT + '?region=' + region, {
+    return fetch(url, {
       headers: { accept: 'application/json' },
       credentials: 'same-origin',
       cache: 'no-store'
     }).then(function (res) {
       if (!res || !res.ok) return null;
-      return res.json().then(function (data) {
-        return data && Array.isArray(data.accounts) ? data.accounts : null;
-      }, function () { return null; });
+      return res.json().then(function (data) { return data || null; }, function () { return null; });
     }, function () { return null; });
   }
   function wbRows(list, region) {
     if (!Array.isArray(list)) return [];
     var rows = [];
     list.forEach(function (a) {
-      if (!a || typeof a.credits !== 'number' || !isFinite(a.credits)) return;
+      if (!a) return;
       var id = a.id == null ? a.accountName : a.id;
       rows.push({
         key: region + ':' + String(id == null ? '' : id),
         name: a.accountName || '',
-        credits: wbRounded(a.credits),
+        // 余额读不到的账号也留着：它证明插件在，只是这次没读到数。
+        credits: typeof a.credits === 'number' && isFinite(a.credits) ? wbRounded(a.credits) : null,
         selected: !!a.selected
       });
     });
     return rows;
   }
-  function wbApplyRows(rows) {
-    var today = wbDayKey();
-    var prev = readJSON(WB_CREDITS_KEY);
-    if (!prev || typeof prev !== 'object' || Array.isArray(prev)) prev = {};
-    var sameDay = prev.date === today;
-    var days = {};
-    if (prev.days && typeof prev.days === 'object' && !Array.isArray(prev.days)) {
-      Object.keys(prev.days).forEach(function (k) {
-        var v = Number(prev.days[k]);
-        if (/^\d{4}-\d{2}-\d{2}$/.test(k) && isFinite(v) && v > 0) days[k] = wbRounded(v);
-      });
-    }
-    var cutoff = wbDayKeyAgo(29);
-    Object.keys(days).forEach(function (k) { if (k < cutoff) delete days[k]; });
-    var used = sameDay ? wbRounded(prev.used) : 0;
-    // 跨天时只把当前读数当新基线，不把昨晚到现在的下降算进今天。
-    var last = sameDay && prev.last && typeof prev.last === 'object' ? prev.last : {};
-    // 某个账号这次没读到积分时保留它的旧基线，别把中间那段的消耗丢掉。
-    var nextLast = {};
-    Object.keys(last).forEach(function (k) { nextLast[k] = last[k]; });
+  // /usage 的账号行把 id 叫 accountId、把当前号标成 current；先归一成 account-credits 的形状。
+  function wbRowsFromUsage(doc, region) {
+    if (!doc) return null;
+    if (doc.status === 'signed-out') return null; // 插件在但没登录：没有账号可看，整块照样收起来
+    var pool = doc.pool;
+    var list = pool && Array.isArray(pool.accounts) ? pool.accounts : (Array.isArray(doc.accounts) ? doc.accounts : null);
+    if (!list) return null;
+    return wbRows(list.map(function (a) {
+      if (!a) return null;
+      return {
+        id: a.accountId != null ? a.accountId : a.id,
+        accountName: a.accountName,
+        credits: a.credits,
+        selected: a.selected === true || a.current === true
+      };
+    }), region);
+  }
+  // 余额只用来显示「还剩多少」；消耗看账本逐轮上报的 workbuddyCredits。
+  function wbApplyRows(rows, region) {
+    // 一个账号都没有就是「没装插件 / 没登录」，直接当作读不到，让调用方继续往下试。
+    if (!rows.length) return null;
     var total = 0;
+    var readable = 0;
     rows.forEach(function (row) {
-      var was = last[row.key];
-      if (typeof was === 'number' && isFinite(was) && was > row.credits) used += was - row.credits;
-      nextLast[row.key] = row.credits;
+      if (row.credits == null) return;
       total += row.credits;
+      readable += 1;
     });
-    used = wbRounded(used);
-    total = wbRounded(total);
-    days[today] = used;
-    writeJSON(WB_CREDITS_KEY, { date: today, used: used, days: days, last: nextLast });
     return {
-      used: used,
-      week: wbSumDays(days, 7),
-      month: wbSumDays(days, 30),
-      days: days,
-      total: total,
+      available: true,
+      region: region || '',
+      total: readable ? wbRounded(total) : null,
       accounts: rows.length,
       selected: rows.some(function (r) { return r.selected; })
     };
@@ -23209,18 +23205,30 @@ var QUESTION_WAIT_TEXT = '想听你的选择';
     var now = Date.now();
     if (!force && now - wbCreditsFetchedAt < WB_CREDITS_POLL_MS) return Promise.resolve(undefined);
     wbCreditsFetchedAt = now;
-    return wbFetchRegion('cn').then(function (cn) {
-      if (cn === null) return null;
-      var cnRows = wbRows(cn, 'cn');
-      if (cnRows.length) return cnRows;
-      return wbFetchRegion('global').then(function (global) {
-        if (global === null) return null;
-        return wbRows(global, 'global');
+    function readUsage(region) {
+      return wbFetchJSON(WB_USAGE_ENDPOINT + '?region=' + region + '&detail=fast').then(function (doc) {
+        if (!doc) return null;
+        var rows = wbRowsFromUsage(doc, region);
+        if (rows === null) return null;
+        return wbApplyRows(rows, region);
       });
-    }).then(function (rows) {
-      if (rows === null) return null;
-      if (!rows.length) return null; // 没有可读账号时保留上一次的 last，别把累计基线清空
-      return wbApplyRows(rows);
+    }
+    // 旧版插件没有 /usage，退回按账号读余额的 account-credits。
+    function readCredits(region) {
+      return wbFetchJSON(WB_CREDITS_ENDPOINT + '?region=' + region).then(function (doc) {
+        if (!doc || !Array.isArray(doc.accounts)) return null;
+        return wbApplyRows(wbRows(doc.accounts, region), region);
+      });
+    }
+    return readUsage('cn').then(function (cn) {
+      if (cn) return cn;
+      return readUsage('global').then(function (global) {
+        if (global) return global;
+        return readCredits('cn').then(function (fallback) {
+          if (fallback) return fallback;
+          return readCredits('global');
+        });
+      });
     }, function () { return null; });
   }
 
@@ -24250,7 +24258,6 @@ var QUESTION_WAIT_TEXT = '想听你的选择';
     var bubbleWarn = bubbleWarnState[0];
     var setBubbleWarn = bubbleWarnState[1];
     var warnTimerRef = React.useRef(0);
-    var wbWarnTimerRef = React.useRef(0);
     // 当前对话框类型：让延迟的饭量预警避开账单、授权和失败。
     var bubbleKindRef = React.useRef('');
     var talkLineRef = React.useRef(null);
@@ -24345,6 +24352,8 @@ var QUESTION_WAIT_TEXT = '想听你的选择';
       setBubbleBill({
         amount: bill.amount,
         tokens: bill.tokens,
+        credits: Number(bill.credits) || 0,
+        workbuddy: !!bill.workbuddy,
         title: bill.title,
         line: currentTalkLine('bill')
       });
@@ -24397,7 +24406,7 @@ var QUESTION_WAIT_TEXT = '想听你的选择';
       playReaction('anger', TURN_BUBBLE_MS);
       playTalkAction('failure');
     }
-    function showWarnBubble(kind, title, limit) {
+    function showWarnBubble(kind, title, limit, wbLimit) {
       raiseBubbleLayer();
       stopBubbleTimer();
       bubbleKindRef.current = 'warn';
@@ -24408,7 +24417,13 @@ var QUESTION_WAIT_TEXT = '想听你的选择';
       approvalIdRef.current = '';
       setBubbleAuto(true);
       setBubbleEpoch(function (n) { return n + 1; });
-      setBubbleWarn({ kind: kind || 'today', title: title || '当前会话', limit: Number(limit) || 0, line: currentTalkLine('warn') });
+      setBubbleWarn({
+        kind: kind || 'today',
+        title: title || '当前会话',
+        limit: limit == null ? null : Number(limit) || 0,
+        wbLimit: wbLimit == null ? null : Number(wbLimit) || 0,
+        line: currentTalkLine('warn')
+      });
       armBubbleTimer(TURN_BUBBLE_MS);
       playReaction('sad', TURN_BUBBLE_MS);
       playTalkAction('warn');
@@ -24439,8 +24454,6 @@ var QUESTION_WAIT_TEXT = '想听你的选择';
       } else if (step.kind === 'warn') {
         if (step.warn === 'balance') showWarnBubble('balance', TALK_DEMO_TITLE, TALK_DEMO_VALUE);
         else if (step.warn === 'session') showWarnBubble('session', TALK_DEMO_TITLE, TALK_DEMO_VALUE);
-        else if (step.warn === 'wbBalance') showWarnBubble('wbBalance', 'WorkBuddy', TALK_DEMO_VALUE);
-        else if (step.warn === 'wbToday') showWarnBubble('wbToday', 'WorkBuddy', TALK_DEMO_VALUE);
         else showWarnBubble('today', TALK_DEMO_TITLE, TALK_DEMO_VALUE);
       } else {
         var demoLine = talkLine(step.kind);
@@ -24470,42 +24483,64 @@ var QUESTION_WAIT_TEXT = '想听你的选择';
     }
     function markQuotaShown(date, sessionId) {
       var v = readJSON(QUOTA_KEY);
-      if (!v || v.date !== date || !Array.isArray(v.ids)) v = { date: date, ids: [] };
+      if (!v || v.date !== date || !Array.isArray(v.ids)) v = { date: date, ids: [], wbIds: [] };
       if (v.ids.indexOf(sessionId) < 0) v.ids.push(sessionId);
       if (v.ids.length > 50) v.ids = v.ids.slice(v.ids.length - 50);
       writeJSON(QUOTA_KEY, v);
     }
+    // 钱和积分各自记一次：早上 ¥ 过线弹过，下午积分过线还要能再弹。
+    function wbQuotaShown(date, sessionId) {
+      var v = readJSON(QUOTA_KEY);
+      return !!(v && v.date === date && Array.isArray(v.wbIds) && v.wbIds.indexOf(sessionId) >= 0);
+    }
+    function markWbQuotaShown(date, sessionId) {
+      var v = readJSON(QUOTA_KEY);
+      if (!v || v.date !== date || !Array.isArray(v.wbIds)) v = { date: date, ids: (v && Array.isArray(v.ids)) ? v.ids : [], wbIds: [] };
+      if (v.wbIds.indexOf(sessionId) < 0) v.wbIds.push(sessionId);
+      if (v.wbIds.length > 50) v.wbIds = v.wbIds.slice(v.wbIds.length - 50);
+      writeJSON(QUOTA_KEY, v);
+    }
     function dailyWarnShown(date) {
       var v = readJSON(DAILY_WARN_KEY);
-      return !!(v && v.date === date);
+      return !!(v && v.date === date && v.low);
+    }
+    function wbDailyWarnShown(date) {
+      var v = readJSON(DAILY_WARN_KEY);
+      return !!(v && v.date === date && v.wbLow);
     }
     function markDailyWarn(date) {
-      writeJSON(DAILY_WARN_KEY, { date: date });
+      var v = readJSON(DAILY_WARN_KEY);
+      writeJSON(DAILY_WARN_KEY, { date: date, low: true, wbLow: !!(v && v.date === date && v.wbLow) });
+    }
+    function markWbDailyWarn(date) {
+      var v = readJSON(DAILY_WARN_KEY);
+      writeJSON(DAILY_WARN_KEY, { date: date, low: !!(v && v.date === date && v.low), wbLow: true });
     }
     function balanceWarnShown(date) {
       var v = readJSON(BALANCE_WARN_KEY);
       return !!(v && v.date === date && v.low);
     }
-    function markBalanceWarn(date) {
-      writeJSON(BALANCE_WARN_KEY, { date: date, low: true });
-    }
-    function wbDailyWarnShown(date) {
-      var v = readJSON(WB_DAILY_WARN_KEY);
-      return !!(v && v.date === date);
-    }
-    function markWbDailyWarn(date) {
-      writeJSON(WB_DAILY_WARN_KEY, { date: date });
-    }
     function wbBalanceWarnShown(date) {
-      var v = readJSON(WB_BALANCE_WARN_KEY);
-      return !!(v && v.date === date && v.low);
+      var v = readJSON(BALANCE_WARN_KEY);
+      return !!(v && v.date === date && v.wbLow);
+    }
+    function markBalanceWarn(date) {
+      var v = readJSON(BALANCE_WARN_KEY);
+      writeJSON(BALANCE_WARN_KEY, { date: date, low: true, wbLow: !!(v && v.date === date && v.wbLow) });
     }
     function markWbBalanceWarn(date) {
-      writeJSON(WB_BALANCE_WARN_KEY, { date: date, low: true });
+      var v = readJSON(BALANCE_WARN_KEY);
+      writeJSON(BALANCE_WARN_KEY, { date: date, low: !!(v && v.date === date && v.low), wbLow: true });
     }
     // 单会话饭量先记在本机；本机没有记录时再用后端返回值。
     function localSessionBudget() {
       var v = readJSON(SESSION_BUDGET_KEY);
+      if (v == null || v === '') return null;
+      var n = Number(v);
+      return isFinite(n) && n >= 0 ? n : null;
+    }
+    function localWbSessionBudget() {
+      var v = readJSON(WB_SESSION_BUDGET_KEY);
       if (v == null || v === '') return null;
       var n = Number(v);
       return isFinite(n) && n >= 0 ? n : null;
@@ -24515,6 +24550,11 @@ var QUESTION_WAIT_TEXT = '想听你的选择';
       if (local != null) return local;
       return Number(st && st.sessionBudget) || 0;
     }
+    function shownWbSessionBudget(st) {
+      var local = localWbSessionBudget();
+      if (local != null) return local;
+      return Number(st && st.wbSessionBudget) || 0;
+    }
     function ledgerSnapshot() {
       var st = settingsRef.current || {};
       return {
@@ -24522,7 +24562,8 @@ var QUESTION_WAIT_TEXT = '想听你的选择';
         warn: st.warn == null ? LEDGER_DEFAULTS.warn : (Number(st.warn) || 0),
         sessionBudget: shownSessionBudget(st),
         wbBudget: st.wbBudget == null ? LEDGER_DEFAULTS.wbBudget : (Number(st.wbBudget) || 0),
-        wbWarn: st.wbWarn == null ? LEDGER_DEFAULTS.wbWarn : (Number(st.wbWarn) || 0)
+        wbWarn: st.wbWarn == null ? LEDGER_DEFAULTS.wbWarn : (Number(st.wbWarn) || 0),
+        wbSessionBudget: shownWbSessionBudget(st)
       };
     }
     // 设置页只看汇总、会话/模型分组和每日表，不带逐日事件，避免每 1.5 秒搬一大包数据。
@@ -24535,6 +24576,8 @@ var QUESTION_WAIT_TEXT = '想听你的选择';
           amount: Number(v.amount) || 0,
           tokens: Number(v.tokens) || 0,
           officialTokens: Number(v.officialTokens) || 0,
+          workbuddyTokens: Number(v.workbuddyTokens) || 0,
+          workbuddyCredits: Number(v.workbuddyCredits) || 0,
           otherTokens: Number(v.otherTokens) || 0
         };
       }
@@ -24553,6 +24596,8 @@ var QUESTION_WAIT_TEXT = '想听你的选择';
             amount: Number(d.amount) || 0,
             tokens: Number(d.tokens) || 0,
             officialTokens: Number(d.officialTokens) || 0,
+            workbuddyTokens: Number(d.workbuddyTokens) || 0,
+            workbuddyCredits: Number(d.workbuddyCredits) || 0,
             otherTokens: Number(d.otherTokens) || 0
           };
         })
@@ -24565,69 +24610,80 @@ var QUESTION_WAIT_TEXT = '想听你的选择';
     }
     // 今日总饭量、单会话、白饭不足三种预警：账单收起后只弹最靠前的一条，
     // 其余的下一轮再补；每一条各自去重，避免同一轮刷屏。
+    // 每一项都能同时管钱和积分：哪边过线说哪边，两边都过线才并排写。
     // 三项阈值都只有在大于 0 时才提醒；填 0 等于关掉那一项。
     function maybeWarnings(turn) {
       if (!turn || !turn.sessionId) return;
       var date = turn.today && turn.today.date;
       if (!date) return;
       var settings = settingsRef.current || {};
+      var sessionId = turn.sessionId;
+      var wb = wbCreditsRef.current;
+      // 没装 WorkBuddy 时 wb 一直是 null：积分那一半整条不参与，阈值也不看。
+      var wbOn = !!wb;
       var dailyLimit = Number(settings.budget);
       var sessionLimit = localSessionBudget();
       if (sessionLimit == null) {
         sessionLimit = Number(turn.sessionBudget);
         if (!isFinite(sessionLimit)) sessionLimit = Number(settings.sessionBudget);
       }
+      var wbDailyLimit = wbOn ? (settings.wbBudget == null ? LEDGER_DEFAULTS.wbBudget : Number(settings.wbBudget)) : 0;
+      var wbWarnLimit = wbOn ? (settings.wbWarn == null ? LEDGER_DEFAULTS.wbWarn : Number(settings.wbWarn)) : 0;
+      var wbSessionLimit = wbOn ? localWbSessionBudget() : null;
+      if (wbOn && wbSessionLimit == null) {
+        wbSessionLimit = turn.sessionWbBudget != null ? Number(turn.sessionWbBudget) : Number(settings.wbSessionBudget);
+        if (!isFinite(wbSessionLimit)) wbSessionLimit = 0;
+      }
+      if (!isFinite(wbDailyLimit)) wbDailyLimit = LEDGER_DEFAULTS.wbBudget;
+      if (!isFinite(wbWarnLimit)) wbWarnLimit = LEDGER_DEFAULTS.wbWarn;
       var spentToday = Number(turn.today && turn.today.amount);
       var spentSession = Number(turn.sessionToday);
       var b = balRef.current;
       var balance = (b && b.ok && b.balance != null) ? Number(b.balance) : NaN;
       var warnLimit = Number(settings.warn);
-      var pick = null;
-      if (warnLimit > 0 && isFinite(balance) && balance < warnLimit && !balanceWarnShown(date)) {
-        pick = { kind: 'balance', title: '', limit: warnLimit };
-      } else if (sessionLimit > 0 && isFinite(spentSession) && spentSession > sessionLimit && !quotaShown(date, turn.sessionId)) {
-        pick = { kind: 'session', title: turn.title || turn.sessionId || '当前会话', limit: sessionLimit };
-      } else if (dailyLimit > 0 && isFinite(spentToday) && spentToday > dailyLimit && !dailyWarnShown(date)) {
-        pick = { kind: 'today', title: '', limit: dailyLimit };
+      // 积分侧：余额读不到时 total 是 null，别当成 0 报「白饭不足」。
+      var wbTotal = (wb && wb.total != null) ? Number(wb.total) : NaN;
+      var wbSpentToday = (usageRef.current && usageRef.current.today) ? Number(usageRef.current.today.workbuddyCredits) || 0 : 0;
+      var wbSpentSession = Number(turn.sessionTodayCredits);
+      // 同一格的两边各自判定：哪边过线写哪边，两边都过线才并排写。
+      function pickOf(kind, title, moneyOver, moneyLimit, creditsOver, creditsLimit) {
+        if (!moneyOver && !creditsOver) return null;
+        return {
+          kind: kind,
+          title: title,
+          limit: moneyOver ? moneyLimit : null,
+          wbLimit: creditsOver ? creditsLimit : null
+        };
       }
-      if (!pick) { maybeWorkBuddyWarnings(); return; }
+      var pick =
+        pickOf('balance', '',
+          warnLimit > 0 && isFinite(balance) && balance < warnLimit && !balanceWarnShown(date), warnLimit,
+          wbWarnLimit > 0 && isFinite(wbTotal) && wbTotal < wbWarnLimit && !wbBalanceWarnShown(date), wbWarnLimit) ||
+        pickOf('session', turn.title || sessionId || '当前会话',
+          sessionLimit > 0 && isFinite(spentSession) && spentSession > sessionLimit && !quotaShown(date, sessionId), sessionLimit,
+          wbSessionLimit > 0 && isFinite(wbSpentSession) && wbSpentSession > wbSessionLimit && !wbQuotaShown(date, sessionId), wbSessionLimit) ||
+        pickOf('today', '',
+          dailyLimit > 0 && isFinite(spentToday) && spentToday > dailyLimit && !dailyWarnShown(date), dailyLimit,
+          wbDailyLimit > 0 && isFinite(wbSpentToday) && wbSpentToday > wbDailyLimit && !wbDailyWarnShown(date), wbDailyLimit);
+      if (!pick) return;
       if (warnTimerRef.current) { clearTimeout(warnTimerRef.current); warnTimerRef.current = 0; }
       warnTimerRef.current = setTimeout(function () {
         warnTimerRef.current = 0;
         if (bubbleKindRef.current) return;
-        if (pick.kind === 'balance') markBalanceWarn(date);
-        else if (pick.kind === 'session') markQuotaShown(date, turn.sessionId);
-        else markDailyWarn(date);
-        showWarnBubble(pick.kind, pick.title, pick.limit);
-      }, TURN_BUBBLE_MS + 250);
-    }
-    // WorkBuddy 积分没有逐请求账单，只能按账号余额差估算；两项阈值独立于官方 API 的钱。
-    function maybeWorkBuddyWarnings() {
-      var wb = wbCreditsRef.current;
-      if (!wb) return;
-      var settings = settingsRef.current;
-      if (!settings || settings.budget == null) return; // 设置还没到，别用默认值抢先报
-      var date = wbDayKey();
-      var dailyLimit = settings.wbBudget == null ? LEDGER_DEFAULTS.wbBudget : Number(settings.wbBudget);
-      var warnLimit = settings.wbWarn == null ? LEDGER_DEFAULTS.wbWarn : Number(settings.wbWarn);
-      if (!isFinite(dailyLimit)) dailyLimit = LEDGER_DEFAULTS.wbBudget;
-      if (!isFinite(warnLimit)) warnLimit = LEDGER_DEFAULTS.wbWarn;
-      var total = Number(wb.total);
-      var used = Number(wb.used);
-      var pick = null;
-      if (warnLimit > 0 && isFinite(total) && total < warnLimit && !wbBalanceWarnShown(date)) {
-        pick = { kind: 'wbBalance', limit: warnLimit };
-      } else if (dailyLimit > 0 && isFinite(used) && used > dailyLimit && !wbDailyWarnShown(date)) {
-        pick = { kind: 'wbToday', limit: dailyLimit };
-      }
-      if (!pick) return;
-      if (wbWarnTimerRef.current) { clearTimeout(wbWarnTimerRef.current); wbWarnTimerRef.current = 0; }
-      wbWarnTimerRef.current = setTimeout(function () {
-        wbWarnTimerRef.current = 0;
-        if (bubbleKindRef.current) return;
-        if (pick.kind === 'wbBalance') markWbBalanceWarn(date);
-        else markWbDailyWarn(date);
-        showWarnBubble(pick.kind, 'WorkBuddy', pick.limit);
+        // 弹过的两边都记下；没弹的那边不记，下次过线还能再弹。
+        var hasMoney = pick.limit != null;
+        var hasWb = pick.wbLimit != null;
+        if (pick.kind === 'balance') {
+          if (hasMoney) markBalanceWarn(date);
+          if (hasWb) markWbBalanceWarn(date);
+        } else if (pick.kind === 'session') {
+          if (hasMoney) markQuotaShown(date, sessionId);
+          if (hasWb) markWbQuotaShown(date, sessionId);
+        } else {
+          if (hasMoney) markDailyWarn(date);
+          if (hasWb) markWbDailyWarn(date);
+        }
+        showWarnBubble(pick.kind, pick.title, pick.limit, pick.wbLimit);
       }, TURN_BUBBLE_MS + 250);
     }
     // 宿主客户端的审批插件会把挂起请求 publish 到 uiSession.sessionStatus。
@@ -24773,7 +24829,6 @@ var QUESTION_WAIT_TEXT = '想听你的选择';
       return function () {
         if (bubbleTimerRef.current) clearTimeout(bubbleTimerRef.current);
         if (warnTimerRef.current) clearTimeout(warnTimerRef.current);
-        if (wbWarnTimerRef.current) clearTimeout(wbWarnTimerRef.current);
         if (ledgerSaveTimerRef.current) clearTimeout(ledgerSaveTimerRef.current);
         if (completeTimerRef.current) clearTimeout(completeTimerRef.current);
       };
@@ -24798,19 +24853,61 @@ var QUESTION_WAIT_TEXT = '想听你的选择';
     var wbCreditsRef = React.useRef(null);
     React.useEffect(function () {
       wbCreditsRef.current = wbCredits;
-      maybeWorkBuddyWarnings();
     }, [wbCredits]);
-    // 设置面板「按模型」也要看 WorkBuddy 余额：Companion 挂载时主动拉一次（沿用 5 分钟节流），
-    // 拿到后随 wbCredits 状态一起派发；面板侧只读 ameth-companion:state，不跨作用域调这里的函数。
+    // WorkBuddy 的余额/计价数据：挂载时强制拉一次，读不到就每分钟重试。
+    // 探测到插件没装（路由 404）就立刻停手，别在没有 WB 的机器上空转。
+    // 之前只拉一次且吃 5 分钟节流——插件路由晚于看板挂载时，第一次会失败，
+    // 设置页的 wbBudget/wbWarn 就一直是隐藏的。拿到后随 wbCredits 状态一起派发。
+    // 两个路由任一个不是 404，就说明插件在。新版只有 /usage、旧版只有
+    // account-credits，只探其中一个会把另一半误判成「没装」。
+    function wbRouteAbsent(url) {
+      if (typeof fetch !== 'function') return Promise.resolve(true);
+      return fetch(url, {
+        headers: { accept: 'application/json' },
+        credentials: 'same-origin',
+        cache: 'no-store'
+      }).then(function (res) {
+        // 只有 404 才算没这个路由；5xx/网络抖动是暂时读不到，继续重试。
+        return !!res && res.status === 404;
+      }, function () { return false; });
+    }
+    function wbPluginPresent() {
+      return wbRouteAbsent(WB_USAGE_ENDPOINT + '?region=cn&detail=fast').then(function (usageGone) {
+        if (!usageGone) return true;
+        return wbRouteAbsent(WB_CREDITS_ENDPOINT + '?region=cn').then(function (creditsGone) {
+          return !creditsGone;
+        });
+      });
+    }
     React.useEffect(function () {
       if (typeof window === 'undefined') return undefined;
       if (wbCredits !== null) return undefined;
       var stop = false;
-      loadWorkBuddyCredits().then(function (wb) {
-        if (!stop && wb !== undefined) setWbCredits(wb);
-      }).catch(function () {});
-      return function () { stop = true; };
-    }, []);
+      var timer = 0;
+      function giveUp() {
+        if (timer) { clearInterval(timer); timer = 0; }
+      }
+      function attempt() {
+        loadWorkBuddyCredits(true).then(function (wb) {
+          if (stop) return;
+          if (wb != null) {
+            giveUp();
+            setWbCredits(wb);
+            return;
+          }
+          wbPluginPresent().then(function (present) {
+            if (stop || present) return;
+            giveUp();
+          });
+        }).catch(function () {});
+      }
+      attempt();
+      timer = setInterval(attempt, 60000);
+      return function () {
+        stop = true;
+        giveUp();
+      };
+    }, [wbCredits]);
 
     var ledgerSaveState = React.useState({ saving: false, note: '' });
     var ledgerSave = ledgerSaveState[0];
@@ -24823,7 +24920,9 @@ var QUESTION_WAIT_TEXT = '想听你的选择';
       var raw = input ? String(input.value || '').trim() : '';
       var n = Number(raw);
       if (!raw || !isFinite(n) || n < 0) {
-        var restore = name === 'sessionBudget' ? shownSessionBudget(cur) : (cur[name] == null ? 0 : cur[name]);
+        var restore = name === 'sessionBudget' ? shownSessionBudget(cur)
+          : name === 'wbSessionBudget' ? shownWbSessionBudget(cur)
+          : (cur[name] == null ? 0 : cur[name]);
         if (input) input.value = String(restore);
         setLedgerSave({ saving: false, note: '请输入不小于 0 的数字' });
         return;
@@ -24833,6 +24932,7 @@ var QUESTION_WAIT_TEXT = '想听你的选择';
       patch[name] = n;
       // 旧宿主不认识 sessionBudget，先写本机，重启后也不会丢。
       if (name === 'sessionBudget') writeJSON(SESSION_BUDGET_KEY, n);
+      if (name === 'wbSessionBudget') writeJSON(WB_SESSION_BUDGET_KEY, n);
       setLedgerSave({ saving: true, note: '' });
       // 用 text/plain 的 POST：跨端口时不会触发 CORS 预检，旧宿主也能直接保存。
       fetchJSON(ENDPOINTS.settings, {
@@ -24845,7 +24945,9 @@ var QUESTION_WAIT_TEXT = '想听你的选择';
         settingsRef.current = Object.assign({}, settingsRef.current, next);
         setUsage(function (prev) { return prev ? Object.assign({}, prev, { settings: next }) : prev; });
         if (input && input.isConnected) {
-          input.value = String(name === 'sessionBudget' ? shownSessionBudget(next) : (next[name] == null ? n : next[name]));
+          input.value = String(name === 'sessionBudget' ? shownSessionBudget(next)
+            : name === 'wbSessionBudget' ? shownWbSessionBudget(next)
+            : (next[name] == null ? n : next[name]));
         }
         var backendHasBudget = !!(r.settings && Object.prototype.hasOwnProperty.call(r.settings, 'sessionBudget'));
         setLedgerSave({ saving: false, note: name === 'sessionBudget' && !backendHasBudget ? '已保存到本机，重启宿主后提醒' : '已保存' });
@@ -24861,7 +24963,7 @@ var QUESTION_WAIT_TEXT = '想听你的选择';
     // 设置面板也走同一条保存链路；成功后把设置快照交回去，页面不用再猜默认值。
     function saveLedgerSettings(patch) {
       var clean = {};
-      ['budget', 'warn', 'sessionBudget', 'wbBudget', 'wbWarn'].forEach(function (key) {
+      ['budget', 'warn', 'sessionBudget', 'wbBudget', 'wbWarn', 'wbSessionBudget'].forEach(function (key) {
         if (patch && patch[key] != null) {
           var n = Number(patch[key]);
           if (isFinite(n) && n >= 0) clean[key] = n;
@@ -24869,6 +24971,7 @@ var QUESTION_WAIT_TEXT = '想听你的选择';
       });
       if (!Object.keys(clean).length) return Promise.resolve(ledgerSnapshot());
       if (clean.sessionBudget != null) writeJSON(SESSION_BUDGET_KEY, clean.sessionBudget);
+      if (clean.wbSessionBudget != null) writeJSON(WB_SESSION_BUDGET_KEY, clean.wbSessionBudget);
       return fetchJSON(ENDPOINTS.settings, {
         method: 'POST',
         headers: { 'Content-Type': 'text/plain;charset=UTF-8' },
@@ -25043,6 +25146,18 @@ var QUESTION_WAIT_TEXT = '想听你的选择';
       var list1 = list0 || unitsState[0] || [];
       var canvas = canvasRef.current;
       if (!canvas) return;
+      // 旧场景一律先清掉：同一个页面里可能残留着上一份挂了但没人销毁的场景
+      try {
+        var liveScenes = window.__amuScenes || (window.__amuScenes = []);
+        for (var si = liveScenes.length - 1; si >= 0; si--) {
+          var oldScene = liveScenes[si];
+          var oldCv = null;
+          try { oldCv = oldScene && oldScene.canvas ? oldScene.canvas() : null; } catch (eOldCv) {}
+          if (oldCv && oldCv.isConnected) continue;
+          try { if (oldScene && oldScene.dispose) oldScene.dispose(); } catch (eOldDispose) {}
+          liveScenes.splice(si, 1);
+        }
+      } catch (eSweep) {}
       if (canvas.__amethScene && canvas.__amethScene.dispose) {
         try { canvas.__amethScene.dispose(); } catch (e) {}
       }
@@ -25095,6 +25210,7 @@ var QUESTION_WAIT_TEXT = '想听你的选择';
       sceneApiRef.current = scene;
       sceneRef.current = scene;
       canvas.__amethScene = scene;
+      (window.__amuScenes || (window.__amuScenes = [])).push(scene);
       if (scene.setActive && boardVisibleKnownRef.current) scene.setActive(boardVisibleRef.current);
       if (scene.setChipHook) scene.setChipHook(function (t) { dbg('chip', { msg: String(t) }); });
       // 诊断只在显式打开时挂到 window，平时连对象都不建，避免误触和额外引用。
@@ -25293,6 +25409,21 @@ var QUESTION_WAIT_TEXT = '想听你的选择';
       return function () { alive = false; };
     }, []);
 
+    // 切会话或关掉看板时宿主会把整个组件连 canvas 一起丢掉；
+    // 这里不主动销毁的话，场景的 rAF 和 WebGL 上下文会一直活着，切得越多漏得越多
+    React.useEffect(function () {
+      return function () {
+        var scene = sceneApiRef.current;
+        if (scene && scene.dispose) { try { scene.dispose(); } catch (eDispose) {} }
+        var cv = canvasRef.current;
+        if (cv && cv.__amethScene === scene) cv.__amethScene = null;
+        sceneApiRef.current = null;
+        sceneRef.current = null;
+        // 这一份组件已经卸载：把还在路上的 boot 作废，别再往旧画布上挂东西
+        bootSeqRef.current += 1;
+      };
+    }, []);
+
     // 立绘清单（懒下载在宿主做，这里只拿 id + 日文名）
     React.useEffect(function () {
       assetJSON('still/stills.json')
@@ -25394,7 +25525,6 @@ var QUESTION_WAIT_TEXT = '想听你的选择';
       function applySettings(s) {
         if (stop || !s || !s.ok || !s.settings) return;
         settingsRef.current = Object.assign({}, settingsRef.current, s.settings);
-        maybeWorkBuddyWarnings();
       }
 
       function applyApproval(a) {
@@ -25442,7 +25572,13 @@ var QUESTION_WAIT_TEXT = '想听你的选择';
         playTalkAction('bill');
         showComplete();
         if (l.turn != null && (Number(l.amount) > 0 || Number(l.tokens) > 0)) {
-          showBubbleBill({ amount: l.amount, tokens: l.tokens, title: l.title || l.sessionId || '当前会话' }, TURN_BUBBLE_MS);
+          showBubbleBill({
+            amount: l.amount,
+            tokens: l.tokens,
+            credits: l.credits,
+            workbuddy: l.workbuddy,
+            title: l.title || l.sessionId || '当前会话'
+          }, TURN_BUBBLE_MS);
           maybeWarnings(l);
         }
       }
@@ -25620,7 +25756,6 @@ var QUESTION_WAIT_TEXT = '想听你的选择';
     React.useEffect(function () {
       if (usage && usage.settings) {
         settingsRef.current = Object.assign({}, settingsRef.current, usage.settings);
-        maybeWorkBuddyWarnings();
       }
     }, [usage]);
 
@@ -27203,7 +27338,7 @@ var QUESTION_WAIT_TEXT = '想听你的选择';
     }
 
     // 统计页顶部的时间范围卡片；卡片本身也是切换按钮。
-    function ledgerRangeCard(id, label, total) {
+    function ledgerRangeCard(id, label, total, credits) {
       var active = ledgerRange === id;
       return h('button', {
         key: 'ledger-range-' + id,
@@ -27226,7 +27361,8 @@ var QUESTION_WAIT_TEXT = '想听你的选择';
         }
       },
         h('div', { style: { fontSize: '10px', lineHeight: '14px', opacity: active ? 0.9 : 0.65 } }, label),
-        h('div', { style: { fontSize: '12px', lineHeight: '17px', fontWeight: active ? 600 : 400, fontVariantNumeric: 'tabular-nums' } }, '¥' + money(total)));
+        h('div', { style: { fontSize: '12px', lineHeight: '17px', fontWeight: active ? 600 : 400, fontVariantNumeric: 'tabular-nums' } }, '¥' + money(total)),
+        Number(credits) > 0 ? h('div', { style: { fontSize: '9px', lineHeight: '12px', color: THEME_ACCENT, fontVariantNumeric: 'tabular-nums' } }, wbCreditsText(credits) + ' 积分') : null);
     }
 
     // 会话 / 模型两种分组方式；默认按会话，切换只影响下面的列表。
@@ -27273,12 +27409,14 @@ var QUESTION_WAIT_TEXT = '想听你的选择';
             amount: 0,
             tokens: 0,
             officialTokens: 0,
+            workbuddyCredits: 0,
             otherTokens: 0
           });
           if (ev.title) slot.title = ev.title;
           slot.amount += Number(ev.amount) || 0;
           slot.tokens += Number(ev.tokens) || 0;
           slot.officialTokens += Number(ev.officialTokens) || 0;
+          slot.workbuddyCredits += Number(ev.workbuddyCredits) || 0;
           slot.otherTokens += Number(ev.otherTokens) || 0;
         });
       });
@@ -27310,6 +27448,7 @@ var QUESTION_WAIT_TEXT = '想听你的选择';
         var sessionBudgetValue = shownSessionBudget(st);
         var wbBudgetValue = st.wbBudget == null ? LEDGER_DEFAULTS.wbBudget : st.wbBudget;
         var wbWarnValue = st.wbWarn == null ? LEDGER_DEFAULTS.wbWarn : st.wbWarn;
+        var wbSessionBudgetValue = shownWbSessionBudget(st);
 
         if (ledgerPage === 'settings') {
           ledgerRows.push(h('div', {
@@ -27320,8 +27459,9 @@ var QUESTION_WAIT_TEXT = '想听你的选择';
             ledgerNumberField('budget', '每日总饭量提醒', st.budget),
             ledgerNumberField('warn', '白饭不足提醒', st.warn),
             ledgerNumberField('sessionBudget', '每日单会话饭量', sessionBudgetValue),
-            ledgerNumberField('wbBudget', 'WorkBuddy 每日总饭量提醒', wbBudgetValue, '积分'),
-            ledgerNumberField('wbWarn', 'WorkBuddy 白饭不足提醒', wbWarnValue, '积分')
+            wbCredits ? ledgerNumberField('wbBudget', 'WorkBuddy 每日总饭量提醒', wbBudgetValue, '积分') : null,
+            wbCredits ? ledgerNumberField('wbWarn', 'WorkBuddy 白饭不足提醒', wbWarnValue, '积分') : null,
+            wbCredits ? ledgerNumberField('wbSessionBudget', 'WorkBuddy 单会话积分', wbSessionBudgetValue, '积分') : null
           ));
           if (ledgerSave.saving || ledgerSave.note) {
             ledgerRows.push(h('div', {
@@ -27344,9 +27484,9 @@ var QUESTION_WAIT_TEXT = '想听你的选择';
             'aria-label': '记账统计范围',
             style: { display: 'flex', gap: '6px', padding: '4px 2px 8px' }
           },
-            ledgerRangeCard('today', '今日', t.amount),
-            ledgerRangeCard('week', '近7天', wk.amount),
-            ledgerRangeCard('month', '近30天', mo.amount)));
+            ledgerRangeCard('today', '今日', t.amount, t.workbuddyCredits),
+            ledgerRangeCard('week', '近7天', wk.amount, wk.workbuddyCredits),
+            ledgerRangeCard('month', '近30天', mo.amount, mo.workbuddyCredits)));
           ledgerRows.push(h('div', {
             key: 'ledger-groups',
             role: 'tablist',
@@ -27360,21 +27500,6 @@ var QUESTION_WAIT_TEXT = '想听你的选择';
             key: 'ledger-official-note',
             style: { padding: '0 3px 7px', fontSize: '9px', lineHeight: '14px', opacity: 0.5 }
           }, '金额只算大肥鱼官方 API'));
-
-          if (ledgerGroup === 'model' && wbCredits) {
-            var wbRangeUsed = ledgerRange === 'week' ? wbCredits.week : (ledgerRange === 'month' ? wbCredits.month : wbCredits.used);
-            ledgerRows.push(h('div', {
-              key: 'ledger-wb-credits',
-              'data-ameth-wb-credits': '1',
-              title: 'WorkBuddy 只提供账号当前积分，没有逐请求或逐模型账单；这里按账号余额下降累计，跟随上方今日/近7日/近30日范围，含同账号在其它客户端的用量，只记录看板运行期间的变化',
-              style: { padding: '0 3px 8px' }
-            },
-              h('div', { style: { display: 'flex', alignItems: 'baseline', gap: '6px' } },
-                h('span', { style: { flex: '1 1 auto', minWidth: 0, fontSize: '10px', opacity: 0.75 } }, 'WorkBuddy 使用量'),
-                h('span', { style: { flex: '0 0 auto', fontSize: '11px', fontVariantNumeric: 'tabular-nums', color: THEME_ACCENT } }, wbCreditsText(wbRangeUsed))),
-              h('div', { style: { marginTop: '1px', textAlign: 'right', fontSize: '9px', lineHeight: '14px', opacity: 0.55 } },
-                '余额 ' + wbCreditsText(wbCredits.total) + ' 积分 · ' + wbCredits.accounts + ' 个账号')));
-          }
 
           var sessionRows = ledgerSessionsFor(ledgerRange);
           var modelRows = ledgerModelsFor(ledgerRange);
@@ -27399,7 +27524,7 @@ var QUESTION_WAIT_TEXT = '想听你的选择';
           if (ledgerGroup === 'model') {
             modelRows.forEach(function (row) {
               var mid = row.model || row.key || '';
-              var onlyTokens = !(Number(row.amount) > 0);
+              var onlyTokens = !(Number(row.amount) > 0 || Number(row.workbuddyCredits) > 0);
               ledgerRows.push(h('div', {
                 key: 'model-' + mid,
                 'data-ameth-ledger-model': mid,
@@ -27407,13 +27532,13 @@ var QUESTION_WAIT_TEXT = '想听你的选择';
               },
                 h('div', { style: { display: 'flex', alignItems: 'baseline', gap: '6px' } },
                   h('span', { title: row.model || mid, style: { flex: '1 1 auto', minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', fontSize: '11px' } }, row.model || mid),
-                  h('span', { style: { flex: '0 0 auto', fontSize: onlyTokens ? '9px' : '10px', opacity: onlyTokens ? 0.55 : 1, fontVariantNumeric: 'tabular-nums' } }, onlyTokens ? '仅 token' : '¥' + money(row.amount))),
+                  h('span', { style: { flex: '0 0 auto', fontSize: onlyTokens ? '9px' : '10px', opacity: onlyTokens ? 0.55 : 1, fontVariantNumeric: 'tabular-nums' } }, onlyTokens ? '仅 token' : ledgerValueText(row))),
                 h('div', { style: { marginTop: '1px', textAlign: 'right', fontSize: '9px', opacity: 0.55, fontVariantNumeric: 'tabular-nums' } }, mTokens(row.tokens))));
             });
           } else {
             sessionRows.forEach(function (row) {
               var sid = row.sessionId || '';
-              var onlyTokens = !(Number(row.amount) > 0);
+              var onlyTokens = !(Number(row.amount) > 0 || Number(row.workbuddyCredits) > 0);
               ledgerRows.push(h('div', {
                 key: 'session-' + sid,
                 'data-ameth-ledger-session': sid,
@@ -27421,7 +27546,7 @@ var QUESTION_WAIT_TEXT = '想听你的选择';
               },
                 h('div', { style: { display: 'flex', alignItems: 'baseline', gap: '6px' } },
                   h('span', { style: { flex: '1 1 auto', minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', fontSize: '11px' } }, row.title || sid),
-                  h('span', { style: { flex: '0 0 auto', fontSize: onlyTokens ? '9px' : '10px', opacity: onlyTokens ? 0.55 : 1, fontVariantNumeric: 'tabular-nums' } }, onlyTokens ? '仅 token' : '¥' + money(row.amount))),
+                  h('span', { style: { flex: '0 0 auto', fontSize: onlyTokens ? '9px' : '10px', opacity: onlyTokens ? 0.55 : 1, fontVariantNumeric: 'tabular-nums' } }, onlyTokens ? '仅 token' : ledgerValueText(row))),
                 h('div', { style: { marginTop: '1px', textAlign: 'right', fontSize: '9px', opacity: 0.55, fontVariantNumeric: 'tabular-nums' } }, mTokens(row.tokens))));
             });
           }
@@ -27432,6 +27557,35 @@ var QUESTION_WAIT_TEXT = '想听你的选择';
     function money(v) {
       var n = Number(v || 0);
       return n.toFixed(2);
+    }
+    function ledgerValueText(row) {
+      var amt = Number(row.amount) || 0;
+      var credits = Number(row.workbuddyCredits) || 0;
+      if (amt > 0 && credits > 0) return '¥' + money(amt) + ' · ' + wbCreditsText(credits) + ' 积分';
+      if (credits > 0) return wbCreditsText(credits) + ' 积分';
+      return '¥' + money(amt);
+    }
+    // 上一轮/账单气泡用同一套口径：官方模型报钱，WorkBuddy 报积分，两边都有就并排。
+    // WorkBuddy 的免费模型上报 0 积分，这时候也照实写「0 积分」——写「¥0.00」是在骗人。
+    function turnValueText(amount, credits, workbuddy) {
+      var amt = Number(amount) || 0;
+      var cr = Number(credits) || 0;
+      if (amt > 0 && cr > 0) return '¥' + money(amt) + ' · ' + wbCreditsText(cr) + ' 积分';
+      if (cr > 0) return wbCreditsText(cr) + ' 积分';
+      if (amt > 0) return '¥' + money(amt);
+      if (workbuddy) return '0 积分';
+      return '¥' + money(amt);
+    }
+    // 预警气泡里的阈值：哪边过线写哪边，两边都过线才并排。
+    // 没装 WorkBuddy 时 wbLimit 一直是 null，「积分」两个字不会出现。
+    function warnLimitText(w) {
+      var moneyLimit = (w && w.limit != null) ? Number(w.limit) : null;
+      var creditsLimit = (w && w.wbLimit != null) ? Number(w.wbLimit) : null;
+      var hasMoney = moneyLimit != null && isFinite(moneyLimit);
+      var hasCredits = creditsLimit != null && isFinite(creditsLimit);
+      if (hasMoney && hasCredits) return '¥' + money(moneyLimit) + ' · ' + wbCreditsText(creditsLimit) + ' 积分';
+      if (hasCredits) return wbCreditsText(creditsLimit) + ' 积分';
+      return '¥' + money(hasMoney ? moneyLimit : 0);
     }
     function mTokens(v) {
       var m = Number(v || 0) / 1000000;
@@ -27464,8 +27618,7 @@ var QUESTION_WAIT_TEXT = '想听你的选择';
     } else if (bal && bal.error) {
       balTop = '余额 ' + bal.error;
     }
-    var lastLine = last ? ('上一轮 ¥' + money(last.amount) + ' · ' + mTokens(last.tokens)) : '上一轮 —';
-    var todayLine = (usage && usage.today) ? ('今日 ¥' + money(usage.today.amount)) : '今日 —';
+    var lastLine = last ? ('上一轮 ' + turnValueText(last.amount, last.credits, last.workbuddy) + ' · ' + mTokens(last.tokens)) : '上一轮 —';
 
     // 余额卡的尺寸和字号都乘当前档位，换挡时整张卡跟着人物一起变。
     function balPx(v) { return (v * scale).toFixed(1) + 'px'; }
@@ -27700,7 +27853,7 @@ var QUESTION_WAIT_TEXT = '想听你的选择';
           }
         },
           h('div', { key: 'bill-label', style: { fontSize: chibiBubbleFont(10), fontWeight: 700, color: THEME_ACCENT, opacity: 0.9, whiteSpace: 'nowrap' } }, '上一轮对话用了'),
-          h('div', { key: 'bill-amount', style: { fontSize: chibiBubbleFont(22), fontWeight: 800, color: THEME_ACCENT, lineHeight: 1.0, whiteSpace: 'nowrap' } }, '¥' + money(bubbleBill.amount)),
+          h('div', { key: 'bill-amount', style: { fontSize: chibiBubbleFont(22), fontWeight: 800, color: THEME_ACCENT, lineHeight: 1.0, whiteSpace: 'nowrap' } }, turnValueText(bubbleBill.amount, bubbleBill.credits, bubbleBill.workbuddy)),
           h('div', { key: 'bill-tokens', style: { fontSize: chibiBubbleFont(10), color: THEME_ACCENT, opacity: 0.65, letterSpacing: chibiBubblePx(0.3), whiteSpace: 'nowrap' } }, mTokens(bubbleBill.tokens) + ' tokens'),
           h('div', { key: 'bill-session', style: { display: 'flex', alignItems: 'baseline', justifyContent: 'center', gap: chibiBubblePx(2), width: '100%', minWidth: 0 } },
             h('span', { key: 'bill-session-title', style: { fontSize: chibiBubbleFont(11), fontWeight: 700, color: THEME_ACCENT, lineHeight: 1.2, maxWidth: '62%', minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' } }, bubbleBill.title),
@@ -27714,38 +27867,24 @@ var QUESTION_WAIT_TEXT = '想听你的选择';
             gap: chibiBubblePx(1.5), lineHeight: 1.2, width: '100%', minWidth: 0
           }
         },
-          bubbleWarn.kind === 'wbBalance' ? h('div', {
-            key: 'warn-wb-balance',
-            style: { display: 'flex', flexDirection: 'column', alignItems: 'center', gap: chibiBubblePx(1.5), width: '100%', minWidth: 0 }
-          },
-            h('div', { key: 'warn-wb-balance-title', style: { fontSize: chibiBubbleFont(9), fontWeight: 700, color: THEME_ACCENT, opacity: 0.85, lineHeight: 1.2, whiteSpace: 'nowrap' } }, 'WorkBuddy 总饭量'),
-            h('div', { key: 'warn-wb-balance-label', style: { fontSize: chibiBubbleFont(16), fontWeight: 700, color: THEME_ACCENT, lineHeight: 1.2 } }, '不足 ' + wbCreditsText(bubbleWarn.limit) + ' 积分'),
-            bubbleWarn.line ? h('div', { key: 'warn-wb-balance-pig', style: { fontSize: chibiBubbleFont(11), fontWeight: 500, color: BUBBLE_ACCENT, lineHeight: 1.2, maxWidth: '100%', textAlign: 'center', whiteSpace: 'normal', wordBreak: 'break-word' } }, bubbleWarn.line) : null
-          ) : bubbleWarn.kind === 'wbToday' ? h('div', {
-            key: 'warn-wb-today',
-            style: { display: 'flex', flexDirection: 'column', alignItems: 'center', gap: chibiBubblePx(1.5), width: '100%', minWidth: 0 }
-          },
-            h('div', { key: 'warn-wb-today-title', style: { fontSize: chibiBubbleFont(9), fontWeight: 700, color: THEME_ACCENT, opacity: 0.85, lineHeight: 1.2, whiteSpace: 'nowrap' } }, 'WorkBuddy 今日饭量'),
-            h('div', { key: 'warn-wb-today-label', style: { fontSize: chibiBubbleFont(16), fontWeight: 700, color: THEME_ACCENT, lineHeight: 1.2 } }, '超过 ' + wbCreditsText(bubbleWarn.limit) + ' 积分'),
-            bubbleWarn.line ? h('div', { key: 'warn-wb-today-pig', style: { fontSize: chibiBubbleFont(11), fontWeight: 500, color: BUBBLE_ACCENT, lineHeight: 1.2, maxWidth: '100%', textAlign: 'center', whiteSpace: 'normal', wordBreak: 'break-word' } }, bubbleWarn.line) : null
-          ) : bubbleWarn.kind === 'session' ? h('div', {
+          bubbleWarn.kind === 'session' ? h('div', {
             key: 'warn-session',
             style: { display: 'flex', flexDirection: 'column', alignItems: 'center', gap: chibiBubblePx(1.5), width: '100%', minWidth: 0 }
           },
             h('div', { key: 'warn-session-title', style: { fontSize: chibiBubbleFont(13), fontWeight: 700, color: THEME_ACCENT, maxWidth: '100%', minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', lineHeight: 1.2 } }, bubbleWarn.title),
-            h('div', { key: 'warn-session-label', style: { fontSize: chibiBubbleFont(16), fontWeight: 700, color: THEME_ACCENT, lineHeight: 1.2 } }, '饭量超过 ¥' + money(bubbleWarn.limit) + ' 啦'),
+            h('div', { key: 'warn-session-label', style: { fontSize: chibiBubbleFont(16), fontWeight: 700, color: THEME_ACCENT, lineHeight: 1.2 } }, '饭量超过 ' + warnLimitText(bubbleWarn) + ' 啦'),
             bubbleWarn.line ? h('div', { key: 'warn-session-pig', style: { fontSize: chibiBubbleFont(11), fontWeight: 500, color: BUBBLE_ACCENT, lineHeight: 1.2, maxWidth: '100%', textAlign: 'center', whiteSpace: 'normal', wordBreak: 'break-word' } }, bubbleWarn.line) : null
           ) : bubbleWarn.kind === 'balance' ? h('div', {
             key: 'warn-balance',
             style: { display: 'flex', flexDirection: 'column', alignItems: 'center', gap: chibiBubblePx(1.5), width: '100%', minWidth: 0 }
           },
-            h('div', { key: 'warn-balance-title', style: { fontSize: chibiBubbleFont(16), fontWeight: 700, color: THEME_ACCENT, lineHeight: 1.2 } }, '白饭已不足 ¥' + money(bubbleWarn.limit)),
+            h('div', { key: 'warn-balance-title', style: { fontSize: chibiBubbleFont(16), fontWeight: 700, color: THEME_ACCENT, lineHeight: 1.2 } }, '白饭已不足 ' + warnLimitText(bubbleWarn)),
             bubbleWarn.line ? h('div', { key: 'warn-balance-label', style: { fontSize: chibiBubbleFont(11), fontWeight: 500, color: BUBBLE_ACCENT, lineHeight: 1.2, maxWidth: '100%', textAlign: 'center', whiteSpace: 'normal', wordBreak: 'break-word' } }, bubbleWarn.line) : null
           ) : h('div', {
             key: 'warn-today',
             style: { display: 'flex', flexDirection: 'column', alignItems: 'center', gap: chibiBubblePx(1.5), width: '100%', minWidth: 0 }
           },
-            h('div', { key: 'warn-today-label', style: { fontSize: chibiBubbleFont(16), fontWeight: 700, color: THEME_ACCENT, lineHeight: 1.2 } }, '今天饭量超过 ¥' + money(bubbleWarn.limit) + ' 啦'),
+            h('div', { key: 'warn-today-label', style: { fontSize: chibiBubbleFont(16), fontWeight: 700, color: THEME_ACCENT, lineHeight: 1.2 } }, '今天饭量超过 ' + warnLimitText(bubbleWarn) + ' 啦'),
             bubbleWarn.line ? h('div', { key: 'warn-today-pig', style: { fontSize: chibiBubbleFont(11), fontWeight: 500, color: BUBBLE_ACCENT, lineHeight: 1.2, maxWidth: '100%', textAlign: 'center', whiteSpace: 'normal', wordBreak: 'break-word' } }, bubbleWarn.line) : null
           )
         ) : bubbleChat ? h('div', {
@@ -27848,7 +27987,7 @@ var QUESTION_WAIT_TEXT = '想听你的选择';
       },
         h('div', { key: 'bill-cost', style: { display: 'flex', alignItems: 'baseline', gap: stillBubblePx(6), whiteSpace: 'nowrap' } },
           h('span', { key: 'bill-label', style: { fontSize: stillBubbleFont(12), fontWeight: 700, color: THEME_ACCENT, opacity: 0.9 } }, '上一轮对话用了'),
-          h('span', { key: 'bill-amount', style: { fontSize: stillBubbleFont(18), fontWeight: 800, color: THEME_ACCENT, lineHeight: 1.05 } }, '¥' + money(bubbleBill.amount))
+          h('span', { key: 'bill-amount', style: { fontSize: stillBubbleFont(18), fontWeight: 800, color: THEME_ACCENT, lineHeight: 1.05 } }, turnValueText(bubbleBill.amount, bubbleBill.credits, bubbleBill.workbuddy))
         ),
         h('div', { key: 'bill-tokens', style: { fontSize: stillBubbleFont(10), color: THEME_ACCENT, opacity: 0.65, letterSpacing: stillBubblePx(0.3) } }, mTokens(bubbleBill.tokens) + ' tokens'),
         h('div', { key: 'bill-session', style: { display: 'flex', alignItems: 'baseline', justifyContent: 'center', gap: stillBubblePx(5), width: '100%', minWidth: 0 } },
@@ -27863,40 +28002,26 @@ var QUESTION_WAIT_TEXT = '想听你的选择';
           gap: stillBubblePx(3), lineHeight: 1.2, width: '100%'
         }
       },
-        bubbleWarn.kind === 'wbBalance' ? h('div', {
-          key: 'warn-wb-balance',
-          style: { display: 'flex', flexDirection: 'column', alignItems: 'center', gap: stillBubblePx(3), width: '100%' }
-        },
-          h('div', { key: 'warn-wb-balance-title', style: { fontSize: stillBubbleFont(16), fontWeight: 700, color: THEME_ACCENT, lineHeight: 1.2, whiteSpace: 'nowrap' } }, 'WorkBuddy 总饭量'),
-          h('div', { key: 'warn-wb-balance-label', style: { fontSize: stillBubbleFont(18), fontWeight: 700, color: THEME_ACCENT, lineHeight: 1.2 } }, '不足 ' + wbCreditsText(bubbleWarn.limit) + ' 积分'),
-          bubbleWarn.line ? h('div', { key: 'warn-wb-balance-pig', style: { fontSize: stillBubbleFont(15), fontWeight: 500, color: BUBBLE_ACCENT, lineHeight: 1.2, maxWidth: '100%', textAlign: 'center', whiteSpace: 'normal', wordBreak: 'break-word' } }, bubbleWarn.line) : null
-        ) : bubbleWarn.kind === 'wbToday' ? h('div', {
-          key: 'warn-wb-today',
-          style: { display: 'flex', flexDirection: 'column', alignItems: 'center', gap: stillBubblePx(3), width: '100%' }
-        },
-          h('div', { key: 'warn-wb-today-title', style: { fontSize: stillBubbleFont(16), fontWeight: 700, color: THEME_ACCENT, lineHeight: 1.2, whiteSpace: 'nowrap' } }, 'WorkBuddy 今日饭量'),
-          h('div', { key: 'warn-wb-today-label', style: { fontSize: stillBubbleFont(18), fontWeight: 700, color: THEME_ACCENT, lineHeight: 1.2 } }, '超过 ' + wbCreditsText(bubbleWarn.limit) + ' 积分'),
-          bubbleWarn.line ? h('div', { key: 'warn-wb-today-pig', style: { fontSize: stillBubbleFont(15), fontWeight: 500, color: BUBBLE_ACCENT, lineHeight: 1.2, maxWidth: '100%', textAlign: 'center', whiteSpace: 'normal', wordBreak: 'break-word' } }, bubbleWarn.line) : null
-        ) : bubbleWarn.kind === 'session' ? h('div', {
+        bubbleWarn.kind === 'session' ? h('div', {
           key: 'warn-session',
           style: { display: 'flex', flexDirection: 'column', alignItems: 'center', gap: stillBubblePx(3), width: '100%' }
         },
           h('div', { key: 'warn-session-line', style: { display: 'flex', alignItems: 'baseline', justifyContent: 'center', gap: stillBubblePx(5), width: '100%', minWidth: 0 } },
             h('span', { key: 'warn-session-title', style: { fontSize: stillBubbleFont(18), fontWeight: 700, color: THEME_ACCENT, maxWidth: stillBubblePx(65), minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', lineHeight: 1.2 } }, bubbleWarn.title),
-            h('span', { key: 'warn-session-label', style: { fontSize: stillBubbleFont(18), fontWeight: 700, color: THEME_ACCENT, lineHeight: 1.2, flexShrink: 0, whiteSpace: 'nowrap' } }, '饭量超过 ¥' + money(bubbleWarn.limit) + ' 啦')
+            h('span', { key: 'warn-session-label', style: { fontSize: stillBubbleFont(18), fontWeight: 700, color: THEME_ACCENT, lineHeight: 1.2, flexShrink: 0, whiteSpace: 'nowrap' } }, '饭量超过 ' + warnLimitText(bubbleWarn) + ' 啦')
           ),
           bubbleWarn.line ? h('div', { key: 'warn-session-pig', style: { fontSize: stillBubbleFont(15), fontWeight: 500, color: BUBBLE_ACCENT, lineHeight: 1.2, maxWidth: '100%', textAlign: 'center', whiteSpace: 'normal', wordBreak: 'break-word' } }, bubbleWarn.line) : null
         ) : bubbleWarn.kind === 'balance' ? h('div', {
           key: 'warn-balance',
           style: { display: 'flex', flexDirection: 'column', alignItems: 'center', gap: stillBubblePx(3), width: '100%' }
         },
-          h('div', { key: 'warn-balance-title', style: { fontSize: stillBubbleFont(18), fontWeight: 700, color: THEME_ACCENT, lineHeight: 1.2, whiteSpace: 'nowrap' } }, '白饭已不足 ¥' + money(bubbleWarn.limit)),
+          h('div', { key: 'warn-balance-title', style: { fontSize: stillBubbleFont(18), fontWeight: 700, color: THEME_ACCENT, lineHeight: 1.2, whiteSpace: 'nowrap' } }, '白饭已不足 ' + warnLimitText(bubbleWarn)),
           bubbleWarn.line ? h('div', { key: 'warn-balance-label', style: { fontSize: stillBubbleFont(15), fontWeight: 500, color: BUBBLE_ACCENT, lineHeight: 1.2, maxWidth: '100%', textAlign: 'center', whiteSpace: 'normal', wordBreak: 'break-word' } }, bubbleWarn.line) : null
         ) : h('div', {
           key: 'warn-today',
           style: { display: 'flex', flexDirection: 'column', alignItems: 'center', gap: stillBubblePx(3), width: '100%' }
         },
-          h('div', { key: 'warn-today-label', style: { fontSize: stillBubbleFont(18), fontWeight: 700, color: THEME_ACCENT, lineHeight: 1.2, whiteSpace: 'nowrap' } }, '今天饭量超过 ¥' + money(bubbleWarn.limit) + ' 啦'),
+          h('div', { key: 'warn-today-label', style: { fontSize: stillBubbleFont(18), fontWeight: 700, color: THEME_ACCENT, lineHeight: 1.2, whiteSpace: 'nowrap' } }, '今天饭量超过 ' + warnLimitText(bubbleWarn) + ' 啦'),
           bubbleWarn.line ? h('div', { key: 'warn-today-pig', style: { fontSize: stillBubbleFont(15), fontWeight: 500, color: BUBBLE_ACCENT, lineHeight: 1.2, maxWidth: '100%', textAlign: 'center', whiteSpace: 'normal', wordBreak: 'break-word' } }, bubbleWarn.line) : null
         )
       ) : bubbleChat ? h('div', {
@@ -27916,7 +28041,7 @@ var QUESTION_WAIT_TEXT = '想听你的选择';
     // 四种都先大后收，稳住后随气泡一起收走。
     var statusOverlay = null;
     var statusKind = bubbleFailure ? 'failure'
-      : (bubbleWarn && (bubbleWarn.kind === 'balance' || bubbleWarn.kind === 'wbBalance') ? 'balance'
+      : (bubbleWarn && bubbleWarn.kind === 'balance' ? 'balance'
       : (bubbleWarn ? 'warn' : (bubbleApproval ? 'approval' : '')));
     if (statusKind && !busy && !err && !pickerOpen && !ledgerOpen && !actionOpen &&
       ((mode === 'still' && stillId) || (mode === 'chibi' && unitId))) {
@@ -28887,7 +29012,8 @@ var QUESTION_WAIT_TEXT = '想听你的选择';
 
     const AMETH_LEDGER_PORTS = [51423, 51424, 51425, 51426, 51427, 51428, 51429]
     const AMETH_SESSION_BUDGET_KEY = 'ameth.companion.sessionBudget.v1'
-    const AMETH_LEDGER_DEFAULTS = { budget: 10, warn: 5, sessionBudget: 0, wbBudget: 500, wbWarn: 300 }
+    const AMETH_WB_SESSION_BUDGET_KEY = 'ameth.companion.wbSessionBudget.v1'
+    const AMETH_LEDGER_DEFAULTS = { budget: 10, warn: 5, sessionBudget: 0, wbBudget: 500, wbWarn: 300, wbSessionBudget: 0 }
 
     // 看板关闭时只保留记账：不加载 spine、字体和素材，只连宿主已经开着的记账端口。
     function amethLedgerURLs(path) {
@@ -28935,6 +29061,17 @@ var QUESTION_WAIT_TEXT = '想听你的选择';
       const usageRef = React.useRef(usage)
       React.useEffect(() => { settingsRef.current = settings }, [settings])
       React.useEffect(() => { usageRef.current = usage }, [usage])
+      const [wbAvailable, setWbAvailable] = React.useState(false)
+      React.useEffect(() => {
+        if (typeof fetch !== 'function') return undefined
+        let stop = false
+        fetch('/plugins/dsh-connect-workbuddy/account-credits?region=cn', {
+          headers: { accept: 'application/json' }, credentials: 'same-origin', cache: 'no-store',
+        }).then((r) => r.ok ? r.json() : null).then((d) => {
+          if (!stop) setWbAvailable(!!(d && Array.isArray(d.accounts) && d.accounts.length))
+        }).catch(() => {})
+        return () => { stop = true }
+      }, [])
 
       const ledgerSnapshot = () => {
         const current = settingsRef.current || {}
@@ -28946,6 +29083,14 @@ var QUESTION_WAIT_TEXT = '想听你的选择';
             if (isFinite(number)) localSessionBudget = number
           }
         } catch (err) {}
+        let localWbSessionBudget = null
+        try {
+          const raw = window.localStorage.getItem(AMETH_WB_SESSION_BUDGET_KEY)
+          if (raw != null && raw !== '') {
+            const number = Number(raw)
+            if (isFinite(number)) localWbSessionBudget = number
+          }
+        } catch (err) {}
         return {
           budget: amethLedgerNumber(current.budget, AMETH_LEDGER_DEFAULTS.budget),
           warn: amethLedgerNumber(current.warn, AMETH_LEDGER_DEFAULTS.warn),
@@ -28954,6 +29099,9 @@ var QUESTION_WAIT_TEXT = '想听你的选择';
             : amethLedgerNumber(current.sessionBudget, AMETH_LEDGER_DEFAULTS.sessionBudget),
           wbBudget: amethLedgerNumber(current.wbBudget, AMETH_LEDGER_DEFAULTS.wbBudget),
           wbWarn: amethLedgerNumber(current.wbWarn, AMETH_LEDGER_DEFAULTS.wbWarn),
+          wbSessionBudget: localWbSessionBudget != null
+            ? localWbSessionBudget
+            : amethLedgerNumber(current.wbSessionBudget, AMETH_LEDGER_DEFAULTS.wbSessionBudget),
         }
       }
 
@@ -28967,6 +29115,8 @@ var QUESTION_WAIT_TEXT = '想听你的选择';
           amount: amethLedgerNumber(value && value.amount, 0),
           tokens: amethLedgerNumber(value && value.tokens, 0),
           officialTokens: amethLedgerNumber(value && value.officialTokens, 0),
+          workbuddyTokens: amethLedgerNumber(value && value.workbuddyTokens, 0),
+          workbuddyCredits: amethLedgerNumber(value && value.workbuddyCredits, 0),
           otherTokens: amethLedgerNumber(value && value.otherTokens, 0),
         })
         return {
@@ -29032,7 +29182,7 @@ var QUESTION_WAIT_TEXT = '想听你的选择';
           saveLedger: (patch) => {
             const clean = {}
             if (patch && typeof patch === 'object') {
-              for (const key of ['budget', 'warn', 'sessionBudget', 'wbBudget', 'wbWarn']) {
+              for (const key of ['budget', 'warn', 'sessionBudget', 'wbBudget', 'wbWarn', 'wbSessionBudget']) {
                 if (patch[key] == null) continue
                 const number = Number(patch[key])
                 if (isFinite(number) && number >= 0) clean[key] = number
@@ -29040,6 +29190,9 @@ var QUESTION_WAIT_TEXT = '想听你的选择';
             }
             if (clean.sessionBudget != null) {
               try { window.localStorage.setItem(AMETH_SESSION_BUDGET_KEY, String(clean.sessionBudget)) } catch (err) {}
+            }
+            if (clean.wbSessionBudget != null) {
+              try { window.localStorage.setItem(AMETH_WB_SESSION_BUDGET_KEY, String(clean.wbSessionBudget)) } catch (err) {}
             }
             const merged = Object.assign({}, settingsRef.current || {}, clean)
             settingsRef.current = merged
@@ -29096,6 +29249,9 @@ var QUESTION_WAIT_TEXT = '想听你的选择';
         if (!input || !isFinite(number) || number < 0) return
         if (name === 'sessionBudget') {
           try { window.localStorage.setItem(AMETH_SESSION_BUDGET_KEY, String(number)) } catch (err) {}
+        }
+        if (name === 'wbSessionBudget') {
+          try { window.localStorage.setItem(AMETH_WB_SESSION_BUDGET_KEY, String(number)) } catch (err) {}
         }
         amethLedgerFetch('/ameth-settings', {
           method: 'POST',
@@ -29171,8 +29327,9 @@ var QUESTION_WAIT_TEXT = '想听你的选择';
           field('budget', '每日总饭量提醒', ledger.budget),
           field('warn', '白饭不足提醒', ledger.warn),
           field('sessionBudget', '每日单会话饭量', ledger.sessionBudget),
-          field('wbBudget', 'WorkBuddy 每日总饭量提醒', ledger.wbBudget, '积分'),
-          field('wbWarn', 'WorkBuddy 白饭不足提醒', ledger.wbWarn, '积分'),
+          wbAvailable ? field('wbBudget', 'WorkBuddy 每日总饭量提醒', ledger.wbBudget, '积分') : null,
+          wbAvailable ? field('wbWarn', 'WorkBuddy 白饭不足提醒', ledger.wbWarn, '积分') : null,
+          wbAvailable ? field('wbSessionBudget', 'WorkBuddy 单会话积分', ledger.wbSessionBudget, '积分') : null,
           h('div', { style: { fontSize: 10, opacity: 0.55, padding: '2px 2px 0' } }, '填 0 不提醒'),
         )
       } else {
@@ -29444,7 +29601,7 @@ var QUESTION_WAIT_TEXT = '想听你的选择';
       let todayFound = false
       for (const row of todayRows) {
         if (!row || row.sessionId !== sessionId) continue
-        next[todayKey] = { amount: usageNumber(row.amount), tokens: usageNumber(row.tokens) }
+        next[todayKey] = { amount: usageNumber(row.amount), tokens: usageNumber(row.tokens), credits: usageNumber(row.workbuddyCredits) }
         todayFound = true
         break
       }
@@ -29455,14 +29612,16 @@ var QUESTION_WAIT_TEXT = '想听你的选择';
         const events = Array.isArray(day.events) ? day.events : []
         let amount = 0
         let tokens = 0
+        let credits = 0
         let found = false
         for (const event of events) {
           if (!event || event.sessionId !== sessionId) continue
           amount += usageNumber(event.amount)
           tokens += usageNumber(event.tokens)
+          credits += usageNumber(event.workbuddyCredits)
           found = true
         }
-        if (found) next[day.date] = { amount: amount, tokens: tokens }
+        if (found) next[day.date] = { amount: amount, tokens: tokens, credits: credits }
       }
       const cutoff = new Date()
       cutoff.setDate(cutoff.getDate() - 60)
@@ -29475,6 +29634,7 @@ var QUESTION_WAIT_TEXT = '想听你的选择';
       const seen = next.__seen && typeof next.__seen === 'object' ? next.__seen : {}
       let totalAmount = usageNumber(next.__totalAmount)
       let totalTokens = usageNumber(next.__totalTokens)
+      let totalCredits = usageNumber(next.__totalCredits)
       for (const key of Object.keys(next)) {
         if (key.charAt(0) === '_') continue
         const value = next[key]
@@ -29482,11 +29642,14 @@ var QUESTION_WAIT_TEXT = '想听你的选择';
         const prev = seen[key] && typeof seen[key] === 'object' ? seen[key] : {}
         const amount = usageNumber(value.amount)
         const tokens = usageNumber(value.tokens)
+        const credits = usageNumber(value.credits)
         const prevAmount = usageNumber(prev.amount)
         const prevTokens = usageNumber(prev.tokens)
+        const prevCredits = usageNumber(prev.credits)
         if (amount > prevAmount) totalAmount += amount - prevAmount
         if (tokens > prevTokens) totalTokens += tokens - prevTokens
-        seen[key] = { amount: amount, tokens: tokens }
+        if (credits > prevCredits) totalCredits += credits - prevCredits
+        seen[key] = { amount: amount, tokens: tokens, credits: credits }
       }
       for (const key of Object.keys(seen)) {
         if (key < cutoffKey) delete seen[key]
@@ -29494,6 +29657,7 @@ var QUESTION_WAIT_TEXT = '想听你的选择';
       next.__seen = seen
       next.__totalAmount = totalAmount
       next.__totalTokens = totalTokens
+      next.__totalCredits = totalCredits
       store[sessionId] = next
       writeSessionUsage(store)
       return next
@@ -29511,11 +29675,12 @@ var QUESTION_WAIT_TEXT = '想听你的选择';
           date: key,
           amount: value ? usageNumber(value.amount) : null,
           tokens: value ? usageNumber(value.tokens) : null,
+          credits: value && value.credits != null ? usageNumber(value.credits) : null,
         })
       }
       let lastRecorded = -1
       for (let i = 0; i < rows.length; i++) {
-        if (rows[i].amount != null || rows[i].tokens != null) lastRecorded = i
+        if (rows[i].amount != null || rows[i].tokens != null || rows[i].credits != null) lastRecorded = i
       }
       return lastRecorded < 0 ? [] : rows.slice(0, lastRecorded + 1)
     }
@@ -29531,6 +29696,26 @@ var QUESTION_WAIT_TEXT = '想听你的选择';
       if (value == null) return '—'
       const millions = Number(value) / 1000000
       return (isFinite(millions) ? millions.toFixed(3) : '0.000') + 'M'
+    }
+
+    function formatUsageCredits(value) {
+      if (value == null) return '—'
+      const number = Number(value)
+      if (!isFinite(number)) return '0'
+      let text = number.toFixed(2).replace(/0+$/, '')
+      if (text.charAt(text.length - 1) === '.') text = text.slice(0, -1)
+      return text || '0'
+    }
+
+    // 金额格同时放官方金额和 WorkBuddy 积分：有积分就「¥x.xx / y 积分」，没有就只写金额。
+    function formatUsageAmountValue(amount, credits) {
+      const money = amount == null ? null : formatUsageMoney(amount)
+      const credit = credits != null && Number(credits) > 0
+        ? formatUsageCredits(credits) + T(' 积分', ' credits')
+        : null
+      if (money != null && credit != null) return money + ' / ' + credit
+      if (credit != null) return credit
+      return money == null ? '—' : money
     }
 
     function SessionPanel(props) {
@@ -29823,12 +30008,13 @@ var QUESTION_WAIT_TEXT = '想听你的选择';
       const usageRows = sessionUsageRows(usage)
       const usageTotalAmount = usageNumber(usage && usage.__totalAmount)
       const usageTotalTokens = usageNumber(usage && usage.__totalTokens)
+      const usageTotalCredits = usage && usage.__totalCredits != null ? usageNumber(usage.__totalCredits) : null
       const usageCard = h('div', { style: S.card, 'data-ameth-session-usage': '1' },
         h('div', { style: S.row },
           h('div', { style: S.label }, T('近 30 天每日用量', 'Last 30 days')),
           h('span', { style: S.stat }, T('当前会话', 'This chat'))),
         h('div', { style: Object.assign({}, S.themeNote, { marginBottom: 8 }), 'data-ameth-session-usage-total': '1' },
-          T('本会话总使用量', 'Total usage for this chat') + '：' + formatUsageMoney(usageTotalAmount) + ' · ' + formatUsageTokens(usageTotalTokens)),
+          T('本会话总使用量', 'Total usage for this chat') + '：' + formatUsageAmountValue(usageTotalAmount, usageTotalCredits) + ' · ' + formatUsageTokens(usageTotalTokens)),
         h('div', {
           style: {
             display: 'grid',
@@ -29845,10 +30031,10 @@ var QUESTION_WAIT_TEXT = '想听你的选择';
           h('div', { style: Object.assign({}, S.themeNote, { textAlign: 'right' }) }, T('Token', 'Tokens')),
           usageRows.length
             ? usageRows.map(function (row) {
-                const empty = row.amount == null && row.tokens == null
+                const empty = row.amount == null && row.tokens == null && row.credits == null
                 return h(React.Fragment, { key: row.date },
                   h('div', { style: { color: empty ? 'var(--dsw-alias-label-tertiary)' : 'var(--dsw-alias-label-primary)' } }, row.date),
-                  h('div', { style: { textAlign: 'right', color: empty ? 'var(--dsw-alias-label-tertiary)' : 'var(--dsw-alias-label-primary)' } }, formatUsageMoney(row.amount)),
+                  h('div', { style: { textAlign: 'right', color: empty ? 'var(--dsw-alias-label-tertiary)' : 'var(--dsw-alias-label-primary)' } }, formatUsageAmountValue(row.amount, row.credits)),
                   h('div', { style: { textAlign: 'right', color: empty ? 'var(--dsw-alias-label-tertiary)' : 'var(--dsw-alias-label-primary)' } }, formatUsageTokens(row.tokens)))
               })
             : h('div', { style: Object.assign({}, S.themeNote, { gridColumn: '1 / -1' }) }, T('还没有记录。', 'No usage yet.'))),
@@ -29869,6 +30055,7 @@ var QUESTION_WAIT_TEXT = '想听你的选择';
 
       return h('div', { style: pageStyle, 'data-ameth-pcr-page': '1' }, header, characterCard, usageCard)
     }
+
 
     return {
       inject: ['slots'],

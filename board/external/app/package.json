@@ -1,5 +1,5 @@
 {
-  "name": "pcr-character-external",
+  "name": "pcr-external-board",
   "version": "1.0.0",
   "private": true,
   "main": "main.js"
