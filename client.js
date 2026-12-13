@@ -5819,17 +5819,6 @@ window.__ModuleLoader__.load({
                 onChange: (e) => toggleBoardExternal(e.target.checked),
               }),
               h('span', { style: S.label }, T('外部模式（测试版，仅小人）', 'External mode (beta, character only)')),
-              h(
-                'span',
-                {
-                  style: { ...S.themeNote, fontSize: 11.5, marginLeft: 4 },
-                  'data-ameth-board-external-note': '1',
-                },
-                T(
-                  '当前功能和性能可能存在BUG（是特性）。——wokale',
-                  'Features and performance may have bugs (that is a feature). — wokale',
-                ),
-              ),
             ),
           ),
           h(
