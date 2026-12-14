@@ -1690,7 +1690,7 @@ window.__ModuleLoader__.load({
               '  --dsw-alias-bg-layer-1: rgb(var(--pcr-base-rgb) / var(--pcr-surface-alpha));',
               '  --dsw-alias-bg-layer-2: rgb(var(--pcr-elevated-rgb) / var(--pcr-elevated-alpha));',
               '  --dsw-alias-bg-layer-3: rgb(var(--pcr-elevated-rgb) / var(--pcr-elevated-alpha));',
-              '  --dsw-specific-sidebar-fill: rgb(var(--pcr-base-rgb) / var(--pcr-sidebar-alpha));',
+              '  --dsw-specific-sidebar-fill: rgb(var(--pcr-base-rgb) / var(--pcr-sidebar-alpha)) !important;',
               '  --dsw-alias-bg-elevated: rgb(var(--pcr-elevated-rgb) / var(--pcr-elevated-alpha));',
               '  --dsw-alias-fill-elevated: rgb(var(--pcr-elevated-rgb) / var(--pcr-elevated-alpha));',
               '  --dsw-alias-fill-subtle: rgb(var(--pcr-subtle-rgb) / var(--pcr-surface-alpha));',
@@ -1981,6 +1981,11 @@ window.__ModuleLoader__.load({
       // menu text sat on whatever happened to be behind. Give it the same tint
       // the sidebar column uses, so the top band reads as its own surface.
       ':root[data-pcr-theme] [class*="topStrip"] {',
+      '  background: rgb(var(--pcr-base-rgb) / var(--pcr-sidebar-alpha));',
+      '}',
+      // Windows 上右栏没有任何背景（DSH 只在 darwin 给它 bg-base），
+      // 启动面板的贴片就直接浮在画上；给它铺一层和左栏同口径的底色。
+      ':root[data-pcr-theme] [data-rightbar-col] {',
       '  background: rgb(var(--pcr-base-rgb) / var(--pcr-sidebar-alpha));',
       '}',
       // The conversation column's own header - the session title row plus the
