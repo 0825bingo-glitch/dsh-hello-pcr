@@ -2472,6 +2472,8 @@ window.__ModuleLoader__.load({
         const nodes = Array.from(document.querySelectorAll('[data-chat-flow-kind="assistant-step"]:not([data-chat-group-part="reasoning"])'))
         if (!nodes.length) return []
         const bubbles = document.querySelectorAll('[data-message-bubble]')
+        // 宿主改了气泡标记、一个都匹配不到时，退一步只认最后一条回复。
+        if (!bubbles.length) return [nodes[nodes.length - 1]]
         // 找不到用户气泡就不动手：宁可不换，也不能把整屏历史一起改成客人的脸。
         if (!bubbles.length) return []
         const lastUser = bubbles[bubbles.length - 1]
@@ -2511,14 +2513,17 @@ window.__ModuleLoader__.load({
           if (base === this.avatarUrl) return
           this.avatarUrl = base
           this.avatarUrlSession = this.sessionId
+          this.paint()
           return
         }
         this.encounterAvatar = url
-        if (url === this.avatarUrl) return
-        // 换脸前把这一屏还挂着旧脸的消息记进桶，历史保持原样。
-        this.refreshAvatarMemo()
-        this.avatarUrl = url
-        this.avatarUrlSession = this.sessionId
+        if (url !== this.avatarUrl) {
+          // 换脸前把这一屏还挂着旧脸的消息记进桶，历史保持原样。
+          this.refreshAvatarMemo()
+          this.avatarUrl = url
+          this.avatarUrlSession = this.sessionId
+          this.paint()
+        }
         // 客人这一轮可能已经开口了：把这一轮的回复补成客人的脸。
         this.repaintLatestTurn(url)
       },
@@ -3846,6 +3851,71 @@ window.__ModuleLoader__.load({
       const [ledgerUsage, setLedgerUsage] = React.useState(null)
       const [ledgerSettings, setLedgerSettings] = React.useState(null)
       const [ledgerWb, setLedgerWb] = React.useState(false)
+      const [resourceState, setResourceState] = React.useState(null)
+      const [resourceError, setResourceError] = React.useState('')
+      React.useEffect(() => {
+        let alive = true
+        const load = () => {
+          callJson(API + '/resource-status')
+            .then((next) => { if (alive) setResourceState(next) })
+            .catch(() => {})
+        }
+        load()
+        const timer = window.setInterval(load, 1500)
+        return () => {
+          alive = false
+          window.clearInterval(timer)
+        }
+      }, [])
+      const installResource = (kind) => {
+        setResourceError('')
+        callJson(API + '/resource-install', {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ kind }),
+        })
+          .then((next) => setResourceState(next))
+          .catch((err) => setResourceError(String((err && err.message) || err)))
+      }
+      const resourceRow = (kind, title, hint) => {
+        const info = resourceState ? resourceState[kind] : null
+        const phase = info ? info.phase : 'idle'
+        const busy = phase === 'downloading' || phase === 'extracting'
+        const mb = (n) => (Number(n || 0) / 1048576).toFixed(1)
+        let statusText = ''
+        if (phase === 'downloading') {
+          const total = info.total ? ' / ' + mb(info.total) + ' MB' : ''
+          statusText = T('下载中 ' + mb(info.bytes) + ' MB' + total, 'Downloading ' + mb(info.bytes) + ' MB' + total)
+        } else if (phase === 'extracting') {
+          statusText = T('解压中 ' + (info.done || 0) + '/' + (info.entries || 0), 'Extracting ' + (info.done || 0) + '/' + (info.entries || 0))
+        } else if (phase === 'error') {
+          statusText = T('失败：', 'Failed: ') + (info.error || '')
+        } else if (info && info.installed) {
+          statusText = kind === 'still'
+            ? T('已安装 ' + info.installed + ' 张立绘', 'Installed: ' + info.installed + ' stills')
+            : T('已安装', 'Installed')
+        } else {
+          statusText = T('未安装', 'Not installed')
+        }
+        return h(
+          'div',
+          { key: kind, 'data-ameth-resource-row': kind, style: { ...S.row, gap: 10, flexWrap: 'wrap' } },
+          h('span', { style: S.label }, title),
+          h('span', { style: S.stat, 'data-ameth-resource-status': kind }, statusText),
+          h(
+            'button',
+            {
+              type: 'button',
+              style: S.tab(false),
+              disabled: busy,
+              onClick: () => installResource(kind),
+              'data-ameth-resource-install': kind,
+            },
+            busy ? T('处理中…', 'Working…') : info && info.installed ? T('重新安装', 'Reinstall') : T('下载并安装', 'Install'),
+          ),
+          hint ? h('span', { style: S.themeNote }, hint) : null,
+        )
+      }
       React.useEffect(() => () => {
         if (boardLedgerTimer.current) window.clearTimeout(boardLedgerTimer.current)
         boardLedgerDaySeq.current += 1
@@ -5173,6 +5243,7 @@ window.__ModuleLoader__.load({
 
       const enabled = !!(status && status.enabled)
       const asYuuki = !!(status && status.asYuuki)
+      const workVoice = !!(status && status.workVoice)
       const commitName = React.useCallback(() => {
         const value = nameDraft.trim()
         const current = (status && status.userName) || '佑树'
@@ -5992,8 +6063,8 @@ window.__ModuleLoader__.load({
                     'div',
                     { style: { ...S.themeNote, marginTop: -4 }, 'data-ameth-board-still-note': '1' },
                     T(
-                      '立绘首次加载需联网下载资源——我等到花儿都谢了',
-                      'Still images need to be downloaded the first time — I waited until the flowers wilted.',
+                      '建议先下载完整立绘包，以避免每次加载新立绘都要单独下载',
+                      'Download the complete still pack first so each new still does not have to be fetched separately.',
                     ),
                   ),
                   h(
@@ -6135,6 +6206,13 @@ window.__ModuleLoader__.load({
                 boardError,
               )
             : null,
+          h(
+            'div',
+            { style: { display: 'flex', flexDirection: 'column', gap: 8 }, 'data-ameth-resource-card': '1' },
+            resourceRow('still', T('完整立绘包（557 MB）', 'Complete still pack (557 MB)')),
+            resourceRow('external', T('外部模式包（下载 155 MB / 安装后 367 MB ）', 'External runtime pack (155 MB download / 367 MB installed)')),
+            resourceError ? h('div', { style: { color: 'var(--dsw-alias-state-error-primary)', whiteSpace: 'pre-wrap' } }, resourceError) : null,
+          ),
         ),
         boardState || ledgerUsage
           ? h(
@@ -6505,6 +6583,30 @@ window.__ModuleLoader__.load({
                         )
                     : T('适合希望保留角色细节的骑士君：节选自超大杯，删除了一些次要角色相关内容，保留了角色特点、主要细节和一些原作内容，满足希望稍微带点游戏相关的聊天', 'Advanced: a detailed setting refined from Complete, for Knights who want to keep the character details.'),
               ),
+            ),
+            h(
+              'div',
+              { style: { ...S.row, gap: 8 }, 'data-ameth-work-voice': '1' },
+              h(
+                'label',
+                { style: { ...S.row, gap: 8, cursor: 'pointer' } },
+                h('input', {
+                  type: 'checkbox',
+                  style: S.check,
+                  checked: workVoice,
+                  disabled: !status || busy === 'save',
+                  onChange: () => void save({ workVoice: !workVoice }),
+                }),
+                h('span', null, T('工作内容可用角色口吻描述', 'Work replies may be written in character voice')),
+              ),
+              h('span', { style: S.badge(workVoice) }, workVoice ? T('已开启', 'On') : T('已关闭', 'Off')),
+            ),
+            h(
+              'span',
+              { style: S.themeNote },
+              workVoice
+                ? T('已开启：技术、代码、排查也可以用角色口吻来讲，但结论、步骤、代码、命令、路径、数字必须保持原样。', 'On: technical, code and troubleshooting replies may also be written in character voice, but conclusions, steps, code, commands, paths and numbers must stay intact.')
+                : T('关闭时技术、代码、排查以完整准确的结论和步骤为准，角色口吻不影响内容。', 'Off: technical replies keep complete and accurate conclusions and steps; the character voice must not affect the content.'),
             ),
           ),
           h(

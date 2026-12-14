@@ -15,6 +15,10 @@
 
 import fs, { promises as fsp } from 'node:fs'
 import http from 'node:http'
+import { createRequire } from 'node:module'
+import zlib from 'node:zlib'
+import { Readable, Transform } from 'node:stream'
+import { pipeline } from 'node:stream/promises'
 import { spawn } from 'node:child_process'
 import path from 'node:path'
 import os from 'node:os'
@@ -33,6 +37,18 @@ const CONFIG_FILE = path.join(STATE_DIR, 'config.json')
 const BOARD_STATE_FILE = path.join(STATE_DIR, 'board-state.json')
 const IMPORT_MARK = path.join(STATE_DIR, 'import.json')
 const APPLY_MARK = path.join(STATE_DIR, 'apply.json')
+const ENCOUNTER_FILE = path.join(STATE_DIR, 'encounter-state.json')
+
+// Electron 主进程的 fs 被 asar 补丁接管：往 .asar 路径写文件会被当成打开 asar 包（Invalid package）。
+// 解压 EXTERNAL.zip 里的 resources/default_app.asar 时要绕开它，用 original-fs。
+let originalFs = null
+try {
+  originalFs = createRequire(import.meta.url)('original-fs')
+} catch {
+  originalFs = null
+}
+const diskFs = originalFs || fs
+const diskFsp = diskFs.promises || fsp
 
 const DEFAULT_RANDOM_SLOTS = [
   { character: 'tia', weight: 0.5 },
@@ -92,6 +108,7 @@ const DEFAULTS = {
   asYuuki: false,
   userName: '佑树',
   loreReadOnStart: false,
+  workVoice: false,
   character: 'ameth',
   sessionCharacters: {},
   sessionAsYuuki: {},
@@ -511,6 +528,153 @@ const LAZY_RX = /^(still|unit|common)\/([0-9A-Za-z_]+)\.(skel|atlas|png|cysp)$/
 const pendingBoardStill = new Map()
 const boardStillBlockedUntil = new Map()
 
+// ── 资源包下载安装（GitHub Release assets 标签） ─────────────────────
+// STILL.zip → STATE_DIR/stills（serveBoardAsset 会先看这里）
+// EXTERNAL.zip → STATE_DIR/electron（外部模式从这里找 PCR外部看板.exe）
+const STILL_INSTALL_DIR = path.join(STATE_DIR, 'stills')
+const RESOURCE_RELEASE_BASE = 'https://github.com/0825bingo-glitch/dsh-hello-pcr/releases/download/assets/'
+const RESOURCE_KINDS = {
+  still: { zip: 'STILL.zip', dest: STILL_INSTALL_DIR },
+  external: { zip: 'EXTERNAL.zip', dest: path.join(STATE_DIR, 'electron') },
+}
+const resourceTasks = new Map()
+
+function installedStillCount() {
+  try {
+    const names = fs.readdirSync(STILL_INSTALL_DIR)
+    let n = 0
+    for (const name of names) {
+      if (name.endsWith('.png') || name.endsWith('.PNG')) n += 1
+    }
+    return n
+  } catch {
+    return 0
+  }
+}
+
+function externalRuntimeInstalled() {
+  const dir = RESOURCE_KINDS.external.dest
+  return ['PCR外部看板.exe', 'electron.exe'].some((name) => fs.existsSync(path.join(dir, name)))
+}
+
+function resourceStatusOf(kind) {
+  const task = resourceTasks.get(kind)
+  return {
+    phase: task ? task.phase : 'idle',
+    bytes: task ? task.bytes : 0,
+    total: task ? task.total : 0,
+    entries: task ? task.entries : 0,
+    done: task ? task.done : 0,
+    error: task && task.error ? task.error : '',
+    installed: kind === 'still' ? installedStillCount() : externalRuntimeInstalled() ? 1 : 0,
+    dest: RESOURCE_KINDS[kind].dest,
+  }
+}
+
+function resourceStatusPayload() {
+  return { still: resourceStatusOf('still'), external: resourceStatusOf('external') }
+}
+
+// 不引第三方解压库：读 EOCD → 中央目录 → 逐项 inflateRaw 写到 dest。
+async function extractZipInto(zipFile, destDir, onEntry) {
+  const fh = await fsp.open(zipFile, 'r')
+  try {
+    const size = (await fh.stat()).size
+    const tailLen = Math.min(size, 65557)
+    const tail = Buffer.alloc(tailLen)
+    await fh.read(tail, 0, tailLen, size - tailLen)
+    let eocd = -1
+    for (let i = tailLen - 22; i >= 0; i -= 1) {
+      if (tail.readUInt32LE(i) === 0x06054b50) { eocd = i; break }
+    }
+    if (eocd < 0) throw new Error('不是有效的 zip 文件')
+    const count = tail.readUInt16LE(eocd + 10)
+    const cdSize = tail.readUInt32LE(eocd + 12)
+    const cdOff = tail.readUInt32LE(eocd + 16)
+    if (count === 0xffff || cdSize === 0xffffffff || cdOff === 0xffffffff) throw new Error('不支持 zip64 包')
+    const cd = Buffer.alloc(cdSize)
+    await fh.read(cd, 0, cdSize, cdOff)
+    await fsp.mkdir(destDir, { recursive: true })
+    let pos = 0
+    let done = 0
+    while (pos + 46 <= cdSize && cd.readUInt32LE(pos) === 0x02014b50) {
+      const method = cd.readUInt16LE(pos + 10)
+      const compSize = cd.readUInt32LE(pos + 20)
+      const nameLen = cd.readUInt16LE(pos + 28)
+      const extraLen = cd.readUInt16LE(pos + 30)
+      const commentLen = cd.readUInt16LE(pos + 32)
+      const localOff = cd.readUInt32LE(pos + 42)
+      const entryName = cd.toString('utf8', pos + 46, pos + 46 + nameLen)
+      pos += 46 + nameLen + extraLen + commentLen
+      done += 1
+      if (!entryName || entryName.endsWith('/')) continue
+      const outPath = path.join(destDir, ...entryName.split('/'))
+      const relOut = path.relative(destDir, outPath)
+      if (!relOut || relOut.startsWith('..') || path.isAbsolute(relOut)) throw new Error('zip 内路径越界: ' + entryName)
+      const lh = Buffer.alloc(30)
+      await fh.read(lh, 0, 30, localOff)
+      if (lh.readUInt32LE(0) !== 0x04034b50) throw new Error('zip 局部头损坏: ' + entryName)
+      const dataOff = localOff + 30 + lh.readUInt16LE(26) + lh.readUInt16LE(28)
+      await diskFsp.mkdir(path.dirname(outPath), { recursive: true })
+      if (compSize === 0) {
+        await diskFsp.writeFile(outPath, Buffer.alloc(0))
+      } else {
+        const src = fs.createReadStream(zipFile, { start: dataOff, end: dataOff + compSize - 1, highWaterMark: 1 << 20 })
+        const dst = diskFs.createWriteStream(outPath)
+        if (method === 8) await pipeline(src, zlib.createInflateRaw(), dst)
+        else if (method === 0) await pipeline(src, dst)
+        else throw new Error('不支持的压缩方式: ' + method)
+      }
+      if (typeof onEntry === 'function') onEntry(done, count, entryName)
+    }
+  } finally {
+    await fh.close()
+  }
+}
+
+async function runResourceInstall(kind) {
+  const info = RESOURCE_KINDS[kind]
+  const task = { phase: 'downloading', bytes: 0, total: 0, entries: 0, done: 0, error: '' }
+  resourceTasks.set(kind, task)
+  const partFile = path.join(info.dest, info.zip + '.part')
+  try {
+    await fsp.mkdir(info.dest, { recursive: true })
+    const res = await fetch(RESOURCE_RELEASE_BASE + info.zip, { headers: { 'User-Agent': 'dsh-hello-pcr' } })
+    if (!res.ok || !res.body) throw new Error('下载失败: HTTP ' + res.status)
+    task.total = Number(res.headers.get('content-length') || 0) || 0
+    const counter = new Transform({
+      transform(chunk, _enc, cb) { task.bytes += chunk.length; cb(null, chunk) },
+    })
+    await pipeline(Readable.fromWeb(res.body), counter, fs.createWriteStream(partFile))
+    task.phase = 'extracting'
+    await extractZipInto(partFile, info.dest, (done, count) => {
+      task.done = done
+      task.entries = count
+    })
+    await fsp.unlink(partFile).catch(() => {})
+    task.phase = 'done'
+  } catch (err) {
+    task.phase = 'error'
+    task.error = String((err && err.message) || err)
+    await fsp.unlink(partFile).catch(() => {})
+  }
+}
+
+function startResourceInstall(kind) {
+  const cur = resourceTasks.get(kind)
+  if (cur && (cur.phase === 'downloading' || cur.phase === 'extracting')) return false
+  runResourceInstall(kind)
+  return true
+}
+
+// serveBoardAsset 用：立绘优先读用户下载的 STATE_DIR/stills
+function installedStillPath(rel) {
+  if (rel.indexOf('still/') !== 0) return ''
+  const name = rel.slice(6)
+  if (!name || !/^[0-9A-Za-z_.-]+$/.test(name)) return ''
+  return path.join(STILL_INSTALL_DIR, name)
+}
+
 function fetchBoardStill(rel) {
   const m = LAZY_RX.exec(rel)
   if (!m) return Promise.resolve(false)
@@ -596,27 +760,49 @@ function serveBoardAsset(req, res) {
     return
   }
   const rel = path.relative(BOARD_ASSET_ROOT, target).split(path.sep).join('/')
-  fs.stat(target, (err, st) => {
-    if (!err && st.isFile()) {
-      serveBoardFile(req, res, target, st)
-      return
-    }
+  // 用户下载的立绘放在 STATE_DIR/stills，优先于包内文件
+  const installed = installedStillPath(rel)
+  const done = (file) => {
+    fs.stat(file, (err2, st2) => {
+      if (err2 || !st2.isFile()) {
+        res.writeHead(404)
+        res.end('not found')
+        return
+      }
+      serveBoardFile(req, res, file, st2)
+    })
+  }
+  const afterFetch = () => {
     fetchBoardStill(rel).then((ok) => {
       if (!ok) {
         res.writeHead(404)
         res.end('not found')
         return
       }
-      fs.stat(target, (err2, st2) => {
-        if (err2 || !st2.isFile()) {
-          res.writeHead(404)
-          res.end('not found')
-          return
-        }
-        serveBoardFile(req, res, target, st2)
-      })
+      if (installed && fs.existsSync(installed)) done(installed)
+      else done(target)
     })
-  })
+  }
+  const tryTarget = () => {
+    fs.stat(target, (err, st) => {
+      if (!err && st.isFile()) {
+        serveBoardFile(req, res, target, st)
+        return
+      }
+      afterFetch()
+    })
+  }
+  if (installed) {
+    fs.stat(installed, (err, st) => {
+      if (!err && st.isFile()) {
+        serveBoardFile(req, res, installed, st)
+        return
+      }
+      tryTarget()
+    })
+  } else {
+    tryTarget()
+  }
 }
 
 /** 桌面壳的 dsh-app:// 页面取不到同源素材，另开一条回环：记账与素材共用一个端口。 */
@@ -2307,6 +2493,54 @@ let lastRandomPick = null
 const DEFAULT_SESSION_KEY = 'default'
 const encounterSessions = new Map()
 
+let encounterLoaded = false
+
+/** 偶遇状态落盘：插件热重载 / DSH 重启后接着算剩余轮数，告别才不会被吞掉 */
+function readEncounterFile() {
+  if (encounterLoaded) return
+  encounterLoaded = true
+  try {
+    const raw = JSON.parse(fs.readFileSync(ENCOUNTER_FILE, 'utf8'))
+    if (!raw || typeof raw !== 'object') return
+    for (const key of Object.keys(raw)) {
+      const entry = raw[key]
+      const enc = entry && entry.activeEncounter
+      if (!enc || typeof enc.character !== 'string' || !enc.character) continue
+      if (!(Number(enc.remaining) > 0) || !(Number(enc.total) > 0)) continue
+      encounterSessions.set(key, {
+        randomPickCache: null,
+        activeEncounter: {
+          character: enc.character,
+          remaining: Number(enc.remaining),
+          total: Number(enc.total),
+          at: typeof enc.at === 'string' ? enc.at : new Date().toISOString(),
+          settled: enc.settled === true,
+        },
+        encounterTurnUsed: false,
+        lastCountedTurn: typeof entry.lastCountedTurn === 'number' ? entry.lastCountedTurn : null,
+        turnCount: Number(entry.turnCount) > 0 ? Number(entry.turnCount) : 0,
+        loreStartUsed: false,
+      })
+    }
+  } catch {
+    /* 没有存档或读坏了就当没有 */
+  }
+}
+
+function persistEncounters() {
+  try {
+    const out = {}
+    for (const [key, state] of encounterSessions) {
+      if (!state || !state.activeEncounter) continue
+      out[key] = { activeEncounter: state.activeEncounter, lastCountedTurn: state.lastCountedTurn, turnCount: state.turnCount }
+    }
+    fs.mkdirSync(STATE_DIR, { recursive: true })
+    fs.writeFileSync(ENCOUNTER_FILE, JSON.stringify(out), 'utf8')
+  } catch {
+    /* 写不出来不影响内存里的偶遇 */
+  }
+}
+
 let avatarManifestCache = null
 
 function normalizeSessionKey(value) {
@@ -2325,6 +2559,7 @@ function promptSessionKey(context) {
 
 function encounterStateOf(sessionKey, create) {
   const key = normalizeSessionKey(sessionKey)
+  readEncounterFile()
   let state = encounterSessions.get(key)
   if (!state && create) {
     state = {
@@ -2346,6 +2581,7 @@ function clearSessionPick(sessionKey) {
   state.randomPickCache = null
   state.activeEncounter = null
   state.encounterTurnUsed = false
+  persistEncounters()
 }
 
 /** 前端换脸用：只认人设已经采用的偶遇，避免头像比人设早一轮 */
@@ -2359,6 +2595,7 @@ function settleEncounter(sessionKey, character) {
   const state = encounterStateOf(sessionKey, true)
   const encounter = state && state.activeEncounter
   if (encounter && encounter.character === character) encounter.settled = true
+  persistEncounters()
 }
 
 /** 设置页显示用：当前偶遇还剩几轮；不传会话时取最近活跃的一场 */
@@ -2413,6 +2650,7 @@ export function pickRandomForTurn(config, current, sessionKey) {
     session.activeEncounter = { character: target, remaining: turns, total: turns, at: new Date().toISOString(), settled: false }
     session.lastCountedTurn = null
     session.encounterTurnUsed = true
+    persistEncounters()
   }
   session.randomPickCache = { key, target }
   return target
@@ -2426,6 +2664,7 @@ export function resetRandomPick(sessionKey) {
       state.activeEncounter = null
       state.encounterTurnUsed = false
     }
+    persistEncounters()
     return
   }
   clearSessionPick(sessionKey)
@@ -2450,6 +2689,7 @@ export function endRandomTurn(payload) {
   state.encounterTurnUsed = false
   state.activeEncounter.remaining -= 1
   if (state.activeEncounter.remaining <= 0) state.activeEncounter = null
+  persistEncounters()
 }
 
 /** 偶遇的目标正文：当前档为空时退标准版，再退详细版 */
@@ -2562,6 +2802,20 @@ const REPLY_BUDGET = [
   '- 动作描写要写在小括号里',
 ].join('\n')
 
+/** 「工作内容可用角色口吻描述」开启时，替换 REPLY_BUDGET 里技术回复那一条 */
+const REPLY_BUDGET_VOICE = [
+  '【回复长度】',
+  '- 日常回复 1–3 句，最多一到两个动作描写；动作不单独成段。',
+  '- 动作描写只写动作，不写「我」；「我」只出现在台词里。',
+  '- 动作描写和换行只能加在句子之间，不能插进句子内部。',
+  '- 情绪较重或用户追问时最多 4–6 句，动作最多一到三个。',
+  '- 技术、代码、排查可以用角色口吻来描述，篇幅按需要来、不受上面的句数限制；但结论、步骤、代码、命令、路径、数字必须保持原样，准确优先于口吻。',
+  '- 用户只打招呼或只回语气词时，回复长度跟着走，不补环境、不写心理活动。',
+  '- 只有用户明确要求剧情/扮演时才放宽到两到三段，动作和台词各不超过两到三段。',
+  '- 像原作里的一个镜头，不像一段独白；角色味靠称呼、语气、反应，不靠句数。',
+  '- 动作描写要写在小括号里',
+].join('\n')
+
 /** 与角色无关的工作准则：放宿主，三档共用一份，不跟着人格文件走 */
 const WORK_RULES = [
   '【做事】',
@@ -2606,7 +2860,7 @@ export function composePrompt(config, sessionKey) {
   const opening = encounter && encounter.total === encounter.remaining ? ENCOUNTER_OPENING_NOTE : ''
   const farewell = encounter && encounter.remaining === 1 ? ENCOUNTER_FAREWELL_NOTE : ''
   const body = base ? base + '\n\n' + note : note
-  const reply = REPLY_BUDGET
+  const reply = config.workVoice === true ? REPLY_BUDGET_VOICE : REPLY_BUDGET
   const work = WORK_RULES
   const setting = SETTING_USE
   // 会话历史里贴过的旧设定只是过期快照；把当前生效角色的名字写进段尾，让模型有明确裁决依据。
@@ -2642,6 +2896,7 @@ export function pickConfig(raw) {
   else if (raw.mode === 'short') out.mode = 'standard'
   if (typeof raw.asYuuki === 'boolean') out.asYuuki = raw.asYuuki
   if (typeof raw.loreReadOnStart === 'boolean') out.loreReadOnStart = raw.loreReadOnStart
+  if (typeof raw.workVoice === 'boolean') out.workVoice = raw.workVoice
   if (typeof raw.userName === 'string') out.userName = userNameOf({ userName: raw.userName })
   if (SELECTABLE_CHARACTER_IDS.includes(raw.character)) out.character = raw.character
   if (raw.sessionCharacters && typeof raw.sessionCharacters === 'object') {
@@ -2743,6 +2998,7 @@ function statusPayload(state, sessionKey) {
           : 'full',
     asYuuki: !!state.config.asYuuki,
     loreReadOnStart: state.config.loreReadOnStart === true,
+    workVoice: state.config.workVoice === true,
     userName: userNameOf(state.config),
     character,
     ...(sessionId ? { sessionId, sessionOverride, sessionCharacter: sessionOverride || character, sessionAsYuuki, sessionAsYuukiValue: sessionAsYuuki === null ? !!state.config.asYuuki : sessionAsYuuki } : {}),
@@ -3153,6 +3409,7 @@ export function apply(ctx, config) {
                 else if (body.mode === 'short') next.mode = 'standard'
                 if (typeof body.asYuuki === 'boolean') next.asYuuki = body.asYuuki
                 if (typeof body.loreReadOnStart === 'boolean') next.loreReadOnStart = body.loreReadOnStart
+                if (typeof body.workVoice === 'boolean') next.workVoice = body.workVoice
                 if (typeof body.userName === 'string') next.userName = userNameOf({ userName: body.userName })
                 if (SELECTABLE_CHARACTER_IDS.includes(body.character)) {
                   if (body.character !== state.config.character) {
@@ -3336,6 +3593,48 @@ export function apply(ctx, config) {
                 sendJson(res, 200, {
                   enabled: saved && typeof saved.enabled === 'boolean' ? saved.enabled : null,
                 })
+              } catch (err) {
+                sendJson(res, 500, { error: String((err && err.message) || err) })
+              }
+            },
+          }),
+        )
+
+        disposers.push(
+          web.register({
+            kind: 'exact',
+            path: ROUTE_PREFIX + '/resource-status',
+            handler: async (req, res) => {
+              try {
+                await ready
+                sendJson(res, 200, resourceStatusPayload())
+              } catch (err) {
+                sendJson(res, 500, { error: String((err && err.message) || err) })
+              }
+            },
+          }),
+        )
+
+        disposers.push(
+          web.register({
+            kind: 'exact',
+            path: ROUTE_PREFIX + '/resource-install',
+            handler: async (req, res) => {
+              try {
+                await ready
+                if (req.method !== 'POST') {
+                  res.statusCode = 405
+                  res.end('method not allowed')
+                  return
+                }
+                const body = await readBody(req)
+                const kind = body && typeof body.kind === 'string' ? body.kind : ''
+                if (!Object.prototype.hasOwnProperty.call(RESOURCE_KINDS, kind)) {
+                  sendJson(res, 400, { error: 'unknown resource kind' })
+                  return
+                }
+                startResourceInstall(kind)
+                sendJson(res, 200, resourceStatusPayload())
               } catch (err) {
                 sendJson(res, 500, { error: String((err && err.message) || err) })
               }
