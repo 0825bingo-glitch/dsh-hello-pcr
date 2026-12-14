@@ -509,21 +509,36 @@ const ASSET_UPSTREAM_DIR = { still: 'still/unit/', unit: 'unit/', common: 'commo
 // 只有 files-index.json 记着源站上有什么。
 const LAZY_RX = /^(still|unit|common)\/([0-9A-Za-z_]+)\.(skel|atlas|png|cysp)$/
 const pendingBoardStill = new Map()
+const boardStillBlockedUntil = new Map()
 
 function fetchBoardStill(rel) {
   const m = LAZY_RX.exec(rel)
   if (!m) return Promise.resolve(false)
   let job = pendingBoardStill.get(rel)
   if (job) return job
+  const blocked = boardStillBlockedUntil.get(rel)
+  if (blocked && blocked > Date.now()) return Promise.resolve(false)
   job = (async () => {
     const url = ASSET_UPSTREAM + ASSET_UPSTREAM_DIR[m[1]] + m[2] + '.' + m[3]
-    const r = await fetch(url, {
-      headers: { 'User-Agent': 'Mozilla/5.0' },
-      signal: AbortSignal.timeout(30000),
-    })
-    if (!r.ok) return false
-    const buf = Buffer.from(await r.arrayBuffer())
-    if (!buf.length) return false
+    // 源站会间歇性 520/超时；短超时 + 重试一次，别让首载一等就是几十秒
+    let buf = null
+    for (let attempt = 0; attempt < 2 && !buf; attempt++) {
+      try {
+        const r = await fetch(url, {
+          headers: { 'User-Agent': 'Mozilla/5.0' },
+          signal: AbortSignal.timeout(7000),
+        })
+        if (!r.ok) continue
+        const got = Buffer.from(await r.arrayBuffer())
+        if (got.length) buf = got
+      } catch {}
+    }
+    if (!buf) {
+      // 失败后 60 秒内不再重试：页面候选 URL 重试时别又连着等两轮上游
+      boardStillBlockedUntil.set(rel, Date.now() + 60000)
+      return false
+    }
+    boardStillBlockedUntil.delete(rel)
     const target = path.join(BOARD_ASSET_ROOT, rel.split('/').join(path.sep))
     await fsp.mkdir(path.dirname(target), { recursive: true })
     const tmp = target + '.part'

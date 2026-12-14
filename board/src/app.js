@@ -120,12 +120,25 @@ var QUESTION_WAIT_TEXT = '想听你的选择';
   // 小人：100% 时人物取景高 340 CSS 像素
   // 100% = 人物「物理像素」高 340（屏幕上数出来的那种），换算成 CSS 要除以设备像素比
   var CHIBI_BASE_PHYS = 240;   // 100% 时画出来的物理高度就是 240（绘制按设定值，读数的实测会少 2~4% 的 alpha 边）
-  var CHIBI_RATIO = 168 / 196;   // 素材宽高比，画布按它长
+  var CHIBI_RATIO = 168 / 196;   // 单人素材宽高比，仅作实测失败时的兜底
   // 幕布高度 = 人物高度 × 该系数。原先 1.5，气球飞行时人往上升会顶到画布上沿被切，
   // 抬到 2.0：人物占下半截，上面留一整条给飞行/跳起来的动作
   var CHIBI_HEAD = 2.0;
-  var CHIBI_WIDTH = 4;        // 幕布宽度 = 小人宽度 × 4：左侧 1 格、人物 1 格、右侧 2 格
-  var CHIBI_ANCHOR_X = 1.5;   // 人物中心在幕布里的横向位置（小人宽度倍数）
+  // 幕布左右留白按「人物高度」计，不跟人物宽度挂钩：
+  // 多人单位的内容比单人宽得多，按宽度倍数留白会把幕布撑到屏幕外。
+  // 这两个数从旧的「4 倍宽、中心在 1.5 格」反推，单人尺寸与以前完全一致。
+  // 外部窗顶栏「重新加载」用的循环箭头（白色描边，和按钮栏图标风格一致）。
+  var RELOAD_ICON = "data:image/svg+xml;utf8,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2048%2048%22%3E%3Cg%20fill%3D%22none%22%20stroke%3D%22white%22%20stroke-width%3D%224%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Cpath%20d%3D%22M39%2017%20A16%2016%200%201%200%2040%2030%22%2F%3E%3Cpath%20d%3D%22M39%208%20L39%2018%20L29%2018%22%2F%3E%3C%2Fg%3E%3C%2Fsvg%3E";
+  // 立绘幕布留白（占人物高度的比例）。DSH 内画布就是人物外包框，浮层可以溢出到窗口外；
+  // 外部窗里窗口等于幕布，四周没有余量，按钮和对话框只能压在人物身上。
+  // 只对外部窗生效：那边必须给浮层留出位置。
+  // 上方不留白：立绘的气泡本来就压在下半身，头顶留白只会把人缩小。
+  // 左右留白足够让按钮/菜单落进去，复用 DSH 内那套「人物填满画布高」的取景，最稳。
+  var STILL_PAD_TOP = 0;
+  var STILL_PAD_LEFT = 0.30;
+  var STILL_PAD_RIGHT = 0.30;
+  var CHIBI_PAD_LEFT = 0.86;
+  var CHIBI_PAD_RIGHT = 1.71;
   var SIZE_MIN = 0.5;
   var SIZE_MAX = 2.0;
   // 四档尺寸：100% 就是原来 100% 那个大小，75/125/150 各偏一档
@@ -455,7 +468,10 @@ var QUESTION_WAIT_TEXT = '想听你的选择';
     if (origin && /^https?:$/.test(protocol)) out.push(origin + ROUTE);
     for (var i = 0; i < PORTS.length; i++) out.push('http://127.0.0.1:' + PORTS[i] + ROUTE);
     if (origin && !/^https?:$/.test(protocol)) out.push(origin + ROUTE);
-    return out;
+    // 同一候选只试一次：重复的 URL 在缺素材时会把一次 30 秒上游超时翻成好几次
+    var uniq = [];
+    for (var u = 0; u < out.length; u++) { if (uniq.indexOf(out[u]) < 0) uniq.push(out[u]); }
+    return uniq;
   }
 
   function assetURLs(rel) {
@@ -557,7 +573,8 @@ var QUESTION_WAIT_TEXT = '想听你的选择';
       for (var i = 0; i < list.length; i++) { if (list[i] !== true) return false; }
       return true;
     });
-    var timer = new Promise(function (resolve) { setTimeout(function () { resolve(false); }, STILL_WARM_MS); });
+    var warmMs = (typeof window !== 'undefined' && window.__pcrWarmMs) || STILL_WARM_MS;
+    var timer = new Promise(function (resolve) { setTimeout(function () { resolve(false); }, warmMs); });
     return Promise.race([all, timer]).then(function (v) { return v === true; });
   }
 
@@ -836,7 +853,8 @@ var QUESTION_WAIT_TEXT = '想听你的选择';
     var scale = sizeState[0];
     var setScale = sizeState[1];
 
-    var modeState = React.useState(function () { return !external && readJSON(MODE_KEY) === 'still' ? 'still' : DEFAULT_MODE; });
+    // 外部窗和 DSH 内共用同一份形态存档：两边都能切小人/立绘。
+    var modeState = React.useState(function () { return readJSON(MODE_KEY) === 'still' ? 'still' : DEFAULT_MODE; });
     var mode = modeState[0];
     var setMode = modeState[1];
     var stillState = React.useState(function () { return readJSON(STILL_KEY) || DEFAULT_STILL; });
@@ -848,6 +866,10 @@ var QUESTION_WAIT_TEXT = '想听你的选择';
     var stillsState = React.useState([]);
     var stills = stillsState[0];
     var setStills = stillsState[1];
+    // 小人实测内容宽高比：由场景在加载骨架时量出来，0 表示还没量到
+    var chibiAspectState = React.useState(0);
+    var chibiAspect = chibiAspectState[0];
+    var setChibiAspect = chibiAspectState[1];
 
     // 鼠标进入人物范围时，在人物左侧浮出「切换形态」按钮。
     // 先只在立绘模式挂；小人模式的另一颗按钮等这边确认手感后再加。
@@ -885,13 +907,38 @@ var QUESTION_WAIT_TEXT = '想听你的选择';
 
     // 100% = 人物非透明区域「物理像素」高；小人 240，立绘 480
     var DPR = (typeof window !== 'undefined' && window.devicePixelRatio) || 1;
-    var ASPECT = mode === 'still' ? (stillAspect || 1.394) : CHIBI_RATIO;
+    var ASPECT = mode === 'still' ? (stillAspect || 1.394) : (chibiAspect || CHIBI_RATIO);
     var CHAR_H = Math.round(((mode === 'still' ? STILL_BASE_PHYS : CHIBI_BASE_PHYS) / DPR) * scale);
     var CHAR_W = Math.round(CHAR_H * ASPECT);
     // 小人：幕布 4 倍宽（左 1 格、人物 1 格、右 2 格）、1.5 倍高，脚贴幕布底；立绘：幕布就是人物外包框
-    var HEIGHT = mode === 'still' ? CHAR_H : Math.round(CHAR_H * CHIBI_HEAD);
-    var WIDTH = mode === 'still' ? CHAR_W : Math.round(CHAR_W * CHIBI_WIDTH);
+    // 外部窗的立绘也要留白：窗口就是幕布，没有余量浮层就只能压在人物身上。
+    var padStill = mode === 'still' && external;
+    var stillPadTop = padStill ? Math.round(CHAR_H * STILL_PAD_TOP) : 0;
+    var stillPadLeft = padStill ? Math.round(CHAR_H * STILL_PAD_LEFT) : 0;
+    var stillPadRight = padStill ? Math.round(CHAR_H * STILL_PAD_RIGHT) : 0;
+    var HEIGHT = mode === 'still' ? (CHAR_H + stillPadTop) : Math.round(CHAR_H * CHIBI_HEAD);
+    var WIDTH = mode === 'still' ? (CHAR_W + stillPadLeft + stillPadRight) : (CHAR_W + Math.round(CHAR_H * (CHIBI_PAD_LEFT + CHIBI_PAD_RIGHT)));
+    // 人物中心在幕布里的横向偏移（CSS px）：左边留白 + 半个身宽
+    var ANCHOR_X = mode === 'still' ? (stillPadLeft + CHAR_W / 2) : (Math.round(CHAR_H * CHIBI_PAD_LEFT) + CHAR_W / 2);
+    // 立绘脚贴幕布底：内容中心离底 = 内容高的一半，按画布高折算成比例
     var ANCHOR_Y = mode === 'still' ? 1 : 1 - CHAR_H / (2 * HEIGHT);
+    // 人物中心在幕布里的横向比例，交给场景按它取景
+    var ANCHOR_RATIO = ANCHOR_X / Math.max(1, WIDTH);
+    // 给定人物高度，算立绘幕布尺寸与纵向锚点（外部窗要留白，DSH 内不留）
+    function stillBox(charH, asp) {
+      var w = Math.round(charH * (asp > 0.2 && asp < 3 ? asp : 1.394));
+      if (!external) return { w: w, h: charH, anchor: 1, pad: 0 };
+      var padT = Math.round(charH * STILL_PAD_TOP);
+      var h = charH + padT;
+      return { w: w + Math.round(charH * STILL_PAD_LEFT) + Math.round(charH * STILL_PAD_RIGHT), h: h, anchor: padT ? 1 - charH / (2 * h) : 1, pad: STILL_PAD_TOP };
+    }
+    // 给定人物高度和宽高比，算幕布尺寸与横向锚点（boot 传参用，避免闭包里读到旧值）
+    function chibiBox(charH, asp) {
+      var w = Math.round(charH * (asp || CHIBI_RATIO));
+      var padL = Math.round(charH * CHIBI_PAD_LEFT);
+      var padR = Math.round(charH * CHIBI_PAD_RIGHT);
+      return { w: w + padL + padR, h: Math.round(charH * CHIBI_HEAD), anchorX: (padL + w / 2) / Math.max(1, w + padL + padR) };
+    }
 
     // 外部窗口就是这块舞台：尺寸随角色/倍率变化时，让 helper 同步窗口大小。
     React.useEffect(function () {
@@ -915,7 +962,7 @@ var QUESTION_WAIT_TEXT = '想听你的选择';
       if (homeX != null) {
         homeXRef.current = homeX;
         return {
-          x: homeX - (mode === 'still' ? WIDTH / 2 : CHAR_W * CHIBI_ANCHOR_X),
+          x: homeX - ANCHOR_X,
           y: savedY != null ? savedY : v.h - HEIGHT
         };
       }
@@ -947,7 +994,7 @@ var QUESTION_WAIT_TEXT = '想听你的选择';
         var bottom = external && isFinite(c.footBottom) ? c.footBottom : c.bottom;
         return { x: posRef.current.x + (c.left + c.right) / 2, y: posRef.current.y + bottom };
       }
-      return { x: posRef.current.x + (mode === 'still' ? WIDTH / 2 : CHAR_W * CHIBI_ANCHOR_X), y: posRef.current.y + HEIGHT };
+      return { x: posRef.current.x + ANCHOR_X, y: posRef.current.y + HEIGHT };
     }
     function replayAnchor(a, targetMode) {
       if (!a) return false;
@@ -991,11 +1038,13 @@ var QUESTION_WAIT_TEXT = '想听你的选择';
             top: content.top / HEIGHT,
             right: content.right / WIDTH,
             bottom: content.bottom / HEIGHT,
-            footBottom: isFinite(content.footBottom) ? content.footBottom / HEIGHT : null
+            footBottom: isFinite(content.footBottom) ? content.footBottom / HEIGHT : null,
+            // 立绘在外部窗里永远贴底：主进程据此把 y 锁在工作区下沿。
+            mode: mode
           });
         }
       } catch (e) {}
-    }, [external, content, WIDTH, HEIGHT]);
+    }, [external, content, WIDTH, HEIGHT, mode]);
 
     // 场景
     var sceneRef = React.useRef(null);
@@ -2166,6 +2215,12 @@ var QUESTION_WAIT_TEXT = '想听你的选择';
     // ---------- 场景 ----------
     function applyContent(scene) {
       if (!scene || !scene.contentRect) return;
+      // 幕布宽度按实测内容宽高比算：多人单位比单人宽得多，
+      // 沿用固定比例会把幕布算窄，按钮只能被夹到人物身上
+      if (mode === 'chibi' && scene.chibiAspect) {
+        var aspC = scene.chibiAspect();
+        if (aspC && Math.abs(aspC - chibiAspect) > 0.01) setChibiAspect(aspC);
+      }
       var rect = scene.contentRect();
       if (rect && rect.width > 1 && rect.height > 1) {
         setContent({ left: rect.left, top: rect.top, right: rect.left + rect.width, bottom: rect.top + rect.height, footBottom: rect.footBottom });
@@ -2225,6 +2280,7 @@ var QUESTION_WAIT_TEXT = '想听你的选择';
       var B_W = d && isFinite(d.w) ? d.w : WIDTH;
       var B_H = d && isFinite(d.h) ? d.h : HEIGHT;
       var B_ANCHOR = d && isFinite(d.anchor) ? d.anchor : ANCHOR_Y;
+      var B_ANCHOR_X = d && isFinite(d.anchorX) ? d.anchorX : ANCHOR_RATIO;
       var B_MODE = d && d.mode ? d.mode : mode;
       var B_STILL = d && d.still ? d.still : (stillOverride || stillId);
       var B_UNIT = (unitOverride && unitOverride.id) || unitId;
@@ -2341,6 +2397,8 @@ var QUESTION_WAIT_TEXT = '想听你的选择';
       try {
       if (scene.setCharHeight) scene.setCharHeight(B_CHAR_H);
       if (scene.setCharAnchor) scene.setCharAnchor(B_ANCHOR);
+      if (scene.setCharAnchorX) scene.setCharAnchorX(B_ANCHOR_X);
+      if (scene.setStillPad) scene.setStillPad(d && isFinite(d.stillPad) ? d.stillPad : (padStill ? STILL_PAD_TOP : 0));
       scene.bootstrap(target).then(function () {
         if (staleBoot()) return null;
         scene.resize(B_W, B_H);
@@ -2395,7 +2453,20 @@ var QUESTION_WAIT_TEXT = '想听你的选择';
           return null;
         }
         // 存的是立绘形态：小人骨架先建好当前这一帧，再直接换成立绘
-        return scene.setStill(B_STILL).then(function () {
+        return scene.setStill(B_STILL).catch(function (e) {
+          if (staleBoot() || B_STILL === DEFAULT_STILL) throw e;
+          // 目标立绘下载失败：退回随包自带的默认立绘，绝不留一块空白画布。
+          setStillId(DEFAULT_STILL);
+          writeJSON(STILL_KEY, DEFAULT_STILL);
+          // 立绘退回默认时，小人也要配到默认立绘的角色上，不然两边各说各话
+          try {
+            var fbUnitId = unitForStill(names, DEFAULT_STILL);
+            if (fbUnitId && fbUnitId !== unitId) { setUnitId(fbUnitId); writeJSON(UNIT_KEY, fbUnitId); }
+          } catch (eUnit) {}
+          setWarmNote('');
+          failHint('该立绘下载失败，已换成默认立绘');
+          return scene.setStill(DEFAULT_STILL);
+        }).then(function () {
           if (staleBoot()) return;
           if (scene.contentAspect) {
             var asp = scene.contentAspect();
@@ -2523,6 +2594,8 @@ var QUESTION_WAIT_TEXT = '想听你的选择';
       // 人物高度由界面给死，渲染器不再自己按包围盒猜比例
       if (scene.setCharHeight) scene.setCharHeight(CHAR_H);
       if (scene.setCharAnchor) scene.setCharAnchor(ANCHOR_Y);
+      if (scene.setCharAnchorX) scene.setCharAnchorX(ANCHOR_RATIO);
+      if (scene.setStillPad) scene.setStillPad(padStill ? STILL_PAD_TOP : 0);
       scene.resize(WIDTH, HEIGHT);
       if (scene.refitView) scene.refitView();
       // 画布尺寸一变，取景与点击区都要跟着重抓：这里不抓，hitPath 会停在旧缓冲的坐标上
@@ -2550,7 +2623,7 @@ var QUESTION_WAIT_TEXT = '想听你的选择';
       });
       // mode / 立绘宽高比都会改变 WIDTH/HEIGHT：漏了它们，切形态后画布样式变了但缓冲区没跟着换，
       // 结果就是「人物被横向压扁」——同一个缓冲区被拉进另一个宽高比的盒子里
-    }, [scale, mode, stillAspect]);
+    }, [scale, mode, stillAspect, chibiAspect, external]);
 
     // 看板被设置页盖住、滚出视口或所在标签页隐藏时停掉 rAF；
     // 重新可见再恢复。没有 IntersectionObserver 的旧环境就按常驻处理。
@@ -3449,14 +3522,15 @@ var QUESTION_WAIT_TEXT = '想听你的选择';
         // 场景可能卡在建好之前，表现就是“切换后一直加载中、按钮栏/对话框掉到左下角”。
         var dprS = (typeof window !== 'undefined' && window.devicePixelRatio) || 1;
         var stHS = Math.round((STILL_BASE_PHYS / dprS) * scale);
-        var aspS = stillAspect > 0.2 ? stillAspect : 1.394;
+        var boxSt = stillBox(stHS, stillAspect);
         boot(unitsState[0], {
           mode: 'still',
           still: id,
           charH: stHS,
-          w: Math.round(stHS * aspS),
-          h: stHS,
-          anchor: 1
+          w: boxSt.w,
+          h: boxSt.h,
+          anchor: boxSt.anchor,
+          stillPad: boxSt.pad
         });
       });
       if (!pickerOpen) closeMenu();
@@ -3467,7 +3541,28 @@ var QUESTION_WAIT_TEXT = '想听你的选择';
       // 没有对应形态的角色不切：宁可停在原形态，也不能把画面换成别人。
       if (next === 'still' && !pairedId('stills', names, unitId)) return;
       if (next === 'chibi' && !unitIdForStillSibling(names, unitsState[0], stillId)) return;
-      // 形态切换 = 整场重启加载；「底边中点」锚点交给 boot 重放。
+      // 外部窗：形态切换直接冷启动。原地把幕布从小人换成立绘（或反过来），
+      // 尺寸不同步会把按钮栏挤到另一边；重启一次让窗口和幕布从头按新形态算。
+      if (external) {
+        setMode(next);
+        writeJSON(MODE_KEY, next);
+        var doReload = function () { reloadExternal(); };
+        if (next === 'still') {
+          var tgtStillE = stillForUnit(names, unitId, units, stillId) || DEFAULT_STILL;
+          // 外部窗切形态不做预热，写状态直接冷启动。
+          // 立绘素材由新页面 boot 时加载；拉不下来会当场回退默认立绘（131711，随包自带）。
+          setStillId(tgtStillE);
+          writeJSON(STILL_KEY, tgtStillE);
+          doReload();
+          return;
+        }
+        var tgtUnitE = unitForStill(names, stillId);
+        var unitE = unitById(unitsState[0], tgtUnitE) || unitById(unitsState[0], DEFAULT_UNIT) || (unitsState[0] || [])[0];
+        if (unitE) { setUnitId(unitE.id); writeJSON(UNIT_KEY, unitE.id); }
+        doReload();
+        return;
+      }
+      // DSH 内：形态切换 = 整场重启加载；「底边中点」锚点交给 boot 重放。
       // boot 必须被告知目标形态：setMode 要等下一次渲染，闭包里的 mode 还是旧的
       anchorRef.current = captureAnchor();
       busyAnchorRef.current = anchorRef.current;
@@ -3492,13 +3587,15 @@ var QUESTION_WAIT_TEXT = '想听你的选择';
           if (!ok) { rollbackWarm(prevStill, prevMode); return; }
           if (!canvasRef.current) { setBusy(false); return; }
           var stH = Math.round((STILL_BASE_PHYS / dprT) * scale);
+          var boxTs = stillBox(stH, stillAspect);
           boot(unitsState[0], {
             mode: 'still',
             still: tgtStill,
             charH: stH,
-            w: Math.round(stH * (stillAspect > 0.2 ? stillAspect : 1.394)),
-            h: stH,
-            anchor: 1
+            w: boxTs.w,
+            h: boxTs.h,
+            anchor: boxTs.anchor,
+            stillPad: boxTs.pad
           });
         });
       } else {
@@ -3509,12 +3606,14 @@ var QUESTION_WAIT_TEXT = '想听你的选择';
           writeJSON(UNIT_KEY, tgtUnit.id);
         }
         var cbH = Math.round((CHIBI_BASE_PHYS / dprT) * scale);
+        var boxC = chibiBox(cbH, chibiAspect);
         boot(unitsState[0], {
           mode: 'chibi',
           charH: cbH,
-          w: Math.round(cbH * (CHIBI_RATIO) * CHIBI_WIDTH),
-          h: Math.round(cbH * CHIBI_HEAD),
-          anchor: 1 - cbH / (2 * Math.round(cbH * CHIBI_HEAD))
+          w: boxC.w,
+          h: boxC.h,
+          anchor: 1 - cbH / (2 * boxC.h),
+          anchorX: boxC.anchorX
         }, tgtUnit || null);
       }
     }
@@ -3713,6 +3812,22 @@ var QUESTION_WAIT_TEXT = '想听你的选择';
       stepSizeTier(dir);
     }
 
+    // 外部窗顶栏的「重新加载」：先把内存 storage 落盘，再让 host 冷启动 helper。
+    function reloadExternal(e) {
+      if (e && e.stopPropagation) e.stopPropagation();
+      if (!external) return;
+      var flushing = null;
+      try { flushing = window.__amethExternalFlush ? window.__amethExternalFlush() : null; } catch (eF) {}
+      var doIt = function () {
+        try {
+          var rp = window.amethExternal && window.amethExternal.restart && window.amethExternal.restart();
+          if (rp && typeof rp.catch === 'function') rp.catch(function () {});
+        } catch (eRl) {}
+      };
+      if (flushing && typeof flushing.then === 'function') flushing.then(doIt, doIt);
+      else doIt();
+    }
+
     function exitExternalMode(e) {
       if (e && e.stopPropagation) e.stopPropagation();
       if (!external) return;
@@ -3904,8 +4019,10 @@ var QUESTION_WAIT_TEXT = '想听你的选择';
       }
       switchLeft = Math.round(clampNum(switchLeft, 6, Math.max(6, vpNow.w - railW - 6)));
       railGeomRef.current = { left: switchLeft, width: railW };
-      // 左侧四个大按钮比右侧（两个大按钮 + 两个小按钮）更高。
-      var railH = switchModeSize * 4 + switchGap * 3;
+      // 小人外部窗每列多一颗（关闭 / 重载），整排按 5 颗算；
+      // 顶边 clamp 上界随之抬高一行，最下面的按钮才不会被挤出窗口。
+      var railRows = external && !switchStillMode ? 5 : 4;
+      var railH = switchModeSize * railRows + switchGap * (railRows - 1);
       // 立绘模式按钮组顶边对齐人物头顶；比原来的 charTop - 0.5 个再下移半个图标。
       var switchTopRaw = charTop;
       var switchTop = Math.round(clampNum(switchTopRaw, 6, vpNow.h - railH - 6));
@@ -3928,6 +4045,8 @@ var QUESTION_WAIT_TEXT = '想听你的选择';
           'data-ameth-random-unit': opts.randomUnit ? '1' : undefined,
           'data-ameth-action': opts.action ? '1' : undefined,
           'data-ameth-size-step': opts.step == null ? undefined : String(opts.step),
+          'data-ameth-external-close': opts.externalClose ? '1' : undefined,
+          'data-ameth-external-reload': opts.externalReload ? '1' : undefined,
           type: 'button',
           'aria-label': opts.title,
           disabled: !!opts.disabled,
@@ -3958,12 +4077,13 @@ var QUESTION_WAIT_TEXT = '想听你的选择';
           onPointerDown: function (e) { e.stopPropagation(); },
           onClick: opts.onClick
         }, h('img', {
-          src: assetURLs(opts.icon)[0],
+          src: /^data:/.test(opts.icon) ? opts.icon : assetURLs(opts.icon)[0],
           alt: '',
           draggable: false,
           'data-ameth-icon-try': '0',
           onError: function (e) {
             var img = e.currentTarget;
+            if (/^data:/.test(opts.icon)) return;
             var urls = assetURLs(opts.icon);
             var n = parseInt(img.getAttribute('data-ameth-icon-try') || '0', 10);
             if (n + 1 < urls.length) {
@@ -4010,6 +4130,17 @@ var QUESTION_WAIT_TEXT = '想听你的选择';
             width: switchModeSize + 'px'
           }
         },
+          // 外部小人窗：关闭按钮加在左列最上面。
+          external && !switchStillMode ? railIconButton({
+            key: 'external-close',
+            mode: true,
+            externalClose: true,
+            icon: 'ui/common/p014_45x48.png',
+            iconScale: 0.8075,
+            title: '关闭外部模式',
+            disabled: busy,
+            onClick: exitExternalMode
+          }) : null,
           railIconButton({
             key: 'unit-picker',
             mode: true,
@@ -4063,16 +4194,37 @@ var QUESTION_WAIT_TEXT = '想听你的选择';
             width: switchModeSize + 'px'
           }
         },
-          railIconButton({
+          // 外部小人窗：重载按钮加在右列最上面。
+          external && !switchStillMode ? railIconButton({
+            key: 'external-reload',
+            mode: true,
+            externalReload: true,
+            icon: 'ui/common/p078_28x30.png',
+            iconScale: 0.81,
+            title: '重新加载',
+            disabled: busy,
+            onClick: reloadExternal
+          }) : null,
+          // 外部窗也要能切形态：这一颗专门切小人/立绘，退出外部模式走下面那颗。
+          external ? railIconButton({
+            key: 'mode-switch-external',
+            mode: true,
+            modeSwitch: true,
+            icon: 'ui/mode-toggle.png',
+            title: switchStillMode ? '切换到小人' : '切换到立绘',
+            disabled: busy,
+            onClick: switchModeFromButton
+          }) : null,
+          // 非外部窗时这一颗是形态切换；外部窗的关闭/重载已挪到顶部一行。
+          !external ? railIconButton({
             key: 'mode-switch',
             mode: true,
             modeSwitch: true,
-            icon: external ? 'ui/common/p014_45x48.png' : 'ui/mode-toggle.png',
-            iconScale: external ? 0.8075 : 1,
-            title: external ? '关闭外部模式' : (switchStillMode ? '切换到小人' : '切换到立绘'),
+            icon: 'ui/mode-toggle.png',
+            title: switchStillMode ? '切换到小人' : '切换到立绘',
             disabled: busy,
-            onClick: external ? exitExternalMode : switchModeFromButton
-          }),
+            onClick: switchModeFromButton
+          }) : null,
           railIconButton({
             key: 'size-up',
             icon: 'ui/zoom-in.png',
@@ -4099,7 +4251,38 @@ var QUESTION_WAIT_TEXT = '想听你的选择';
             disabled: busy,
             onClick: openActionFromButton
           })
-        )
+        ),
+        // 外部立绘窗：关闭在上、重载在下，单独一列贴在人物右侧。
+        external && switchStillMode ? h('div', {
+          key: 'still-external-column',
+          'data-ameth-external-col': '1',
+          style: {
+            display: 'flex', flexDirection: 'column', alignItems: 'center',
+            gap: switchGap + 'px', width: switchModeSize + 'px',
+            position: 'absolute', left: (charRight + 6) + 'px', top: switchTop + 'px'
+          }
+        },
+          railIconButton({
+            key: 'external-close',
+            mode: true,
+            externalClose: true,
+            icon: 'ui/common/p014_45x48.png',
+            iconScale: 0.8075,
+            title: '关闭外部模式',
+            disabled: busy,
+            onClick: exitExternalMode
+          }),
+          railIconButton({
+            key: 'external-reload',
+            mode: true,
+            externalReload: true,
+            icon: 'ui/common/p078_28x30.png',
+            iconScale: 0.81,
+            title: '重新加载',
+            disabled: busy,
+            onClick: reloadExternal
+          })
+        ) : null
       );
     }
 
@@ -5306,23 +5489,27 @@ var QUESTION_WAIT_TEXT = '想听你的选择';
       if (mode === 'still') {
         busyBodyHRef.current = Math.round((STILL_BASE_PHYS / dprL) * t.scale);
         var stH2 = Math.round((STILL_BASE_PHYS / dprL) * t.scale);
+        var boxSs = stillBox(stH2, stillAspect > 0.3 && stillAspect < 3 ? stillAspect : STILL_ASPECT);
         boot(unitsState[0], {
           mode: 'still',
           still: stillId,
           charH: stH2,
-          w: Math.round(stH2 * (stillAspect > 0.3 && stillAspect < 3 ? stillAspect : STILL_ASPECT)),
-          h: stH2,
-          anchor: 1
+          w: boxSs.w,
+          h: boxSs.h,
+          anchor: boxSs.anchor,
+          stillPad: boxSs.pad
         });
         return;
       }
       var ch2 = Math.round((CHIBI_BASE_PHYS / dprL) * t.scale);
       busyBodyHRef.current = ch2;
+      var boxS = chibiBox(ch2, chibiAspect);
       boot(unitsState[0], {
         charH: ch2,
-        w: Math.round(ch2 * (CHIBI_RATIO) * CHIBI_WIDTH),
-        h: Math.round(ch2 * CHIBI_HEAD),
-        anchor: 1 - ch2 / (2 * Math.round(ch2 * CHIBI_HEAD))
+        w: boxS.w,
+        h: boxS.h,
+        anchor: 1 - ch2 / (2 * boxS.h),
+        anchorX: boxS.anchorX
       });
     }
 
@@ -5722,7 +5909,7 @@ var QUESTION_WAIT_TEXT = '想听你的选择';
     if (busy && !err) {
       var aB = busyAnchorRef.current || null;
       var cB = contentRef.current;
-      var bx = aB ? aB.x : (cB ? posRef.current.x + (cB.left + cB.right) / 2 : posRef.current.x + (mode === 'still' ? WIDTH / 2 : CHAR_W * CHIBI_ANCHOR_X));
+      var bx = aB ? aB.x : (cB ? posRef.current.x + (cB.left + cB.right) / 2 : posRef.current.x + ANCHOR_X);
       var by = aB ? aB.y : (cB ? posRef.current.y + cB.bottom : posRef.current.y + HEIGHT);
       // 牌子位置：脚底往上 240 物理像素（换算成 CSS），跟形态、人物高度都无关，
       // 换挡/换形态时也不会因为量不到人物而贴到脚上
@@ -5926,6 +6113,43 @@ var QUESTION_WAIT_TEXT = '想听你的选择';
         if (timer) clearTimeout(timer);
       };
     }, []);
+
+    // 设置页选项（角色/小人立绘/大小/随机）改了，顺手镜像给 host 的 keys：
+    // 下次 DSH 启动（origin 变了 localStorage 会丢）或外部窗拉起时，按这份选项加载。
+    React.useEffect(function () {
+      if (typeof window === 'undefined' || !keysReady) return undefined;
+      var timer = 0;
+      function pushKeys() {
+        try { if (readExternalMode()) return; } catch (eExt) {}
+        var keys = {};
+        try {
+          for (var i = 0; i < window.localStorage.length; i += 1) {
+            var key = window.localStorage.key(i);
+            if (!key || key.indexOf('ameth.companion.') !== 0 || key === EXTERNAL_KEY || key === 'ameth.companion.panel.v1') continue;
+            var value = window.localStorage.getItem(key);
+            if (typeof value === 'string') keys[key] = value;
+          }
+        } catch (eKeys) {}
+        if (!Object.keys(keys).length) return;
+        try {
+          fetchJSON('/ameth-external/keys', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ keys: keys }),
+          }).catch(function () {});
+        } catch (eFetch) {}
+      }
+      function onCompanionState() {
+        if (timer) window.clearTimeout(timer);
+        timer = window.setTimeout(function () { timer = 0; pushKeys(); }, 300);
+      }
+      window.addEventListener('ameth-companion:state', onCompanionState);
+      return function () {
+        if (timer) window.clearTimeout(timer);
+        window.removeEventListener('ameth-companion:state', onCompanionState);
+      };
+    }, [keysReady]);
+
 
     // 外部窗口关闭/崩溃后，把它的状态搬回 DSH 页，再重新挂载看板。
     // 外部窗按「设置」写下的 settingsRequest 也靠这条轮询读，所以它不能再挂在

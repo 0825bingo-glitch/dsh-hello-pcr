@@ -43,7 +43,12 @@ function amethScene(opts) {
   var chibiContent = null;
   // 人物中心在幕布里的纵向位置（0=顶、1=底）。0.5 居中；让「脚贴幕布底」就传 1 - charH/(2*幕布高)
   var charAnchorY = 0.5;
-  var charAnchorX = 0.375; // 小人幕布左 1 格、人物 1 格、右 2 格：人物中心在画布 1.5/4 处
+  // 人物中心在画布里的横向比例。默认 0.375（旧的「4 倍宽、中心在 1.5 格」），
+  // 界面会按实际留白重设：多人单位的内容更宽，留白比例也跟着变。
+  var charAnchorX = 0.375;
+  // 立绘幕布上方留白（占人物高度的比例）。0 = 画布就是人物外包框（DSH 内的老行为）；
+  // 外部窗里窗口等于幕布，头顶要留出按钮/气泡的位置，这里才会大于 0。
+  var stillPadTop = 0;
   var EXPRESSIONS = ['normal', 'joy', 'anger', 'sad', 'shy', 'surprised'];
   var expression = 'normal';
   var blinkLeft = 0, nextBlink = 2.5, talking = false, mouthClock = 0;
@@ -865,6 +870,14 @@ function amethScene(opts) {
     return stillContent.h > 0 ? stillContent.w / stillContent.h : 0;
   }
 
+  // 小人实际内容的宽高比：多人单位的实测宽度比单人宽得多，
+  // 固定用素材比例会让幕布算窄，按钮/对话框只能压在人物身上。
+  function chibiAspect() {
+    if (!chibiContent || !(chibiContent.h > 0)) return 0;
+    var asp = chibiContent.w / chibiContent.h;
+    return asp > 0.2 && asp < 4 ? asp : 0;
+  }
+
   function stillView() {
     // 先把画布缓冲区对齐到 CSS 尺寸×dpr：不然首帧按旧缓冲区取景，人物会偏大，调一次大小才对
     var dprS = Math.min((typeof window !== 'undefined' && window.devicePixelRatio) || 1, 2);
@@ -918,12 +931,23 @@ function amethScene(opts) {
     }
     // 还原到「整张进框」：宽高都装得下，居中；不做像素测量、不读目标高
     // 高度说了算：人物高度刚好填满画布；画布宽度由 app 按同一比例算，保证不裁
-    var sUnit = h / Math.max(1, c.h);
-    var vw = w / sUnit;
-    var vh = h / sUnit;
-    var cx = c.cx;
-    var cy = c.cy;
-    view = { left: cx - vw / 2, bottom: cy - vh / 2, w: vw, h: vh };
+    var sUnit, vw, vh, cx, cy;
+    cx = c.cx;
+    cy = c.cy;
+    if (stillPadTop > 0 && charTargetH > 0) {
+      // 外部窗：画布比人物大一圈，四周要留出浮层的位置。
+      // 人物按 charTargetH 定尺，再按锚点摆进画布，多出来的就是留白。
+      var dprShow = w / (cssW || w);
+      sUnit = (charTargetH * dprShow) / Math.max(1, c.h);
+      vw = w / sUnit;
+      vh = h / sUnit;
+      view = { left: cx - vw * charAnchorX, bottom: cy - vh * (1 - charAnchorY), w: vw, h: vh };
+    } else {
+      sUnit = h / Math.max(1, c.h);
+      vw = w / sUnit;
+      vh = h / sUnit;
+      view = { left: cx - vw / 2, bottom: cy - vh / 2, w: vw, h: vh };
+    }
     applyView();
     updatePose(0);
     paint();
@@ -1565,6 +1589,7 @@ function amethScene(opts) {
   return {
     fitInfo: function () { return fitInfo; },
     contentAspect: contentAspect,
+    chibiAspect: chibiAspect,
     setCharHeight: setCharHeight,
     setShotHook: setShotHook,
     setChipHook: setChipHook,
@@ -1581,6 +1606,9 @@ function amethScene(opts) {
     // 立绘整张的宽高比，画布按它定高，免得上下留一大片空白
     stillAspect: function () { return stillBase && stillBase.h ? (stillBase.w / stillBase.h) : 0; },
     refitView: function () {
+      // 立绘取景只认 stillView（画布高=人物高）；不能走小人的 fitView/refit，
+      // 那条路按 2.108 倍留白定尺，会把人物缩到一半 —— 就是「立绘突然变小」的来源。
+      if (mode === 'still') { stillView(); return true; }
       if (!skeleton || !bounds || !bounds.size) return false;
       fitView();
       return refit();
@@ -1589,6 +1617,8 @@ function amethScene(opts) {
     loading: function () { return !!loadingPromise; },
     canvas: function () { return canvas; },
     setCharAnchor: function (a) { charAnchorY = Math.max(0, Math.min(1, Number(a) || 0.5)); },
+    setCharAnchorX: function (a) { charAnchorX = Math.max(0, Math.min(1, Number(a) || 0.375)); },
+    setStillPad: function (t) { stillPadTop = Math.max(0, Number(t) || 0); },
     setAnimation: setAnimation,
     playSequence: playSequence,
     setUnit: setUnit,

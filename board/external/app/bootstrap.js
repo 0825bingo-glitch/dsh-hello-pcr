@@ -153,7 +153,7 @@
       try {
         var el = document.elementFromPoint(x, y)
         if (!el) return false
-        if (el.closest && el.closest('[data-ameth-hit],[data-ameth-mode-rail],[data-ameth-picker],[data-ameth-ledger],[data-ameth-action],[data-ameth-balance],[data-ameth-bubble],[data-ameth-approval],button')) return true
+        if (el.closest && el.closest('[data-ameth-hit],[data-ameth-mode-rail],[data-ameth-external-col],[data-ameth-picker],[data-ameth-ledger],[data-ameth-action],[data-ameth-balance],[data-ameth-bubble],[data-ameth-approval],button')) return true
         return false
       } catch (e) { return false }
     }

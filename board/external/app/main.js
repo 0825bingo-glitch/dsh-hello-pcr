@@ -54,6 +54,8 @@ let probeAt = 0
 let hitTimer = null
 // 页面会上报人物非透明区域在舞台里的比例；窗口夹取按它算，保证人物完整可见。
 let contentBox = null
+// 立绘模式：窗口在拖动/换档时始终贴工作区下沿。
+let contentLockedBottom = false
 const DIAG = process.env.PCR_EXTERNAL_DIAG === '1'
 
 function log(line) {
@@ -139,8 +141,8 @@ function clampBounds(b, width, height, pointer) {
   const maxX = wa.x + wa.width - right
   const minY = wa.y - top
   const maxY = wa.y + wa.height - bottom
-  // 已经贴底时直接吸到下界，避免换档/松手后的整数取整留下 1px 台阶。
-  const atBottom = Math.abs((b.y + bottom) - (wa.y + wa.height)) <= 2
+  // 立绘模式永远贴底；其他形态只有已经贴底时才吸，避免松手后留下 1px 台阶。
+  const atBottom = contentLockedBottom || Math.abs((b.y + bottom) - (wa.y + wa.height)) <= 2
   const y = atBottom ? maxY : Math.max(minY, Math.min(maxY, b.y))
   return {
     x: Math.round(Math.max(minX, Math.min(maxX, b.x))),
@@ -151,13 +153,16 @@ function clampBounds(b, width, height, pointer) {
 }
 
 // 与 board/src/app.js 的几何保持一致：100% = 240 物理像素高的小人。
+// 幕布宽度 = 人物宽度 + 左右留白（留白按人物高度算，与 app 的 CHIBI_PAD_* 同口径）。
+// 这里只决定窗口第一次出现的大小，页面挂载后会按实测内容宽高比再校准一次。
+const STAGE_PAD = 0.86 + 1.71
 function stageSize(scale, display) {
   const target = display || screen.getPrimaryDisplay()
   const dpr = target.scaleFactor || 1
   const charH = Math.round((240 / dpr) * scale)
   const charW = Math.round(charH * (168 / 196))
   return {
-    width: Math.max(240, Math.round(charW * 4)),
+    width: Math.max(240, Math.round(charW + charH * STAGE_PAD)),
     height: Math.max(160, Math.round(charH * 2)),
   }
 }
@@ -503,7 +508,8 @@ ipcMain.on('external:content-box', (event, box) => {
   let footBottom = Number(box.footBottom)
   if (!Number.isFinite(footBottom) || footBottom < top || footBottom > bottom) footBottom = bottom
   contentBox = { left, top, right, bottom, footBottom }
-  if (DIAG) log('content-box ' + JSON.stringify(contentBox))
+  contentLockedBottom = box.mode === 'still'
+  if (DIAG) log('content-box ' + JSON.stringify(contentBox) + ' lock=' + contentLockedBottom)
   probeKey = ''
   snapBottom()
 })
