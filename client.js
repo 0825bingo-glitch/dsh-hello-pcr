@@ -5942,7 +5942,7 @@ window.__ModuleLoader__.load({
                 disabled: !boardEnabled || boardExternalBusy,
                 onChange: (e) => toggleBoardExternal(e.target.checked),
               }),
-              h('span', { style: S.label }, T('外部模式（测试版）', 'External mode (beta)')),
+              h('span', { style: S.label }, T('外部模式（测试版，使用前先下载）', 'External mode (beta, download first)')),
             ),
           ),
           h(
@@ -6063,7 +6063,7 @@ window.__ModuleLoader__.load({
                     'div',
                     { style: { ...S.themeNote, marginTop: -4 }, 'data-ameth-board-still-note': '1' },
                     T(
-                      '建议先下载完整立绘包，以避免每次加载新立绘都要单独下载',
+                      '选择立绘时建议先下载完整立绘包，以避免每次加载新立绘都要单独下载',
                       'Download the complete still pack first so each new still does not have to be fetched separately.',
                     ),
                   ),
