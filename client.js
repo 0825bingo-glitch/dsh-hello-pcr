@@ -5852,7 +5852,7 @@ window.__ModuleLoader__.load({
                   h(
                     'span',
                     { style: { fontSize: 12, color: 'var(--dsw-alias-label-secondary)', lineHeight: '18px' } },
-                    T('仅支持 .png .jpg .jpeg .webp .gif', 'Only .png .jpg .jpeg .webp .gif are supported'),
+                    T('自行放置图片，仅支持 .png .jpg .jpeg .webp .gif', 'Place the images yourself; only .png .jpg .jpeg .webp .gif are supported'),
                   ),
                 ),
                 themeDraft.background === 'all'
@@ -6597,16 +6597,9 @@ window.__ModuleLoader__.load({
                   disabled: !status || busy === 'save',
                   onChange: () => void save({ workVoice: !workVoice }),
                 }),
-                h('span', null, T('工作内容可用角色口吻描述', 'Work replies may be written in character voice')),
+                h('span', null, T('工作内容可用角色口吻描述（但为了保证准确性不会有明显效果）', 'Work replies may be written in character voice (no obvious effect, to keep accuracy)')),
               ),
               h('span', { style: S.badge(workVoice) }, workVoice ? T('已开启', 'On') : T('已关闭', 'Off')),
-            ),
-            h(
-              'span',
-              { style: S.themeNote },
-              workVoice
-                ? T('已开启：技术、代码、排查也可以用角色口吻来讲，但结论、步骤、代码、命令、路径、数字必须保持原样。', 'On: technical, code and troubleshooting replies may also be written in character voice, but conclusions, steps, code, commands, paths and numbers must stay intact.')
-                : T('关闭时技术、代码、排查以完整准确的结论和步骤为准，角色口吻不影响内容。', 'Off: technical replies keep complete and accurate conclusions and steps; the character voice must not affect the content.'),
             ),
           ),
           h(
@@ -29397,6 +29390,7 @@ var QUESTION_WAIT_TEXT = '想听你的选择';
       return amethPlugin(React, spine, boardPaletteFor)
     }
     /* PCR_BOARD_END */
+
 
 
     const BOARD_SLOT = 'shell.overlay'
