@@ -97,6 +97,7 @@ const THEME_DEFAULTS = {
   workBubble: true,
   userAvatar: true,
   assistantAvatar: true,
+  userAvatarImage: '',
   headerPanel: true,
   dockPlate: true,
   overlay: 15,
@@ -243,6 +244,15 @@ function themeNumber(value, min, max, fallback) {
   return Math.min(max, Math.max(min, Math.round(n * 10) / 10))
 }
 
+/** 自定义用户头像：只收裁剪后的小图 data URL，空串表示用默认头像 */
+const USER_AVATAR_IMAGE_RX = /^data:image\/(?:png|webp|jpeg);base64,[A-Za-z0-9+/]+={0,2}$/
+const MAX_USER_AVATAR_IMAGE = 400000
+export function normalizeUserAvatarImage(value) {
+  if (typeof value !== 'string' || !value) return ''
+  if (value.length > MAX_USER_AVATAR_IMAGE) return ''
+  return USER_AVATAR_IMAGE_RX.test(value) ? value : ''
+}
+
 /** 图鉴背景：none 或卡面 id（多为六位 unit id，也含 minerva 这类特殊卡）；旧渐变名先迁移到对应角色的基础图 */
 const THEME_BACKGROUND_ID = /^[A-Za-z0-9_-]{3,32}$/
 // 未分给任何角色的 NPC 卡面（密涅瓦 / 幸雨澄花）不作为背景（m118047）
@@ -303,6 +313,8 @@ export function normalizeTheme(raw) {
   if (typeof raw.assistantBubble === 'boolean') out.assistantBubble = raw.assistantBubble
   if (typeof raw.workBubble === 'boolean') out.workBubble = raw.workBubble
   if (typeof raw.userAvatar === 'boolean') out.userAvatar = raw.userAvatar
+  if (typeof raw.assistantAvatar === 'boolean') out.assistantAvatar = raw.assistantAvatar
+  out.userAvatarImage = normalizeUserAvatarImage(raw.userAvatarImage)
   out.overlay = themeNumber(raw.overlay, 0, 100, out.overlay)
   out.blur = themeNumber(raw.blur, 0, 24, out.blur)
   out.surfaceOpacity = themeNumber(raw.surfaceOpacity, 30, 100, out.surfaceOpacity)
@@ -342,6 +354,14 @@ export function mergeTheme(current, patch) {
   if (typeof patch.assistantBubble === 'boolean') out.assistantBubble = patch.assistantBubble
   if (typeof patch.workBubble === 'boolean') out.workBubble = patch.workBubble
   if (typeof patch.userAvatar === 'boolean') out.userAvatar = patch.userAvatar
+  if (typeof patch.assistantAvatar === 'boolean') out.assistantAvatar = patch.assistantAvatar
+  if (patch.userAvatarImage !== undefined) {
+    if (patch.userAvatarImage === '') out.userAvatarImage = ''
+    else {
+      const image = normalizeUserAvatarImage(patch.userAvatarImage)
+      if (image) out.userAvatarImage = image
+    }
+  }
   if (patch.overlay !== undefined) out.overlay = themeNumber(patch.overlay, 0, 100, out.overlay)
   if (patch.blur !== undefined) out.blur = themeNumber(patch.blur, 0, 24, out.blur)
   if (patch.surfaceOpacity !== undefined) out.surfaceOpacity = themeNumber(patch.surfaceOpacity, 30, 100, out.surfaceOpacity)

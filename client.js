@@ -1024,6 +1024,7 @@ window.__ModuleLoader__.load({
       workBubble: true,
       userAvatar: true,
       assistantAvatar: true,
+      userAvatarImage: '',
       headerPanel: true,
       dockPlate: true,
       overlay: 15,
@@ -1622,6 +1623,14 @@ window.__ModuleLoader__.load({
       return Math.min(max, Math.max(min, Math.round(n * 10) / 10))
     }
 
+    const USER_AVATAR_IMAGE_RX = /^data:image\/(?:png|webp|jpeg);base64,[A-Za-z0-9+/]+={0,2}$/
+    const MAX_USER_AVATAR_IMAGE = 400000
+    function normalizeUserAvatarImageClient(value) {
+      if (typeof value !== 'string' || !value) return ''
+      if (value.length > MAX_USER_AVATAR_IMAGE) return ''
+      return USER_AVATAR_IMAGE_RX.test(value) ? value : ''
+    }
+
     function normalizeThemeClient(raw) {
       const out = { ...THEME_DEFAULTS }
       if (!raw || typeof raw !== 'object') return out
@@ -1652,6 +1661,7 @@ window.__ModuleLoader__.load({
       if (typeof raw.workBubble === 'boolean') out.workBubble = raw.workBubble
       if (typeof raw.userAvatar === 'boolean') out.userAvatar = raw.userAvatar
       if (typeof raw.assistantAvatar === 'boolean') out.assistantAvatar = raw.assistantAvatar
+      if (typeof raw.userAvatarImage === 'string') out.userAvatarImage = normalizeUserAvatarImageClient(raw.userAvatarImage)
       out.overlay = themeNumber(raw.overlay, 0, 100, out.overlay)
       out.blur = themeNumber(raw.blur, 0, 24, out.blur)
       out.surfaceOpacity = themeNumber(raw.surfaceOpacity, 30, 100, out.surfaceOpacity)
@@ -2004,6 +2014,18 @@ window.__ModuleLoader__.load({
       ':root[data-pcr-theme] [data-rightbar-col] {',
       '  background: rgb(var(--pcr-base-rgb) / 0.75);',
       '}',
+      // 会话窗右上角的会话面板（aside[data-session-panel]）是浮在画上的读面板，
+      // 和「更多操作」菜单一样用弹出层的毛玻璃：弹层不透明度 + 14px 背景模糊。
+      ':root[data-pcr-theme] [data-session-panel] {',
+      '  background: rgb(var(--pcr-elevated-rgb) / var(--pcr-popup-alpha, 0.94)) !important;',
+      '  --dsw-alias-bg-layer-1: rgb(var(--pcr-elevated-rgb) / var(--pcr-popup-alpha, 0.94));',
+      '  --dsw-alias-bg-layer-2: rgb(var(--pcr-elevated-rgb) / var(--pcr-popup-alpha, 0.94));',
+      '  --dsw-alias-bg-layer-3: rgb(var(--pcr-elevated-rgb) / var(--pcr-popup-alpha, 0.94));',
+      '  --dsw-alias-bg-elevated: rgb(var(--pcr-elevated-rgb) / var(--pcr-popup-alpha, 0.94));',
+      '  --dsw-alias-fill-elevated: rgb(var(--pcr-elevated-rgb) / var(--pcr-popup-alpha, 0.94));',
+      '  --dsw-specific-menu: rgb(var(--pcr-elevated-rgb) / var(--pcr-popup-alpha, 0.94));',
+      '  backdrop-filter: blur(14px);',
+      '}',
       // The conversation column's own header - the session title row plus the
       // view tab strip - is host chrome (ui-conversation's ConversationRoot
       // .header) and used to sit straight on the artwork. Give that band the
@@ -2055,6 +2077,9 @@ window.__ModuleLoader__.load({
       '  background-size: cover;',
       '  background-position: center;',
       '  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--dsw-alias-border-l2) 70%, transparent);',
+      '}',
+      ':root[data-pcr-theme]:not([data-pcr-tx-nouseravatar])[data-pcr-custom-useravatar] [data-message-bubble]::before {',
+      '  background-image: var(--pcr-user-avatar);',
       '}',
       ':root[data-pcr-theme][data-pcr-tx-nouseravatar] [data-message-bubble] {',
       '  margin-right: 0;',
@@ -2225,6 +2250,10 @@ window.__ModuleLoader__.load({
       avatarUrlSession: '',
       // 偶遇客人当前那张脸。散场后回到会话自己的脸，但这轮已经说完的回复不动。
       encounterAvatar: '',
+      // 偶遇散场后先留着客人的脸，等下一轮用户消息出现再换回会话自己的脸：
+      // 最后一条回复可能在散场之后才挂上 DOM，提前换脸会让告别那句错戴主角的脸。
+      encounterEnded: false,
+      encounterUserBubble: null,
       // 偶遇查询的节流与在途标记：消息在流的时候 DOM 一直在变，不能每一帧都发请求。
       encounterAt: 0,
       encounterBusy: false,
@@ -2523,6 +2552,30 @@ window.__ModuleLoader__.load({
         return nodes.filter((node) => (lastUser.compareDocumentPosition(node) & following) !== 0)
       },
 
+      // 最近的用户消息气泡：用来判断是不是又开了一轮新对话。
+      latestUserBubble() {
+        if (typeof document === 'undefined') return null
+        const bubbles = document.querySelectorAll('[data-message-bubble]')
+        return bubbles.length ? bubbles[bubbles.length - 1] : null
+      },
+
+      // 散场时缓一缓换脸，等下一轮用户消息冒出来再换回会话自己的脸。
+      settleEndedEncounter() {
+        if (!this.encounterEnded || typeof document === 'undefined') return
+        const bubble = this.latestUserBubble()
+        if (bubble && bubble !== this.encounterUserBubble) {
+          this.encounterEnded = false
+          this.encounterUserBubble = bubble
+          const base = avatarUrlOf(this.sessionAvatarIcon)
+          if (base !== this.avatarUrl) {
+            this.refreshAvatarMemo()
+            this.avatarUrl = base
+            this.avatarUrlSession = this.sessionId
+            this.paint()
+          }
+        }
+      },
+
       // 把这一轮的回复换成指定脸；顺手写进记账，宿主重挂节点也不会掉。
       repaintLatestTurn(url) {
         if (!url) return
@@ -2550,7 +2603,14 @@ window.__ModuleLoader__.load({
         const url = character && icon ? avatarUrlOf(icon) : ''
         if (!url) {
           // 散场：这一轮已经说完的客人回复留着，之后的消息回到会话自己的脸。
+          // 但最后一条回复可能还没挂上 DOM，先留着客人的脸，等下一轮用户消息再换。
+          const guest = this.encounterAvatar
           this.encounterAvatar = ''
+          if (guest && this.avatarUrl === guest) {
+            this.encounterEnded = true
+            return
+          }
+          this.encounterEnded = false
           const base = avatarUrlOf(this.sessionAvatarIcon)
           if (base === this.avatarUrl) return
           this.avatarUrl = base
@@ -2559,6 +2619,8 @@ window.__ModuleLoader__.load({
           return
         }
         this.encounterAvatar = url
+        this.encounterEnded = false
+        this.encounterUserBubble = this.latestUserBubble()
         if (url !== this.avatarUrl) {
           // 换脸前把这一屏还挂着旧脸的消息记进桶，历史保持原样。
           this.refreshAvatarMemo()
@@ -2762,6 +2824,8 @@ window.__ModuleLoader__.load({
           root.removeAttribute('data-pcr-tx-noworkbubble')
           root.removeAttribute('data-pcr-tx-nouseravatar')
           root.removeAttribute('data-pcr-tx-noassistantavatar')
+          root.removeAttribute('data-pcr-custom-useravatar')
+          root.style.removeProperty('--pcr-user-avatar')
           root.style.removeProperty('--pcr-assistant-avatar')
           this.clearSurfaceVars()
           this.refreshWindowsChrome()
@@ -2790,6 +2854,11 @@ window.__ModuleLoader__.load({
         root.toggleAttribute('data-pcr-tx-nobubble', config.assistantBubble === false)
         root.toggleAttribute('data-pcr-tx-noworkbubble', config.workBubble === false)
         root.toggleAttribute('data-pcr-tx-nouseravatar', config.userAvatar === false)
+        // 自定义用户头像：裁剪后的 data URL 走 CSS 变量；空串回落到内置的头像。
+        const customUserAvatar = typeof config.userAvatarImage === 'string' && config.userAvatarImage.indexOf('data:image/') === 0 ? config.userAvatarImage : ''
+        root.toggleAttribute('data-pcr-custom-useravatar', !!customUserAvatar)
+        if (customUserAvatar) root.style.setProperty('--pcr-user-avatar', 'url("' + customUserAvatar + '")')
+        else root.style.removeProperty('--pcr-user-avatar')
         // No portrait to show means the left indent must go too, otherwise the
         // reply sits in a hole when the character has no artwork.
         root.toggleAttribute('data-pcr-tx-noassistantavatar', config.assistantAvatar === false || !this.avatarUrl)
@@ -2963,6 +3032,8 @@ window.__ModuleLoader__.load({
         this.avatarMemoReady = false
         this.avatarUrlSession = ''
         this.encounterAvatar = ''
+        this.encounterEnded = false
+        this.encounterUserBubble = null
         this.encounterAt = 0
         this.encounterBusy = false
         if (typeof document === 'undefined') return
@@ -3003,6 +3074,7 @@ window.__ModuleLoader__.load({
         // 只补头像不重绘，免得和 paint 打架。
         this.listObserver = new MutationObserver(() => {
           if (!this.config || !this.config.enabled) return
+          this.settleEndedEncounter()
           this.stampAvatars()
           // 消息在动的时候顺带问一下偶遇：空闲时 DOM 不动，也就不会发请求。
           void this.syncEncounter()
@@ -5270,6 +5342,135 @@ window.__ModuleLoader__.load({
         [themeDraft, activeCharacter],
       )
 
+
+      // 自定义用户头像：选图后在本地面板里拖拽/缩放裁剪成 256×256 圆形头像。
+      const avatarFileRef = React.useRef(null)
+      const avatarCanvasRef = React.useRef(null)
+      const avatarCropImgRef = React.useRef(null)
+      const avatarDragRef = React.useRef(null)
+      const [avatarCrop, setAvatarCrop] = React.useState(null)
+      const [avatarCropError, setAvatarCropError] = React.useState('')
+
+      const avatarCropMax = (img, zoom) => {
+        const base = Math.max(256 / img.naturalWidth, 256 / img.naturalHeight)
+        const scale = base * zoom
+        return {
+          dw: img.naturalWidth * scale,
+          dh: img.naturalHeight * scale,
+          maxX: Math.max(0, (img.naturalWidth * scale - 256) / 2),
+          maxY: Math.max(0, (img.naturalHeight * scale - 256) / 2),
+        }
+      }
+
+      const drawAvatarCrop = () => {
+        const cv = avatarCanvasRef.current
+        const img = avatarCropImgRef.current
+        if (!cv || !img) return
+        const ctx = cv.getContext('2d')
+        if (!ctx) return
+        ctx.clearRect(0, 0, 256, 256)
+        const box = avatarCropMax(img, avatarCrop ? avatarCrop.zoom : 1)
+        const ox = avatarCrop ? Math.max(-box.maxX, Math.min(box.maxX, avatarCrop.x)) : 0
+        const oy = avatarCrop ? Math.max(-box.maxY, Math.min(box.maxY, avatarCrop.y)) : 0
+        ctx.drawImage(img, (256 - box.dw) / 2 + ox, (256 - box.dh) / 2 + oy, box.dw, box.dh)
+      }
+
+      React.useEffect(() => {
+        if (avatarCrop) drawAvatarCrop()
+      }, [avatarCrop])
+
+      const onAvatarFilePicked = (event) => {
+        const input = event.currentTarget
+        const file = input.files && input.files[0]
+        input.value = ''
+        if (!file) return
+        setError(null)
+        setAvatarCropError('')
+        if (!/^image\//.test(file.type || '')) {
+          setError(T('请选择图片文件', 'Please choose an image file'))
+          return
+        }
+        if (file.size > 20 * 1024 * 1024) {
+          setError(T('图片太大了（最多 20 MB）', 'Image is too large (max 20 MB)'))
+          return
+        }
+        const reader = new FileReader()
+        reader.onload = () => {
+          const src = typeof reader.result === 'string' ? reader.result : ''
+          if (!src) {
+            setError(T('读取图片失败', 'Failed to read image'))
+            return
+          }
+          const img = new Image()
+          img.onload = () => {
+            avatarCropImgRef.current = img
+            avatarDragRef.current = null
+            setAvatarCrop({ src, zoom: 1, x: 0, y: 0 })
+          }
+          img.onerror = () => setError(T('无法加载这张图片', 'Unable to load this image'))
+          img.src = src
+        }
+        reader.onerror = () => setError(T('读取图片失败', 'Failed to read image'))
+        reader.readAsDataURL(file)
+      }
+
+      const onAvatarPointerDown = (event) => {
+        if (!avatarCrop) return
+        try { event.currentTarget.setPointerCapture(event.pointerId) } catch (err) { /* 忽略 */ }
+        avatarDragRef.current = { id: event.pointerId, sx: event.clientX, sy: event.clientY, x: avatarCrop.x, y: avatarCrop.y }
+      }
+
+      const onAvatarPointerMove = (event) => {
+        const drag = avatarDragRef.current
+        const img = avatarCropImgRef.current
+        if (!drag || drag.id !== event.pointerId || !avatarCrop || !img) return
+        const box = avatarCropMax(img, avatarCrop.zoom)
+        const nx = Math.max(-box.maxX, Math.min(box.maxX, drag.x + (event.clientX - drag.sx)))
+        const ny = Math.max(-box.maxY, Math.min(box.maxY, drag.y + (event.clientY - drag.sy)))
+        setAvatarCrop((prev) => (prev ? { ...prev, x: nx, y: ny } : prev))
+      }
+
+      const endAvatarDrag = () => { avatarDragRef.current = null }
+
+      const onAvatarZoom = (event) => {
+        const zoom = Number(event.target.value)
+        const img = avatarCropImgRef.current
+        if (!Number.isFinite(zoom) || !img) return
+        setAvatarCrop((prev) => {
+          if (!prev) return prev
+          const box = avatarCropMax(img, zoom)
+          return {
+            ...prev,
+            zoom,
+            x: Math.max(-box.maxX, Math.min(box.maxX, prev.x)),
+            y: Math.max(-box.maxY, Math.min(box.maxY, prev.y)),
+          }
+        })
+      }
+
+      const closeAvatarCrop = () => {
+        setAvatarCrop(null)
+        setAvatarCropError('')
+        avatarCropImgRef.current = null
+        avatarDragRef.current = null
+      }
+
+      const confirmAvatarCrop = () => {
+        const cv = avatarCanvasRef.current
+        if (!cv || !avatarCrop) return
+        let data = ''
+        try { data = cv.toDataURL('image/webp', 0.92) } catch (err) { data = '' }
+        if (!data || data.indexOf('data:image/') !== 0) {
+          try { data = cv.toDataURL('image/png') } catch (err) { data = '' }
+        }
+        if (!data || data.length > MAX_USER_AVATAR_IMAGE) {
+          setAvatarCropError(T('裁剪结果太大，请换一张小一点的图片', 'The cropped image is too large; try a smaller image'))
+          return
+        }
+        updateTheme({ userAvatarImage: data })
+        closeAvatarCrop()
+      }
+
       // 打开插件 bg 目录：让用户直接往里拖图片
       const openBgFolder = React.useCallback(async () => {
         if (busy === 'bg') return
@@ -5777,36 +5978,6 @@ window.__ModuleLoader__.load({
                 'label',
                 {
                   style: { ...S.row, gap: 6, cursor: 'pointer' },
-                  'data-ameth-text-toggle': 'userAvatar',
-                },
-                h('input', {
-                  type: 'checkbox',
-                  style: S.check,
-                  checked: themeDraft.userAvatar !== false,
-                  disabled: busy === 'save',
-                  onChange: () => updateTheme({ userAvatar: themeDraft.userAvatar === false }),
-                }),
-                h('span', null, T('用户头像', 'User avatar')),
-              ),
-              h(
-                'label',
-                {
-                  style: { ...S.row, gap: 6, cursor: 'pointer' },
-                  'data-ameth-text-toggle': 'assistantAvatar',
-                },
-                h('input', {
-                  type: 'checkbox',
-                  style: S.check,
-                  checked: themeDraft.assistantAvatar !== false,
-                  disabled: busy === 'save',
-                  onChange: () => updateTheme({ assistantAvatar: themeDraft.assistantAvatar === false }),
-                }),
-                h('span', null, T('助手头像', 'Assistant avatar')),
-              ),
-              h(
-                'label',
-                {
-                  style: { ...S.row, gap: 6, cursor: 'pointer' },
                   'data-ameth-text-toggle': 'headerPanel',
                 },
                 h('input', {
@@ -5832,6 +6003,78 @@ window.__ModuleLoader__.load({
                   onChange: () => updateTheme({ dockPlate: themeDraft.dockPlate === false }),
                 }),
                 h('span', null, T('会话窗底栏半透明底板', 'Session footer plate')),
+              ),
+            ),
+            h(
+              'div',
+              { style: { ...S.row, gap: 14, flexWrap: 'wrap', marginTop: 8 }, 'data-ameth-avatar-row': '1' },
+              h(
+                'label',
+                {
+                  style: { ...S.row, gap: 6, cursor: 'pointer' },
+                  'data-ameth-text-toggle': 'assistantAvatar',
+                },
+                h('input', {
+                  type: 'checkbox',
+                  style: S.check,
+                  checked: themeDraft.assistantAvatar !== false,
+                  disabled: busy === 'save',
+                  onChange: () => updateTheme({ assistantAvatar: themeDraft.assistantAvatar === false }),
+                }),
+                h('span', null, T('助手头像', 'Assistant avatar')),
+              ),
+              h(
+                'div',
+                { style: { ...S.row, gap: 8 }, 'data-ameth-user-avatar-row': '1' },
+                h(
+                  'label',
+                  {
+                    style: { ...S.row, gap: 6, cursor: 'pointer' },
+                    'data-ameth-text-toggle': 'userAvatar',
+                  },
+                  h('input', {
+                    type: 'checkbox',
+                    style: S.check,
+                    checked: themeDraft.userAvatar !== false,
+                    disabled: busy === 'save',
+                    onChange: () => updateTheme({ userAvatar: themeDraft.userAvatar === false }),
+                  }),
+                  h('span', null, T('用户头像', 'User avatar')),
+                ),
+                themeDraft.userAvatar !== false
+                  ? h(
+                      'button',
+                      {
+                        type: 'button',
+                        style: S.btn,
+                        disabled: busy === 'save',
+                        'data-ameth-user-avatar-pick': '1',
+                        onClick: () => { if (avatarFileRef.current) avatarFileRef.current.click() },
+                      },
+                      T(themeDraft.userAvatarImage ? '更换头像' : '选择图片裁剪头像', 'Choose and crop avatar'),
+                    )
+                  : null,
+                themeDraft.userAvatar !== false && themeDraft.userAvatarImage
+                  ? h(
+                      'button',
+                      {
+                        type: 'button',
+                        style: S.btn,
+                        disabled: busy === 'save',
+                        'data-ameth-user-avatar-reset': '1',
+                        onClick: () => updateTheme({ userAvatarImage: '' }),
+                      },
+                      T('恢复默认头像', 'Restore default avatar'),
+                    )
+                  : null,
+                h('input', {
+                  ref: avatarFileRef,
+                  type: 'file',
+                  accept: 'image/png,image/jpeg,image/webp,image/gif',
+                  'data-ameth-user-avatar-input': '1',
+                  style: { display: 'none' },
+                  onChange: onAvatarFilePicked,
+                }),
               ),
             ),
           ),
@@ -6884,6 +7127,75 @@ window.__ModuleLoader__.load({
         themeSection,
         boardSection,
         miscSection,
+        avatarCrop
+          ? h(
+              'div',
+              {
+                style: {
+                  position: 'fixed',
+                  inset: 0,
+                  zIndex: 1000,
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  background: 'rgba(0, 0, 0, 0.55)',
+                },
+                'data-ameth-avatar-crop-modal': '1',
+              },
+              h(
+                'div',
+                {
+                  style: {
+                    ...S.card,
+                    width: 340,
+                    maxWidth: 'calc(100vw - 32px)',
+                    gap: 12,
+                    background: 'var(--dsw-alias-bg-layer-2)',
+                  },
+                },
+                h('span', { style: S.label }, T('裁剪用户头像', 'Crop user avatar')),
+                h('canvas', {
+                  ref: avatarCanvasRef,
+                  width: 256,
+                  height: 256,
+                  'data-ameth-avatar-crop-canvas': '1',
+                  style: {
+                    width: 256,
+                    height: 256,
+                    maxWidth: '100%',
+                    alignSelf: 'center',
+                    borderRadius: '50%',
+                    cursor: 'grab',
+                    touchAction: 'none',
+                    background: 'var(--dsw-alias-fill-subtle)',
+                  },
+                  onPointerDown: onAvatarPointerDown,
+                  onPointerMove: onAvatarPointerMove,
+                  onPointerUp: endAvatarDrag,
+                  onPointerCancel: endAvatarDrag,
+                }),
+                h('input', {
+                  type: 'range',
+                  min: 1,
+                  max: 3,
+                  step: 0.01,
+                  value: avatarCrop.zoom,
+                  'data-ameth-avatar-crop-zoom': '1',
+                  onChange: onAvatarZoom,
+                }),
+                avatarCropError
+                  ? h('span', { style: { color: 'var(--dsw-alias-state-error-primary)', fontSize: 12 } }, avatarCropError)
+                  : null,
+                h('span', { style: S.stat }, T('拖动图片调整位置，滑杆缩放，最终显示为圆形。', 'Drag to reposition, use the slider to zoom; shown as a circle.')),
+                h(
+                  'div',
+                  { style: { ...S.row, justifyContent: 'flex-end' } },
+                  h('button', { type: 'button', style: S.btn, onClick: closeAvatarCrop }, T('取消', 'Cancel')),
+                  h('button', { type: 'button', style: S.btnPrimary, 'data-ameth-avatar-crop-apply': '1', onClick: confirmAvatarCrop }, T('确定', 'Apply')),
+                ),
+              ),
+            )
+          : null,
       )
     }
 
