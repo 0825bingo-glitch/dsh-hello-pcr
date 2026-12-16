@@ -745,11 +745,19 @@ export function createExternalHost(opts) {
     killHelper()
   }
 
+  // 删除外部模式包之前要把正在用的 helper 停掉，否则 exe 被占用删不掉。
+  function stopHelper() {
+    const proc = child
+    killHelper()
+    return waitForExit(proc)
+  }
+
   return {
     handle,
     start: startHelper,
     restore,
     dispose,
+    stop: stopHelper,
     status,
     readState,
     // 测试/诊断用

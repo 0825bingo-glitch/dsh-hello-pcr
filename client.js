@@ -3899,6 +3899,7 @@ window.__ModuleLoader__.load({
       const [ledgerWb, setLedgerWb] = React.useState(false)
       const [resourceState, setResourceState] = React.useState(null)
       const [resourceError, setResourceError] = React.useState('')
+      const [resourceBusy, setResourceBusy] = React.useState('')
       React.useEffect(() => {
         let alive = true
         const load = () => {
@@ -3915,6 +3916,7 @@ window.__ModuleLoader__.load({
       }, [])
       const installResource = (kind) => {
         setResourceError('')
+        setResourceBusy(kind)
         callJson(API + '/resource-install', {
           method: 'POST',
           headers: { 'content-type': 'application/json' },
@@ -3922,11 +3924,26 @@ window.__ModuleLoader__.load({
         })
           .then((next) => setResourceState(next))
           .catch((err) => setResourceError(String((err && err.message) || err)))
+          .finally(() => setResourceBusy(''))
+      }
+      const removeResource = (kind) => {
+        setResourceError('')
+        setResourceBusy(kind)
+        callJson(API + '/resource-remove', {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ kind }),
+        })
+          .then((next) => setResourceState(next))
+          .catch((err) => setResourceError(String((err && err.message) || err)))
+          .finally(() => setResourceBusy(''))
       }
       const resourceRow = (kind, title, hint) => {
         const info = resourceState ? resourceState[kind] : null
         const phase = info ? info.phase : 'idle'
         const busy = phase === 'downloading' || phase === 'extracting'
+        const working = busy || resourceBusy === kind
+        const installed = !!(info && info.installed)
         const mb = (n) => (Number(n || 0) / 1048576).toFixed(1)
         let statusText = ''
         if (phase === 'downloading') {
@@ -3953,11 +3970,11 @@ window.__ModuleLoader__.load({
             {
               type: 'button',
               style: S.tab(false),
-              disabled: busy,
-              onClick: () => installResource(kind),
+              disabled: working,
+              onClick: () => (installed ? removeResource(kind) : installResource(kind)),
               'data-ameth-resource-install': kind,
             },
-            busy ? T('处理中…', 'Working…') : info && info.installed ? T('重新安装', 'Reinstall') : T('下载并安装', 'Install'),
+            working ? T('处理中…', 'Working…') : installed ? T('删除', 'Delete') : T('下载并安装', 'Install'),
           ),
           hint ? h('span', { style: S.themeNote }, hint) : null,
         )
@@ -6276,7 +6293,7 @@ window.__ModuleLoader__.load({
             'div',
             { style: { display: 'flex', flexDirection: 'column', gap: 8 }, 'data-ameth-resource-card': '1' },
             resourceRow('still', T('完整立绘包（557 MB）', 'Complete still pack (557 MB)')),
-            resourceRow('external', T('外部模式包（下载 155 MB / 安装后 367 MB ）', 'External runtime pack (155 MB download / 367 MB installed)')),
+            resourceRow('external', T('外部模式包（下载 155 MB / 解压后 367 MB ）', 'External runtime pack (155 MB download / 367 MB extracted)')),
             resourceError ? h('div', { style: { color: 'var(--dsw-alias-state-error-primary)', whiteSpace: 'pre-wrap' } }, resourceError) : null,
           ),
         ),

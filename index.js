@@ -541,6 +541,8 @@ const RESOURCE_KINDS = {
   external: { zip: 'EXTERNAL.zip', dest: path.join(STATE_DIR, 'electron') },
 }
 const resourceTasks = new Map()
+// 删除外部模式包前要拿到正在用的宿主实例把它停掉。
+let activeExternalHost = null
 
 function installedStillCount() {
   try {
@@ -668,6 +670,25 @@ function startResourceInstall(kind) {
   if (cur && (cur.phase === 'downloading' || cur.phase === 'extracting')) return false
   runResourceInstall(kind)
   return true
+}
+
+async function removeInstalledResource(kind) {
+  const info = RESOURCE_KINDS[kind]
+  if (!info) return { ok: false, error: 'unknown resource kind' }
+  const cur = resourceTasks.get(kind)
+  if (cur && (cur.phase === 'downloading' || cur.phase === 'extracting')) {
+    return { ok: false, error: '正在处理中，稍后再试' }
+  }
+  if (kind === 'external' && activeExternalHost && typeof activeExternalHost.stop === 'function') {
+    try { await activeExternalHost.stop() } catch { /* 没在跑就算了 */ }
+  }
+  try {
+    await diskFsp.rm(info.dest, { recursive: true, force: true })
+  } catch {
+    await fsp.rm(info.dest, { recursive: true, force: true })
+  }
+  resourceTasks.delete(kind)
+  return { ok: true }
 }
 
 // serveBoardAsset 用：立绘优先读用户下载的 STATE_DIR/stills
@@ -826,6 +847,7 @@ function startBoardAssetLoopback(metrics, getHostOrigin) {
   } catch (err) {
     console.warn('[pcr-character] 外部模式控制器起不来:', err && err.message)
   }
+  if (externalHost) activeExternalHost = externalHost
   // 外部窗（127.0.0.1:514xx）只认得这条回环，/plugins/* 在回环上没人接。
   // WorkBuddy 的余额与计价都挂在宿主 /plugins/dsh-connect-workbuddy/* 上，
   // 这里按原样转发过去，外部模式才能读到 WB 数据。
@@ -3642,6 +3664,37 @@ export function apply(ctx, config) {
                   return
                 }
                 startResourceInstall(kind)
+                sendJson(res, 200, resourceStatusPayload())
+              } catch (err) {
+                sendJson(res, 500, { error: String((err && err.message) || err) })
+              }
+            },
+          }),
+        )
+
+        disposers.push(
+          web.register({
+            kind: 'exact',
+            path: ROUTE_PREFIX + '/resource-remove',
+            handler: async (req, res) => {
+              try {
+                await ready
+                if (req.method !== 'POST') {
+                  res.statusCode = 405
+                  res.end('method not allowed')
+                  return
+                }
+                const body = await readBody(req)
+                const kind = body && typeof body.kind === 'string' ? body.kind : ''
+                if (!Object.prototype.hasOwnProperty.call(RESOURCE_KINDS, kind)) {
+                  sendJson(res, 400, { error: 'unknown resource kind' })
+                  return
+                }
+                const result = await removeInstalledResource(kind)
+                if (!result.ok) {
+                  sendJson(res, 409, { error: result.error })
+                  return
+                }
                 sendJson(res, 200, resourceStatusPayload())
               } catch (err) {
                 sendJson(res, 500, { error: String((err && err.message) || err) })
