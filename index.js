@@ -351,7 +351,7 @@ export function normalizeTheme(raw) {
   out.userAvatarImage = normalizeUserAvatarImage(raw.userAvatarImage)
   out.overlay = themeNumber(raw.overlay, 0, 100, out.overlay)
   out.blur = themeNumber(raw.blur, 0, 24, out.blur)
-  out.surfaceOpacity = themeNumber(raw.surfaceOpacity, 30, 100, out.surfaceOpacity)
+  out.surfaceOpacity = themeNumber(raw.surfaceOpacity, 0, 100, out.surfaceOpacity)
   return out
 }
 
@@ -410,7 +410,7 @@ export function mergeTheme(current, patch) {
   }
   if (patch.overlay !== undefined) out.overlay = themeNumber(patch.overlay, 0, 100, out.overlay)
   if (patch.blur !== undefined) out.blur = themeNumber(patch.blur, 0, 24, out.blur)
-  if (patch.surfaceOpacity !== undefined) out.surfaceOpacity = themeNumber(patch.surfaceOpacity, 30, 100, out.surfaceOpacity)
+  if (patch.surfaceOpacity !== undefined) out.surfaceOpacity = themeNumber(patch.surfaceOpacity, 0, 100, out.surfaceOpacity)
   return out
 }
 

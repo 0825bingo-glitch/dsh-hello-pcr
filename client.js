@@ -1629,6 +1629,15 @@ window.__ModuleLoader__.load({
     const AVATAR_MEMO_PREFIX = 'pcr-character:avatar-memo:'
     // 一个会话最多记这么多条，超了滚掉最老的，别把 localStorage 塞满。
     const AVATAR_MEMO_LIMIT = 4000
+    // 每条记账从「纯 URL」扩成 { u: 头像地址, p: 说话人角色 id }，字色按 p 取。
+    // 旧记录是纯字符串，读的时候包成 { u, p: '' }，照旧只认头像、不上角色色。
+    function avatarRecordOf(value) {
+      if (value && typeof value === 'object' && typeof value.u === 'string') {
+        return { u: value.u, p: typeof value.p === 'string' ? value.p : '' }
+      }
+      if (typeof value === 'string') return { u: value, p: '' }
+      return { u: '', p: '' }
+    }
 
     function avatarMemoStore() {
       try {
@@ -1705,7 +1714,7 @@ window.__ModuleLoader__.load({
       if (typeof raw.userAvatarImage === 'string') out.userAvatarImage = normalizeUserAvatarImageClient(raw.userAvatarImage)
       out.overlay = themeNumber(raw.overlay, 0, 100, out.overlay)
       out.blur = themeNumber(raw.blur, 0, 24, out.blur)
-      out.surfaceOpacity = themeNumber(raw.surfaceOpacity, 30, 100, out.surfaceOpacity)
+      out.surfaceOpacity = themeNumber(raw.surfaceOpacity, 0, 100, out.surfaceOpacity)
       return out
     }
 
@@ -1951,7 +1960,8 @@ window.__ModuleLoader__.load({
       // other switch into them.
       ':root[data-pcr-theme][data-pcr-text-custom]:not([data-pcr-tx-nochrome]) [data-chat-flow-kind="assistant-step"],',
       ':root[data-pcr-theme][data-pcr-text-custom]:not([data-pcr-tx-nochrome]) [data-chat-flow-kind="assistant"] {',
-      '  --pcr-text-color: var(--pcr-text-color-chrome);',
+      // 每条助手消息冻了当时说话人的角色色时用它，没冻（旧记录/查不到）回退主题角色色。
+      '  --pcr-text-color: var(--pcr-voice-color, var(--pcr-text-color-chrome));',
       '  --dsw-alias-label-primary: var(--pcr-text-color);',
       '  --dsw-alias-label-secondary: color-mix(in srgb, var(--pcr-text-color) 76%, var(--pcr-base));',
       '  --dsw-alias-label-tertiary: color-mix(in srgb, var(--pcr-text-color) 58%, var(--pcr-base));',
@@ -2056,7 +2066,16 @@ window.__ModuleLoader__.load({
       '  background: rgb(var(--pcr-base-rgb) / 0.75);',
       '}',
       ':root[data-pcr-theme][data-pcr-sidebar-glass] [class*="sidebarCol"] {',
+      '  position: relative;',
+      '}',
+      // 用伪元素做毛玻璃，避免 backdrop-filter 给侧栏列建包含块/层叠上下文，
+      // 把 position:fixed 的左上角按钮压到别的表面上。
+      ':root[data-pcr-theme][data-pcr-sidebar-glass] [class*="sidebarCol"]::before {',
+      '  content: "";',
+      '  position: absolute;',
+      '  inset: 0;',
       '  backdrop-filter: blur(14px);',
+      '  pointer-events: none;',
       '}',
       // 会话窗右上角的会话面板（aside[data-session-panel]）是浮在画上的读面板，
       // 和「更多操作」菜单一样用弹出层的毛玻璃：弹层不透明度 + 14px 背景模糊。
@@ -2304,8 +2323,16 @@ window.__ModuleLoader__.load({
       // 当前这张脸属于哪个会话。全局 status 带来的脸不属于任何会话，
       // 只有按会话取回或 PCR☆ 改过之后才对上号，避免窗口期拿旧脸记新桶。
       avatarUrlSession: '',
+      // 会话里真正生效的角色 id（status?session 的 sessionCharacter）：没单独设过就是全局角色。
+      // 每条助手消息冻字色时用它，跟头像同源，不靠 icon 反查（icon→角色有例外）。
+      sessionVoiceId: '',
       // 偶遇客人当前那张脸。散场后回到会话自己的脸，但这轮已经说完的回复不动。
       encounterAvatar: '',
+      // 偶遇客人的角色 id，和 encounterAvatar 一起冻进消息；散场后保留到换脸为止。
+      encounterCharacter: '',
+      // 当前这张脸属于哪个角色。和 avatarUrl 一起写，记账时直接读它，
+      // 避免切角色后 character 已更新、旧脸却被记成新角色的串色。
+      avatarSpeaker: '',
       // 偶遇散场后先留着客人的脸，等下一轮用户消息出现再换回会话自己的脸：
       // 最后一条回复可能在散场之后才挂上 DOM，提前换脸会让告别那句错戴主角的脸。
       encounterEnded: false,
@@ -2517,18 +2544,23 @@ window.__ModuleLoader__.load({
         // 换脸之前先把这一屏还挂着旧脸的消息记进桶，之后才画新脸。
         // 少了这一步：切角色时新脸盖掉历史，还被写进桶锁死——就是串脸的根源。
         this.refreshAvatarMemo()
-        if (typeof avatarIcon === 'string') this.avatarUrl = avatarIcon ? avatarUrlOf(avatarIcon) : ''
+        if (typeof avatarIcon === 'string') {
+          this.avatarUrl = avatarIcon ? avatarUrlOf(avatarIcon) : ''
+          this.avatarSpeaker = character || ''
+        }
         // 这张脸来自全局 status，先标成不属于具体会话。
         // 绝不认领给会话：认领了记账守卫就会放行，把这张全局脸写进历史消息。
         this.avatarUrlSession = ''
         // 主题面板递进来的是全局角色的脸；这个会话自己选过角色时按会话那张画。
         if (!fromSession && this.sessionOverride && this.sessionAvatarIcon) {
           this.avatarUrl = avatarUrlOf(this.sessionAvatarIcon)
+          this.avatarSpeaker = this.sessionVoiceId || character || ''
           this.avatarUrlSession = this.sessionId
         }
         // 偶遇客人在场时，面板改配色或重新同步都不能把他的脸顶掉。
         if (this.encounterAvatar) {
           this.avatarUrl = this.encounterAvatar
+          this.avatarSpeaker = this.encounterCharacter || ''
           this.avatarUrlSession = this.sessionId
         }
         this.ensureStyle()
@@ -2539,12 +2571,14 @@ window.__ModuleLoader__.load({
       },
 
       // 换角色和换头像都走这里：角色由 apply 带进来，头像是同一份素材表里的图。
-      setAvatar(avatarIcon) {
+      // speaker 是这张脸对应的角色 id，和头像一起冻进消息；省得记账时反查 icon。
+      setAvatar(avatarIcon, speaker) {
         const next = typeof avatarIcon === 'string' && avatarIcon ? avatarUrlOf(avatarIcon) : ''
         // 换人了：还挂着这张脸的消息继续用旧脸，之后的消息才用新的。
         this.refreshAvatarMemo()
-        if (next === this.avatarUrl) return
+        if (next === this.avatarUrl && (typeof speaker !== 'string' || speaker === this.avatarSpeaker)) return
         this.avatarUrl = next
+        this.avatarSpeaker = typeof speaker === 'string' ? speaker : (this.sessionVoiceId || this.character || '')
         this.paint()
       },
 
@@ -2553,7 +2587,8 @@ window.__ModuleLoader__.load({
         this.sessionAvatarIcon = typeof avatarIcon === 'string' ? avatarIcon : ''
         if (typeof override === 'string') this.sessionOverride = override
         this.avatarUrlSession = this.sessionId
-        this.setAvatar(this.sessionAvatarIcon)
+        this.sessionVoiceId = this.sessionOverride || this.character || ''
+        this.setAvatar(this.sessionAvatarIcon, this.sessionVoiceId)
       },
 
       // 换会话、或在 PCR☆ 里改了这个会话的角色之后，只重取头像，
@@ -2573,9 +2608,14 @@ window.__ModuleLoader__.load({
           if (this.sessionId !== sid) return
           this.sessionAvatarIcon = next && typeof next.avatarIcon === 'string' ? next.avatarIcon : ''
           this.sessionOverride = next && typeof next.sessionOverride === 'string' ? next.sessionOverride : ''
+          this.sessionVoiceId =
+            (next && typeof next.sessionCharacter === 'string' && next.sessionCharacter) ||
+            this.sessionOverride ||
+            this.character ||
+            ''
           // 换脸之前这张脸不算属于这个会话，setAvatar 里的记账会被挡住。
           this.avatarUrlSession = ''
-          this.setAvatar(this.sessionAvatarIcon)
+          this.setAvatar(this.sessionAvatarIcon, this.sessionVoiceId)
           // 脸已就位，现在才认领给这个会话、开放记账。
           this.avatarUrlSession = sid
           this.avatarMemoPending = false
@@ -2626,6 +2666,7 @@ window.__ModuleLoader__.load({
           if (base !== this.avatarUrl) {
             this.refreshAvatarMemo()
             this.avatarUrl = base
+            this.avatarSpeaker = this.sessionVoiceId || this.character || ''
             this.avatarUrlSession = this.sessionId
             this.paint()
           }
@@ -2633,8 +2674,9 @@ window.__ModuleLoader__.load({
       },
 
       // 把这一轮的回复换成指定脸；顺手写进记账，宿主重挂节点也不会掉。
-      repaintLatestTurn(url) {
+      repaintLatestTurn(url, speaker) {
         if (!url) return
+        const voice = typeof speaker === 'string' ? speaker : (this.avatarSpeaker || '')
         const memo = this.avatarMemoForSession()
         const keyed =
           !!this.sessionId &&
@@ -2643,7 +2685,7 @@ window.__ModuleLoader__.load({
           this.avatarUrlSession === this.sessionId
         for (const node of this.latestTurnReplyNodes()) {
           const key = node.getAttribute('data-chat-node-key') || ''
-          if (keyed && key) memo.set(key, url)
+          if (keyed && key) memo.set(key, { u: url, p: voice })
           node.setAttribute('data-pcr-av-url', url)
           node.style.setProperty('--pcr-av', 'url("' + url + '")')
         }
@@ -2670,22 +2712,25 @@ window.__ModuleLoader__.load({
           const base = avatarUrlOf(this.sessionAvatarIcon)
           if (base === this.avatarUrl) return
           this.avatarUrl = base
+          this.avatarSpeaker = this.sessionVoiceId || this.character || ''
           this.avatarUrlSession = this.sessionId
           this.paint()
           return
         }
         this.encounterAvatar = url
+        this.encounterCharacter = character
         this.encounterEnded = false
         this.encounterUserBubble = this.latestUserBubble()
         if (url !== this.avatarUrl) {
           // 换脸前把这一屏还挂着旧脸的消息记进桶，历史保持原样。
           this.refreshAvatarMemo()
           this.avatarUrl = url
+          this.avatarSpeaker = character
           this.avatarUrlSession = this.sessionId
           this.paint()
         }
-        // 客人这一轮可能已经开口了：把这一轮的回复补成客人的脸。
-        this.repaintLatestTurn(url)
+        // 客人这一轮可能已经开口了：把这一轮的回复补成客人的脸和颜色。
+        this.repaintLatestTurn(url, character)
       },
 
       // 消息节点一变就问一次偶遇；空闲时 DOM 不动，也就不会发请求。
@@ -2891,6 +2936,7 @@ window.__ModuleLoader__.load({
           }
           this.clearSurfaceVars()
           this.refreshWindowsChrome()
+          this.stampVoiceColors()
           return
         }
         const scheme = this.currentScheme()
@@ -2998,6 +3044,7 @@ window.__ModuleLoader__.load({
         this.refreshWindowsChrome()
         this.stampAvatars()
         this.settleAvatarMemo()
+        this.stampVoiceColors()
       },
 
       refreshWindowsChrome() {
@@ -3032,8 +3079,8 @@ window.__ModuleLoader__.load({
           const data = JSON.parse(raw)
           if (!data || typeof data !== 'object' || Array.isArray(data)) return memo
           for (const key of Object.keys(data)) {
-            const url = data[key]
-            if (key && typeof url === 'string' && url) memo.set(key, url)
+            const rec = avatarRecordOf(data[key])
+            if (key && rec.u) memo.set(key, rec)
           }
         } catch {
           // 存坏了就当没有，重新记一遍即可。
@@ -3051,7 +3098,7 @@ window.__ModuleLoader__.load({
         for (const entry of this.avatarMemo) entries.push(entry)
         const kept = entries.length > AVATAR_MEMO_LIMIT ? entries.slice(entries.length - AVATAR_MEMO_LIMIT) : entries
         const data = {}
-        for (const [key, url] of kept) data[key] = url
+        for (const [key, rec] of kept) data[key] = rec
         try {
           store.setItem(avatarMemoKeyOf(this.sessionId), JSON.stringify(data))
         } catch {
@@ -3070,7 +3117,7 @@ window.__ModuleLoader__.load({
         for (const node of nodes) {
           const key = node.getAttribute('data-chat-node-key') || ''
           // 滚出视野的消息节点会被卸载，这里不删它的记忆，滚回来还是那张脸。
-          if (key && !memo.has(key)) memo.set(key, this.avatarUrl)
+          if (key && !memo.has(key)) memo.set(key, { u: this.avatarUrl, p: this.avatarSpeaker || '' })
         }
         this.avatarMemoSave()
         return memo
@@ -3084,11 +3131,44 @@ window.__ModuleLoader__.load({
         const nodes = document.querySelectorAll('[data-chat-flow-kind="assistant-step"]:not([data-chat-group-part="reasoning"])')
         for (const node of nodes) {
           const key = node.getAttribute('data-chat-node-key') || ''
-          const url = key ? memo.get(key) : ''
-          const paint = url || this.avatarUrl
+          const rec = avatarRecordOf(key ? memo.get(key) : '')
+          const paint = rec.u || this.avatarUrl
           if (node.style.getPropertyValue('--pcr-av') && node.getAttribute('data-pcr-av-url') === paint) continue
           node.setAttribute('data-pcr-av-url', paint)
           node.style.setProperty('--pcr-av', 'url("' + paint + '")')
+        }
+      },
+
+      // 助手消息选了角色色时，按每条消息冻下来的说话人 id 上色。
+      // 只写 --pcr-voice-color：CSS 里 var(--pcr-voice-color, chrome 色) 自动回退。
+      // p 为空（旧记录/查不到调色板）就移除变量，落回主题角色色。
+      stampVoiceColors() {
+        if (typeof document === 'undefined') return
+        const config = this.config
+        const nodes = document.querySelectorAll('[data-chat-flow-kind="assistant-step"]:not([data-chat-group-part="reasoning"])')
+        const clear = (node) => {
+          if (node.style.getPropertyValue('--pcr-voice-color')) node.style.removeProperty('--pcr-voice-color')
+        }
+        if (!config || !config.enabled) {
+          for (const node of nodes) clear(node)
+          return
+        }
+        // 助手消息这一区没在用角色色（关掉或选了固定色）时，别按说话人上色。
+        const chromeColor = config.textColorChromeColor
+        const usesRole =
+          chromeColor !== 'default' &&
+          (chromeColor === 'role' || ((!chromeColor || chromeColor === 'inherit') && config.textColor === 'role'))
+        const scheme = this.currentScheme()
+        const memo = this.sessionId ? this.avatarMemoForSession() : null
+        for (const node of nodes) {
+          if (!usesRole) { clear(node); continue }
+          const key = node.getAttribute('data-chat-node-key') || ''
+          const rec = key && memo ? avatarRecordOf(memo.get(key)) : null
+          const speaker = (rec && rec.p) || this.avatarSpeaker || ''
+          const palette = speaker && THEME_PALETTES[speaker]
+          const hex = palette ? (scheme === 'light' ? palette.light.accent : palette.dark.accent) : ''
+          if (!hex) { clear(node); continue }
+          if (node.style.getPropertyValue('--pcr-voice-color') !== hex) node.style.setProperty('--pcr-voice-color', hex)
         }
       },
 
@@ -3105,7 +3185,7 @@ window.__ModuleLoader__.load({
         const nodes = document.querySelectorAll('[data-chat-flow-kind="assistant-step"]:not([data-chat-group-part="reasoning"])')
         for (const node of nodes) {
           const key = node.getAttribute('data-chat-node-key') || ''
-          if (key && !memo.has(key)) memo.set(key, this.avatarUrl)
+          if (key && !memo.has(key)) memo.set(key, { u: this.avatarUrl, p: this.avatarSpeaker || '' })
         }
         this.avatarMemoSave()
       },
@@ -3118,6 +3198,8 @@ window.__ModuleLoader__.load({
         this.avatarMemoReady = false
         this.avatarUrlSession = ''
         this.encounterAvatar = ''
+        this.encounterCharacter = ''
+        this.sessionVoiceId = ''
         this.encounterEnded = false
         this.encounterUserBubble = null
         this.encounterAt = 0
@@ -3127,6 +3209,7 @@ window.__ModuleLoader__.load({
         for (const node of nodes) {
           node.removeAttribute('data-pcr-av-url')
           node.style.removeProperty('--pcr-av')
+          node.style.removeProperty('--pcr-voice-color')
         }
       },
 
@@ -3162,6 +3245,7 @@ window.__ModuleLoader__.load({
           if (!this.config || !this.config.enabled) return
           this.settleEndedEncounter()
           this.stampAvatars()
+          this.stampVoiceColors()
           // 消息在动的时候顺带问一下偶遇：空闲时 DOM 不动，也就不会发请求。
           void this.syncEncounter()
         })
@@ -5753,6 +5837,7 @@ window.__ModuleLoader__.load({
       const roleSwatch = (THEME_PALETTES[themeDraft.palette] || THEME_PALETTES.ameth).swatch
       const textAreaActive = THEME_TEXT_AREAS.find((area) => area.key === textAreaTab) || THEME_TEXT_AREAS[0]
       const surfaceActive = THEME_SURFACE_AREAS.find((area) => area.key === surfaceTab) || THEME_SURFACE_AREAS[0]
+      const surfaceOff = surfaceActive.noOff !== true && themeDraft[surfaceActive.key] === false
       const surfaceOpacityValue = (area) => {
         const stored = themeDraft[area.opacityKey]
         if (typeof stored === 'number' && Number.isFinite(stored)) return stored
@@ -6065,6 +6150,16 @@ window.__ModuleLoader__.load({
                         ),
                       ),
                     ),
+                    textAreaActive.key === 'textColorChrome' &&
+                      (themeDraft[textAreaActive.colorKey] === 'role' ||
+                        !themeDraft[textAreaActive.colorKey] ||
+                        themeDraft[textAreaActive.colorKey] === 'inherit')
+                      ? h(
+                          'div',
+                          { style: { ...S.themeNote, marginTop: 8 }, 'data-ameth-role-color-note': '1' },
+                          T('助手消息选择角色色时，字体颜色由实际对话角色决定', 'When assistant messages use Role color, the font color is determined by the actual speaking character.'),
+                        )
+                      : null,
                   ),
             ),
           h(
@@ -6181,76 +6276,78 @@ window.__ModuleLoader__.load({
                       'linear-gradient(45deg, transparent 44%, var(--dsw-alias-label-tertiary) 45% 55%, transparent 56%)',
                       () => updateTheme({ [surfaceActive.key]: false }),
                     ),
-                themeChoice(
-                  themeDraft[surfaceActive.key] !== false && (!themeDraft[surfaceActive.colorKey] || themeDraft[surfaceActive.colorKey] === 'default'),
-                  'surface-' + surfaceActive.key + '-default',
-                  T('默认', 'Default'),
-                  'radial-gradient(circle at center, transparent 0 44%, var(--dsw-alias-label-tertiary) 45% 57%, transparent 58%)',
-                  () => updateTheme(surfaceActive.noOff ? { [surfaceActive.colorKey]: 'default' } : { [surfaceActive.key]: true, [surfaceActive.colorKey]: 'default' }),
-                ),
-                ...THEME_TEXT_COLORS.map((item) =>
-                  themeChoice(
-                    themeDraft[surfaceActive.key] !== false && themeDraft[surfaceActive.colorKey] === item.id,
-                    'surface-' + surfaceActive.key + '-color-' + item.id,
-                    T(item.zh, item.en),
-                    item.id === 'role' ? roleSwatch : textSwatchFor(item, uiScheme),
-                    () => updateTheme(surfaceActive.noOff ? { [surfaceActive.colorKey]: item.id } : { [surfaceActive.key]: true, [surfaceActive.colorKey]: item.id }),
-                  ),
-                ),
+                surfaceOff
+                  ? themeChoice(true, 'surface-' + surfaceActive.key + '-on', T('开启', 'On'), null, () => updateTheme({ [surfaceActive.key]: true }))
+                  : [
+                      themeChoice(
+                        !themeDraft[surfaceActive.colorKey] || themeDraft[surfaceActive.colorKey] === 'default',
+                        'surface-' + surfaceActive.key + '-default',
+                        T('默认', 'Default'),
+                        'radial-gradient(circle at center, transparent 0 44%, var(--dsw-alias-label-tertiary) 45% 57%, transparent 58%)',
+                        () => updateTheme(surfaceActive.noOff ? { [surfaceActive.colorKey]: 'default' } : { [surfaceActive.key]: true, [surfaceActive.colorKey]: 'default' }),
+                      ),
+                      ...THEME_TEXT_COLORS.map((item) =>
+                        themeChoice(
+                          themeDraft[surfaceActive.colorKey] === item.id,
+                          'surface-' + surfaceActive.key + '-color-' + item.id,
+                          T(item.zh, item.en),
+                          item.id === 'role' ? roleSwatch : textSwatchFor(item, uiScheme),
+                          () => updateTheme(surfaceActive.noOff ? { [surfaceActive.colorKey]: item.id } : { [surfaceActive.key]: true, [surfaceActive.colorKey]: item.id }),
+                        ),
+                      ),
+                    ],
               ),
-              h(
-                'div',
-                { style: { ...S.row, gap: 8, marginTop: 8 }, 'data-ameth-surface-opacity': '1' },
-                h('span', { style: S.stat }, T('不透明度', 'Opacity')),
-                h('input', {
-                  type: 'range',
-                  min: 0,
-                  max: 100,
-                  step: 1,
-                  value: surfaceOpacityValue(surfaceActive),
-                  style: { flex: '1 1 140px', minWidth: 100 },
-                  disabled: busy === 'save',
-                  onChange: (e) => updateTheme({ [surfaceActive.opacityKey]: Number(e.target.value) }),
-                }),
-                h('span', { style: { ...S.stat, minWidth: 36 } }, surfaceOpacityValue(surfaceActive) + '%'),
-                typeof themeDraft[surfaceActive.opacityKey] === 'number'
-                  ? h(
-                      'button',
-                      {
-                        type: 'button',
-                        style: { ...S.btn, padding: '2px 8px' },
+              surfaceOff
+                ? h(
+                    'div',
+                    { style: { ...S.stat, marginTop: 6 }, 'data-ameth-surface-off-note': '1' },
+                    T('已关闭；开启后才能调颜色、不透明度和效果。', 'Off. Turn it on to adjust color, opacity and effect.'),
+                  )
+                : h(
+                    'div',
+                    null,
+                    h(
+                      'div',
+                      { style: { ...S.row, gap: 8, marginTop: 8 }, 'data-ameth-surface-opacity': '1' },
+                      h('span', { style: S.stat }, T('不透明度', 'Opacity')),
+                      h('input', {
+                        type: 'range',
+                        min: 0,
+                        max: 100,
+                        step: 1,
+                        value: surfaceOpacityValue(surfaceActive),
+                        style: { flex: '1 1 140px', minWidth: 100 },
                         disabled: busy === 'save',
-                        onClick: () => updateTheme({ [surfaceActive.opacityKey]: null }),
-                      },
-                      T('默认', 'Default'),
-                    )
-                  : null,
-              ),
-              h(
-                'div',
-                { style: { ...S.row, gap: 8, marginTop: 8 }, 'data-ameth-surface-glass': '1' },
-                h('span', { style: S.stat }, T('效果', 'Effect')),
-                h(
-                  'button',
-                  {
-                    type: 'button',
-                    style: S.tab(themeDraft[surfaceActive.glassKey] !== true),
-                    disabled: busy === 'save',
-                    onClick: () => updateTheme({ [surfaceActive.glassKey]: false }),
-                  },
-                  T('通透', 'Clear'),
-                ),
-                h(
-                  'button',
-                  {
-                    type: 'button',
-                    style: S.tab(themeDraft[surfaceActive.glassKey] === true),
-                    disabled: busy === 'save',
-                    onClick: () => updateTheme({ [surfaceActive.glassKey]: true }),
-                  },
-                  T('毛玻璃', 'Frosted'),
-                ),
-              ),
+                        onChange: (e) => updateTheme({ [surfaceActive.opacityKey]: Number(e.target.value) }),
+                      }),
+                      h('span', { style: { ...S.stat, minWidth: 36 } }, surfaceOpacityValue(surfaceActive) + '%'),
+                    ),
+                    h(
+                      'div',
+                      { style: { ...S.row, gap: 8, marginTop: 8 }, 'data-ameth-surface-glass': '1' },
+                      h('span', { style: S.stat }, T('效果', 'Effect')),
+                      h(
+                        'button',
+                        {
+                          type: 'button',
+                          style: S.tab(themeDraft[surfaceActive.glassKey] !== true),
+                          disabled: busy === 'save',
+                          onClick: () => updateTheme({ [surfaceActive.glassKey]: false }),
+                        },
+                        T('通透', 'Clear'),
+                      ),
+                      h(
+                        'button',
+                        {
+                          type: 'button',
+                          style: S.tab(themeDraft[surfaceActive.glassKey] === true),
+                          disabled: busy === 'save',
+                          onClick: () => updateTheme({ [surfaceActive.glassKey]: true }),
+                        },
+                        T('毛玻璃', 'Frosted'),
+                      ),
+                    ),
+                  ),
             ),
           ),
           h(
@@ -6389,7 +6486,7 @@ window.__ModuleLoader__.load({
               ),
             ),
             themeSlider('blur', '模糊', 'Blur', 0, 24, 'px'),
-            themeSlider('surfaceOpacity', '不透明度', 'Opacity', 30, 100, '%'),
+            themeSlider('surfaceOpacity', '不透明度', 'Opacity', 0, 100, '%'),
             h(
               'div',
               { style: { ...S.themeRow, marginTop: 4 }, 'data-ameth-sidebar-glass': '1' },
