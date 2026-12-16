@@ -2604,16 +2604,21 @@ function settleEncounter(sessionKey, character) {
 /** 设置页显示用：当前偶遇还剩几轮；不传会话时取最近活跃的一场 */
 export function currentEncounter(sessionKey) {
   if (sessionKey !== undefined && sessionKey !== null) {
-    const state = encounterStateOf(sessionKey, false)
-    return state && state.activeEncounter ? { ...state.activeEncounter } : null
+    const key = normalizeSessionKey(sessionKey)
+    const state = encounterStateOf(key, false)
+    return state && state.activeEncounter ? { ...state.activeEncounter, sessionId: key } : null
   }
   let latest = null
-  for (const state of encounterSessions.values()) {
+  let latestKey = ''
+  for (const [key, state] of encounterSessions) {
     const encounter = state.activeEncounter
     if (!encounter) continue
-    if (!latest || String(encounter.at) > String(latest.at)) latest = encounter
+    if (!latest || String(encounter.at) > String(latest.at)) {
+      latest = encounter
+      latestKey = key
+    }
   }
-  return latest ? { ...latest } : null
+  return latest ? { ...latest, sessionId: latestKey } : null
 }
 
 /** 在 turnsMin–turnsMax 之间掷一个整数；区间相同时不必消耗随机数 */

@@ -1974,6 +1974,16 @@ window.__ModuleLoader__.load({
       '  --dsw-specific-menu: rgb(var(--pcr-elevated-rgb) / var(--pcr-popup-alpha, 0.94));',
       '  backdrop-filter: blur(14px);',
       '}',
+      // The edited-files hover preview (the diff card that opens off an
+      // "Edited N files" row) should stay readable over the artwork: 75%.
+      ':root[data-pcr-theme] div:has(> [data-changes-hover-preview]) {',
+      '  background: rgb(var(--pcr-elevated-rgb) / 0.75) !important;',
+      '  --dsw-alias-bg-layer-1: rgb(var(--pcr-elevated-rgb) / 0.75);',
+      '  --dsw-alias-bg-layer-2: rgb(var(--pcr-elevated-rgb) / 0.75);',
+      '  --dsw-alias-bg-layer-3: rgb(var(--pcr-elevated-rgb) / 0.75);',
+      '  --dsw-alias-bg-elevated: rgb(var(--pcr-elevated-rgb) / 0.75);',
+      '  --dsw-alias-fill-elevated: rgb(var(--pcr-elevated-rgb) / 0.75);',
+      '}',
       // The sidebar keeps its own translucency through --dsw-specific-sidebar-fill;
       // its root already paints that fill, so the layout column must stay clear.
       // DSH's 24px scroll fade also paints the same translucent fill a second
@@ -1990,9 +2000,9 @@ window.__ModuleLoader__.load({
       '  background: rgb(var(--pcr-base-rgb) / var(--pcr-sidebar-alpha));',
       '}',
       // Windows 上右栏没有任何背景（DSH 只在 darwin 给它 bg-base），
-      // 启动面板的贴片就直接浮在画上；给它铺一层和左栏同口径的底色。
+      // 启动面板的贴片就直接浮在画上；给它铺一层固定 75% 的底色，不跟侧栏不透明度滑块走。
       ':root[data-pcr-theme] [data-rightbar-col] {',
-      '  background: rgb(var(--pcr-base-rgb) / var(--pcr-sidebar-alpha));',
+      '  background: rgb(var(--pcr-base-rgb) / 0.75);',
       '}',
       // The conversation column's own header - the session title row plus the
       // view tab strip - is host chrome (ui-conversation's ConversationRoot
@@ -2057,9 +2067,8 @@ window.__ModuleLoader__.load({
       // flat process rows — shares the same card. Auto height keeps streaming
       // growth from jittering.
       ':root[data-pcr-theme]:not([data-pcr-tx-nobubble]) [data-chat-flow-kind="assistant-step"]:not([data-chat-group-part="reasoning"]):not([hidden]),',
-      // 工作步骤仍在运行（“已完成”还没出来，data-group-expanded-mode）时不画；
-      // 折叠收纳后仍留有一行摘要（data-chat-paging-anchor），这行要保留气泡。
-      ':root[data-pcr-theme]:not([data-pcr-tx-noworkbubble]) [data-step-process]:not([data-group-expanded-mode]):not([hidden]),',
+      // 工作步骤组在折叠/展开、运行中/完成时都要气泡；整轮收起（hidden）不画。
+      ':root[data-pcr-theme]:not([data-pcr-tx-noworkbubble]) [data-step-process]:not([hidden]),',
       ':root[data-pcr-theme]:not([data-pcr-tx-noworkbubble]) [data-chat-flow-kind="turn-process"]:not([hidden]):not(:has(> [data-slot="conversation.chat.node"]:empty)),',
       // hidden="until-found" 只藏内容、盒子仍在，所有气泡规则都排除 [hidden] 的盒子，避免 padding 撑出空壳。
       ':root[data-pcr-theme]:not([data-pcr-tx-noworkbubble]) [data-turn-process-member]:not([data-step-process] *):not([data-turn-process-hidden]):not([hidden]) {',
@@ -2162,6 +2171,24 @@ window.__ModuleLoader__.load({
         }
       } catch (error) {
         // 宿主接口变动时保持空值，退回全局头像即可。
+      }
+      return ''
+    }
+
+    function sessionTitleOfId(sessionId) {
+      const scope = themeSessionScope
+      if (!scope || !sessionId) return ''
+      try {
+        const sessions = scope.sessions
+        const list = sessions && sessions.list && sessions.list.getSnapshot()
+        const row = list && list.byId && list.byId[sessionId]
+        if (row) return row.title || row.name || row.label || ''
+        if (sessions && typeof sessions.get === 'function') {
+          const s = sessions.get(sessionId)
+          if (s) return s.title || s.name || s.label || ''
+        }
+      } catch (error) {
+        // 宿主接口变动时退回显示会话 id。
       }
       return ''
     }
@@ -5345,13 +5372,18 @@ window.__ModuleLoader__.load({
       }
       const lastPick = status && status.lastRandomPick
       const encounter = status && status.encounter
-      const encounterText =
-        encounter && encounter.character
-          ? T(
-              '偶遇中：' + characterName(encounter.character) + '，还剩 ' + encounter.remaining + ' 轮。',
-              'Encounter: ' + characterName(encounter.character) + ', ' + encounter.remaining + ' turn(s) left.',
-            )
-          : null
+      const encounterText = (() => {
+        if (!encounter || !encounter.character) return null
+        const sessionId = encounter.sessionId ? String(encounter.sessionId) : ''
+        const sessionTitle = sessionId ? sessionTitleOfId(sessionId) || sessionId : ''
+        const suffix = sessionTitle
+          ? T('（会话：' + sessionTitle + '）', ' (session: ' + sessionTitle + ')')
+          : ''
+        return T(
+          '偶遇中：' + characterName(encounter.character) + '，还剩 ' + encounter.remaining + ' 轮。' + suffix,
+          'Encounter: ' + characterName(encounter.character) + ', ' + encounter.remaining + ' turn(s) left.' + suffix,
+        )
+      })()
       const lastPickText =
         lastPick && lastPick.from
           ? lastPick.to
