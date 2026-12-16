@@ -987,6 +987,17 @@ window.__ModuleLoader__.load({
       { key: 'textColorPlate', colorKey: 'textColorPlateColor', zh: '会话窗顶/底栏适用', en: 'Apply to session header and footer', tabZh: '会话窗顶/底栏', tabEn: 'Session header/footer' },
     ]
     const THEME_TEXT_AREA_COLOR_KEYS = THEME_TEXT_AREAS.map((area) => area.colorKey)
+    // 会话窗四块底板：各选颜色、不透明度，通透（无背景模糊）/毛玻璃（14px 模糊）。
+    const THEME_SURFACE_AREAS = [
+      { key: 'assistantBubble', colorKey: 'assistantBubbleColor', opacityKey: 'assistantBubbleOpacity', glassKey: 'assistantBubbleGlass', tabZh: '助手消息气泡', tabEn: 'Assistant bubble', defaultOpacity: 55 },
+      { key: 'userBubble', colorKey: 'userBubbleColor', opacityKey: 'userBubbleOpacity', glassKey: 'userBubbleGlass', tabZh: '用户消息气泡', tabEn: 'User bubble', defaultOpacity: 55, noOff: true },
+      { key: 'workBubble', colorKey: 'workBubbleColor', opacityKey: 'workBubbleOpacity', glassKey: 'workBubbleGlass', tabZh: '工作步骤气泡', tabEn: 'Work-step bubble', defaultOpacity: 55 },
+      { key: 'headerPanel', colorKey: 'headerPanelColor', opacityKey: 'headerPanelOpacity', glassKey: 'headerPanelGlass', tabZh: '会话窗顶栏', tabEn: 'Header plate', defaultOpacity: 50 },
+      { key: 'dockPlate', colorKey: 'dockPlateColor', opacityKey: 'dockPlateOpacity', glassKey: 'dockPlateGlass', tabZh: '会话窗底栏', tabEn: 'Footer plate', defaultOpacity: 50 },
+    ]
+    const THEME_SURFACE_COLOR_KEYS = THEME_SURFACE_AREAS.map((area) => area.colorKey)
+    const THEME_SURFACE_OPACITY_KEYS = THEME_SURFACE_AREAS.map((area) => area.opacityKey)
+    const THEME_SURFACE_GLASS_KEYS = THEME_SURFACE_AREAS.map((area) => area.glassKey)
     const CHARACTER_JP_NAMES = {
       ameth: 'アメス',
       tia: 'ティア',
@@ -1022,6 +1033,22 @@ window.__ModuleLoader__.load({
       textColorPlateColor: 'inherit',
       assistantBubble: true,
       workBubble: true,
+      assistantBubbleColor: 'default',
+      userBubbleColor: 'default',
+      workBubbleColor: 'default',
+      headerPanelColor: 'default',
+      dockPlateColor: 'default',
+      assistantBubbleOpacity: null,
+      userBubbleOpacity: null,
+      workBubbleOpacity: null,
+      headerPanelOpacity: null,
+      dockPlateOpacity: null,
+      assistantBubbleGlass: false,
+      userBubbleGlass: false,
+      workBubbleGlass: false,
+      headerPanelGlass: false,
+      dockPlateGlass: false,
+      sidebarGlass: false,
       userAvatar: true,
       assistantAvatar: true,
       userAvatarImage: '',
@@ -1659,6 +1686,20 @@ window.__ModuleLoader__.load({
       if (typeof raw.dockPlate === 'boolean') out.dockPlate = raw.dockPlate
       if (typeof raw.assistantBubble === 'boolean') out.assistantBubble = raw.assistantBubble
       if (typeof raw.workBubble === 'boolean') out.workBubble = raw.workBubble
+      if (typeof raw.sidebarGlass === 'boolean') out.sidebarGlass = raw.sidebarGlass
+      for (const k of THEME_SURFACE_COLOR_KEYS) {
+        const v = raw[k]
+        if (v === 'default' || THEME_TEXT_COLORS.some((item) => item.id === v)) out[k] = v
+      }
+      for (const k of THEME_SURFACE_OPACITY_KEYS) {
+        const v = raw[k]
+        if (v === null || v === undefined || v === '') out[k] = null
+        else {
+          const n = Number(v)
+          out[k] = Number.isFinite(n) ? Math.min(100, Math.max(0, Math.round(n))) : null
+        }
+      }
+      for (const k of THEME_SURFACE_GLASS_KEYS) if (typeof raw[k] === 'boolean') out[k] = raw[k]
       if (typeof raw.userAvatar === 'boolean') out.userAvatar = raw.userAvatar
       if (typeof raw.assistantAvatar === 'boolean') out.assistantAvatar = raw.assistantAvatar
       if (typeof raw.userAvatarImage === 'string') out.userAvatarImage = normalizeUserAvatarImageClient(raw.userAvatarImage)
@@ -2014,6 +2055,9 @@ window.__ModuleLoader__.load({
       ':root[data-pcr-theme] [data-rightbar-col] {',
       '  background: rgb(var(--pcr-base-rgb) / 0.75);',
       '}',
+      ':root[data-pcr-theme][data-pcr-sidebar-glass] [class*="sidebarCol"] {',
+      '  backdrop-filter: blur(14px);',
+      '}',
       // 会话窗右上角的会话面板（aside[data-session-panel]）是浮在画上的读面板，
       // 和「更多操作」菜单一样用弹出层的毛玻璃：弹层不透明度 + 14px 背景模糊。
       ':root[data-pcr-theme] [data-session-panel] {',
@@ -2033,14 +2077,16 @@ window.__ModuleLoader__.load({
       // that owns the header-leading cluster, so this cannot catch the
       // sidebar's topStrip or the settings/plugin surfaces' drag bands.
       ':root[data-pcr-theme]:not([data-pcr-tx-noheader]) [data-window-drag]:has(> [data-conversation-header-leading]) {',
-      '  background: rgb(var(--pcr-base-rgb) / var(--pcr-sidebar-alpha));',
+      '  background: var(--pcr-header-panel-bg, rgb(var(--pcr-base-rgb) / var(--pcr-sidebar-alpha)));',
+      '  backdrop-filter: var(--pcr-header-panel-blur, none);',
       '}',
       // The statistics row under the composer (turns/steps, tokens, context
       // meter) sits bare on the artwork. Wrap it in a pill so the readings have
       // their own surface; the dock shrinks to its content, so the tint hugs
       // the numbers instead of banding across the footer.
       ':root[data-pcr-theme]:not([data-pcr-tx-nodock]) [data-composer-dock] {',
-      '  background: rgb(var(--pcr-base-rgb) / var(--pcr-sidebar-alpha));',
+      '  background: var(--pcr-dock-plate-bg, rgb(var(--pcr-base-rgb) / var(--pcr-sidebar-alpha)));',
+      '  backdrop-filter: var(--pcr-dock-plate-blur, none);',
       '  border-radius: 999px;',
       '  padding: 2px 12px;',
       '  margin-top: 2px;',
@@ -2060,7 +2106,10 @@ window.__ModuleLoader__.load({
       ':root[data-pcr-theme] [data-message-bubble] {',
       '  position: relative;',
       '  margin-right: 46px;',
-      '  background: rgb(var(--pcr-elevated-rgb) / 0.55);',
+      '}',
+      ':root[data-pcr-theme] [data-message-bubble] {',
+      '  background: var(--pcr-user-bubble-bg, rgb(var(--pcr-elevated-rgb) / 0.55));',
+      '  backdrop-filter: var(--pcr-user-bubble-blur, none);',
       '  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--dsw-alias-border-l2) 70%, transparent);',
       '}',
       // The host bubble has no avatar slot, so draw the protagonist portrait
@@ -2091,13 +2140,20 @@ window.__ModuleLoader__.load({
       // work-steps display — the step group, the turn duration row and the
       // flat process rows — shares the same card. Auto height keeps streaming
       // growth from jittering.
-      ':root[data-pcr-theme]:not([data-pcr-tx-nobubble]) [data-chat-flow-kind="assistant-step"]:not([data-chat-group-part="reasoning"]):not([hidden]),',
+      ':root[data-pcr-theme]:not([data-pcr-tx-nobubble]) [data-chat-flow-kind="assistant-step"]:not([data-chat-group-part="reasoning"]):not([hidden]) {',
+      '  background: var(--pcr-assistant-bubble-bg, rgb(var(--pcr-elevated-rgb) / 0.55));',
+      '  backdrop-filter: var(--pcr-assistant-bubble-blur, none);',
+      '  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--dsw-alias-border-l2) 70%, transparent);',
+      '  border-radius: 16px;',
+      '  padding: 10px 16px;',
+      '}',
       // 工作步骤组在折叠/展开、运行中/完成时都要气泡；整轮收起（hidden）不画。
       ':root[data-pcr-theme]:not([data-pcr-tx-noworkbubble]) [data-step-process]:not([hidden]),',
       ':root[data-pcr-theme]:not([data-pcr-tx-noworkbubble]) [data-chat-flow-kind="turn-process"]:not([hidden]):not(:has(> [data-slot="conversation.chat.node"]:empty)),',
       // hidden="until-found" 只藏内容、盒子仍在，所有气泡规则都排除 [hidden] 的盒子，避免 padding 撑出空壳。
       ':root[data-pcr-theme]:not([data-pcr-tx-noworkbubble]) [data-turn-process-member]:not([data-step-process] *):not([data-turn-process-hidden]):not([hidden]) {',
-      '  background: rgb(var(--pcr-elevated-rgb) / 0.55);',
+      '  background: var(--pcr-work-bubble-bg, rgb(var(--pcr-elevated-rgb) / 0.55));',
+      '  backdrop-filter: var(--pcr-work-bubble-blur, none);',
       '  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--dsw-alias-border-l2) 70%, transparent);',
       '  border-radius: 16px;',
       '  padding: 10px 16px;',
@@ -2822,11 +2878,17 @@ window.__ModuleLoader__.load({
           root.removeAttribute('data-pcr-tx-nodock')
           root.removeAttribute('data-pcr-tx-nobubble')
           root.removeAttribute('data-pcr-tx-noworkbubble')
+          root.removeAttribute('data-pcr-sidebar-glass')
           root.removeAttribute('data-pcr-tx-nouseravatar')
           root.removeAttribute('data-pcr-tx-noassistantavatar')
           root.removeAttribute('data-pcr-custom-useravatar')
           root.style.removeProperty('--pcr-user-avatar')
           root.style.removeProperty('--pcr-assistant-avatar')
+          for (const area of THEME_SURFACE_AREAS) {
+            const name = '--pcr-' + area.key.replace(/([A-Z])/g, '-$1').toLowerCase()
+            root.style.removeProperty(name + '-bg')
+            root.style.removeProperty(name + '-blur')
+          }
           this.clearSurfaceVars()
           this.refreshWindowsChrome()
           return
@@ -2853,6 +2915,7 @@ window.__ModuleLoader__.load({
         root.toggleAttribute('data-pcr-tx-nodock', config.dockPlate === false)
         root.toggleAttribute('data-pcr-tx-nobubble', config.assistantBubble === false)
         root.toggleAttribute('data-pcr-tx-noworkbubble', config.workBubble === false)
+        root.toggleAttribute('data-pcr-sidebar-glass', config.sidebarGlass === true)
         root.toggleAttribute('data-pcr-tx-nouseravatar', config.userAvatar === false)
         // 自定义用户头像：裁剪后的 data URL 走 CSS 变量；空串回落到内置的头像。
         const customUserAvatar = typeof config.userAvatarImage === 'string' && config.userAvatarImage.indexOf('data:image/') === 0 ? config.userAvatarImage : ''
@@ -2895,6 +2958,29 @@ window.__ModuleLoader__.load({
           root.removeAttribute('data-pcr-tx-nouser')
           root.removeAttribute('data-pcr-tx-nochrome')
           root.removeAttribute('data-pcr-tx-noplate')
+        }
+        // 会话窗四块底板：自定义颜色 / 不透明度 / 毛玻璃，未自定义时不写变量、走 CSS 里的默认值。
+        const toRgbTriple = (hex) => {
+          const v = parseInt(hex.slice(1), 16)
+          return ((v >> 16) & 255) + ' ' + ((v >> 8) & 255) + ' ' + (v & 255)
+        }
+        for (const area of THEME_SURFACE_AREAS) {
+          const name = '--pcr-' + area.key.replace(/([A-Z])/g, '-$1').toLowerCase()
+          const colorValue = config[area.colorKey]
+          const customColor = colorValue && colorValue !== 'default' ? textColorHex(colorValue) : ''
+          const opacity = config[area.opacityKey]
+          const hasOpacity = typeof opacity === 'number' && Number.isFinite(opacity)
+          const usesBase = area.key === 'headerPanel' || area.key === 'dockPlate'
+          const baseRgb = usesBase ? 'var(--pcr-base-rgb)' : 'var(--pcr-elevated-rgb)'
+          if (customColor || hasOpacity) {
+            const rgb = customColor ? toRgbTriple(customColor) : baseRgb
+            const alphaPart = hasOpacity ? String(Math.max(0, Math.min(100, opacity)) / 100) : usesBase ? 'var(--pcr-sidebar-alpha)' : '0.55'
+            root.style.setProperty(name + '-bg', 'rgb(' + rgb + ' / ' + alphaPart + ')')
+          } else {
+            root.style.removeProperty(name + '-bg')
+          }
+          if (config[area.glassKey] === true) root.style.setProperty(name + '-blur', 'blur(14px)')
+          else root.style.removeProperty(name + '-blur')
         }
         this.applySurfaceVars({
           alpha: String(alpha),
@@ -3942,6 +4028,7 @@ window.__ModuleLoader__.load({
       const [themeDraft, setThemeDraft] = React.useState(() => themeDraftOf(null))
       const [themeSaved, setThemeSaved] = React.useState(() => themeDraftOf(null))
       const [textAreaTab, setTextAreaTab] = React.useState('textColorSidebar')
+      const [surfaceTab, setSurfaceTab] = React.useState('assistantBubble')
       const [page, setPage] = React.useState('character')
       const [boardState, setBoardState] = React.useState(() => readBoardPanelCache() || (boardExternalNow() ? (boardPanelSnapshot || emptyBoardPanelState()) : null))
       const [boardError, setBoardError] = React.useState(null)
@@ -5665,6 +5752,15 @@ window.__ModuleLoader__.load({
       const currentGallery = galleryFor(themeGalleryCharacter)
       const roleSwatch = (THEME_PALETTES[themeDraft.palette] || THEME_PALETTES.ameth).swatch
       const textAreaActive = THEME_TEXT_AREAS.find((area) => area.key === textAreaTab) || THEME_TEXT_AREAS[0]
+      const surfaceActive = THEME_SURFACE_AREAS.find((area) => area.key === surfaceTab) || THEME_SURFACE_AREAS[0]
+      const surfaceOpacityValue = (area) => {
+        const stored = themeDraft[area.opacityKey]
+        if (typeof stored === 'number' && Number.isFinite(stored)) return stored
+        if (area.key === 'headerPanel' || area.key === 'dockPlate') {
+          return Math.min(90, Math.round(Number(themeDraft.surfaceOpacity || 30) + 20))
+        }
+        return area.defaultOpacity
+      }
       const uiScheme =
         (typeof document !== 'undefined' && document.documentElement.getAttribute('data-pcr-theme')) || 'dark'
       const backgroundOptions = [
@@ -5733,6 +5829,38 @@ window.__ModuleLoader__.load({
         }
         updateTheme({ categories: [...current, id] })
       }
+
+      const [themeFolds, setThemeFolds] = React.useState(() => {
+        try {
+          const raw = JSON.parse(window.localStorage.getItem('pcr-character:theme-folds.v1') || '{}')
+          return {
+            textColor: raw && raw.textColor !== undefined ? !!raw.textColor : true,
+            conversation: raw && raw.conversation !== undefined ? !!raw.conversation : true,
+          }
+        } catch (err) {
+          return { textColor: true, conversation: true }
+        }
+      })
+      const toggleThemeFold = (key) => {
+        setThemeFolds((prev) => {
+          const next = { ...prev, [key]: !prev[key] }
+          try { window.localStorage.setItem('pcr-character:theme-folds.v1', JSON.stringify(next)) } catch (err) { /* 忽略 */ }
+          return next
+        })
+      }
+      const themeFoldButton = (key, zh, en) =>
+        h(
+          'button',
+          {
+            type: 'button',
+            style: S.foldHead,
+            'data-ameth-theme-fold': key,
+            'aria-expanded': !themeFolds[key],
+            onClick: () => toggleThemeFold(key),
+          },
+          h('span', { style: { ...S.foldCaret, transform: themeFolds[key] ? 'rotate(-90deg)' : 'rotate(0deg)' } }, '\u25be'),
+          h('span', { style: S.label }, T(zh, en)),
+        )
 
       const splashOn = !!themeDraft.splash
       const themeSection = h(
@@ -5881,12 +6009,15 @@ window.__ModuleLoader__.load({
                 h('span', { style: S.label }, T('随机（每次加载）', 'Random (each load)')),
               ),
             ),
+          ),
             // 字体颜色单独成段：从角色选择的框里拿出来，靠 themeGroup 的分隔线和上内边距隔开。
             h(
               'div',
               { style: S.themeGroup },
-              h('span', { style: S.label }, T('字体颜色', 'Text color')),
-              h(
+              themeFoldButton('textColor', '字体颜色', 'Text color'),
+              themeFolds.textColor
+                ? null
+                : h(
                     'div',
                     { style: { ...S.themeFold, marginTop: 6 }, 'data-ameth-text-tabs': '1' },
                     h(
@@ -5936,76 +6067,13 @@ window.__ModuleLoader__.load({
                     ),
                   ),
             ),
-          ),
           h(
             'div',
             { style: S.themeGroup },
-            h('span', { style: S.label }, T('会话窗', 'Conversation window')),
-            h(
-              'div',
-              { style: { ...S.row, gap: 14, flexWrap: 'wrap' } },
-              h(
-                'label',
-                {
-                  style: { ...S.row, gap: 6, cursor: 'pointer' },
-                  'data-ameth-text-toggle': 'assistantBubble',
-                },
-                h('input', {
-                  type: 'checkbox',
-                  style: S.check,
-                  checked: themeDraft.assistantBubble !== false,
-                  disabled: busy === 'save',
-                  onChange: () => updateTheme({ assistantBubble: themeDraft.assistantBubble === false }),
-                }),
-                h('span', null, T('助手消息气泡', 'Assistant message bubble')),
-              ),
-              h(
-                'label',
-                {
-                  style: { ...S.row, gap: 6, cursor: 'pointer' },
-                  'data-ameth-text-toggle': 'workBubble',
-                },
-                h('input', {
-                  type: 'checkbox',
-                  style: S.check,
-                  checked: themeDraft.workBubble !== false,
-                  disabled: busy === 'save',
-                  onChange: () => updateTheme({ workBubble: themeDraft.workBubble === false }),
-                }),
-                h('span', null, T('工作步骤消息气泡', 'Work-step message bubble')),
-              ),
-              h(
-                'label',
-                {
-                  style: { ...S.row, gap: 6, cursor: 'pointer' },
-                  'data-ameth-text-toggle': 'headerPanel',
-                },
-                h('input', {
-                  type: 'checkbox',
-                  style: S.check,
-                  checked: themeDraft.headerPanel !== false,
-                  disabled: busy === 'save',
-                  onChange: () => updateTheme({ headerPanel: themeDraft.headerPanel === false }),
-                }),
-                h('span', null, T('会话窗顶栏半透明底板', 'Session header plate')),
-              ),
-              h(
-                'label',
-                {
-                  style: { ...S.row, gap: 6, cursor: 'pointer' },
-                  'data-ameth-text-toggle': 'dockPlate',
-                },
-                h('input', {
-                  type: 'checkbox',
-                  style: S.check,
-                  checked: themeDraft.dockPlate !== false,
-                  disabled: busy === 'save',
-                  onChange: () => updateTheme({ dockPlate: themeDraft.dockPlate === false }),
-                }),
-                h('span', null, T('会话窗底栏半透明底板', 'Session footer plate')),
-              ),
-            ),
-            h(
+            themeFoldButton('conversation', '会话窗', 'Conversation window'),
+            themeFolds.conversation
+              ? null
+              : h(
               'div',
               { style: { ...S.row, gap: 14, flexWrap: 'wrap', marginTop: 8 }, 'data-ameth-avatar-row': '1' },
               h(
@@ -6075,6 +6143,113 @@ window.__ModuleLoader__.load({
                   style: { display: 'none' },
                   onChange: onAvatarFilePicked,
                 }),
+              ),
+            ),
+              themeFolds.conversation
+                ? null
+                : h(
+              'div',
+              { style: { ...S.themeFold, marginTop: 10 }, 'data-ameth-surface-tabs': '1' },
+              h(
+                'div',
+                { style: S.segBar, role: 'tablist', 'aria-label': T('会话窗底板选项', 'Conversation surfaces') },
+                ...THEME_SURFACE_AREAS.map((area) =>
+                  h(
+                    'button',
+                    {
+                      key: 'surface-tab-' + area.key,
+                      type: 'button',
+                      role: 'tab',
+                      'aria-selected': surfaceActive.key === area.key,
+                      style: { ...S.segTab(surfaceActive.key === area.key), opacity: busy === 'save' ? 0.55 : 1, cursor: busy === 'save' ? 'default' : 'pointer' },
+                      disabled: busy === 'save',
+                      onClick: () => setSurfaceTab(area.key),
+                    },
+                    T(area.tabZh, area.tabEn),
+                  ),
+                ),
+              ),
+              h(
+                'div',
+                { style: { ...S.colorGrid, paddingLeft: 0, marginTop: 8 }, 'data-ameth-surface-colors': '1' },
+                surfaceActive.noOff
+                  ? null
+                  : themeChoice(
+                      themeDraft[surfaceActive.key] === false,
+                      'surface-' + surfaceActive.key + '-off',
+                      T('关', 'Off'),
+                      'linear-gradient(45deg, transparent 44%, var(--dsw-alias-label-tertiary) 45% 55%, transparent 56%)',
+                      () => updateTheme({ [surfaceActive.key]: false }),
+                    ),
+                themeChoice(
+                  themeDraft[surfaceActive.key] !== false && (!themeDraft[surfaceActive.colorKey] || themeDraft[surfaceActive.colorKey] === 'default'),
+                  'surface-' + surfaceActive.key + '-default',
+                  T('默认', 'Default'),
+                  'radial-gradient(circle at center, transparent 0 44%, var(--dsw-alias-label-tertiary) 45% 57%, transparent 58%)',
+                  () => updateTheme(surfaceActive.noOff ? { [surfaceActive.colorKey]: 'default' } : { [surfaceActive.key]: true, [surfaceActive.colorKey]: 'default' }),
+                ),
+                ...THEME_TEXT_COLORS.map((item) =>
+                  themeChoice(
+                    themeDraft[surfaceActive.key] !== false && themeDraft[surfaceActive.colorKey] === item.id,
+                    'surface-' + surfaceActive.key + '-color-' + item.id,
+                    T(item.zh, item.en),
+                    item.id === 'role' ? roleSwatch : textSwatchFor(item, uiScheme),
+                    () => updateTheme(surfaceActive.noOff ? { [surfaceActive.colorKey]: item.id } : { [surfaceActive.key]: true, [surfaceActive.colorKey]: item.id }),
+                  ),
+                ),
+              ),
+              h(
+                'div',
+                { style: { ...S.row, gap: 8, marginTop: 8 }, 'data-ameth-surface-opacity': '1' },
+                h('span', { style: S.stat }, T('不透明度', 'Opacity')),
+                h('input', {
+                  type: 'range',
+                  min: 0,
+                  max: 100,
+                  step: 1,
+                  value: surfaceOpacityValue(surfaceActive),
+                  style: { flex: '1 1 140px', minWidth: 100 },
+                  disabled: busy === 'save',
+                  onChange: (e) => updateTheme({ [surfaceActive.opacityKey]: Number(e.target.value) }),
+                }),
+                h('span', { style: { ...S.stat, minWidth: 36 } }, surfaceOpacityValue(surfaceActive) + '%'),
+                typeof themeDraft[surfaceActive.opacityKey] === 'number'
+                  ? h(
+                      'button',
+                      {
+                        type: 'button',
+                        style: { ...S.btn, padding: '2px 8px' },
+                        disabled: busy === 'save',
+                        onClick: () => updateTheme({ [surfaceActive.opacityKey]: null }),
+                      },
+                      T('默认', 'Default'),
+                    )
+                  : null,
+              ),
+              h(
+                'div',
+                { style: { ...S.row, gap: 8, marginTop: 8 }, 'data-ameth-surface-glass': '1' },
+                h('span', { style: S.stat }, T('效果', 'Effect')),
+                h(
+                  'button',
+                  {
+                    type: 'button',
+                    style: S.tab(themeDraft[surfaceActive.glassKey] !== true),
+                    disabled: busy === 'save',
+                    onClick: () => updateTheme({ [surfaceActive.glassKey]: false }),
+                  },
+                  T('通透', 'Clear'),
+                ),
+                h(
+                  'button',
+                  {
+                    type: 'button',
+                    style: S.tab(themeDraft[surfaceActive.glassKey] === true),
+                    disabled: busy === 'save',
+                    onClick: () => updateTheme({ [surfaceActive.glassKey]: true }),
+                  },
+                  T('毛玻璃', 'Frosted'),
+                ),
               ),
             ),
           ),
@@ -6215,6 +6390,31 @@ window.__ModuleLoader__.load({
             ),
             themeSlider('blur', '模糊', 'Blur', 0, 24, 'px'),
             themeSlider('surfaceOpacity', '不透明度', 'Opacity', 30, 100, '%'),
+            h(
+              'div',
+              { style: { ...S.themeRow, marginTop: 4 }, 'data-ameth-sidebar-glass': '1' },
+              h('span', { style: { ...S.label, minWidth: 82 } }, T('左侧侧边栏', 'Left sidebar')),
+              h(
+                'button',
+                {
+                  type: 'button',
+                  style: S.tab(themeDraft.sidebarGlass !== true),
+                  disabled: busy === 'save',
+                  onClick: () => updateTheme({ sidebarGlass: false }),
+                },
+                T('通透', 'Clear'),
+              ),
+              h(
+                'button',
+                {
+                  type: 'button',
+                  style: S.tab(themeDraft.sidebarGlass === true),
+                  disabled: busy === 'save',
+                  onClick: () => updateTheme({ sidebarGlass: true }),
+                },
+                T('毛玻璃', 'Frosted'),
+              ),
+            ),
           ),
           note ? h('div', { style: { color: 'var(--dsw-alias-state-success-primary)' } }, note) : null,
           error

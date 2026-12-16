@@ -74,6 +74,10 @@ const THEME_TEXT_COLORS = [
 // 四个适用范围各自的取色：'inherit' 跟随主色（textColor），否则是 THEME_TEXT_COLORS 的 id。
 const THEME_TEXT_AREA_KEYS = ['textColorSidebarColor', 'textColorUserColor', 'textColorChromeColor', 'textColorPlateColor']
 const THEME_TEXT_AREA_TOGGLES = ['textColorSidebar', 'textColorUser', 'textColorChrome', 'textColorPlate']
+// 会话窗四块底板：颜色（'default' 或 THEME_TEXT_COLORS）、不透明度（null=默认、0–100）、毛玻璃开关。
+const THEME_SURFACE_COLOR_KEYS = ['assistantBubbleColor', 'userBubbleColor', 'workBubbleColor', 'headerPanelColor', 'dockPlateColor']
+const THEME_SURFACE_OPACITY_KEYS = ['assistantBubbleOpacity', 'userBubbleOpacity', 'workBubbleOpacity', 'headerPanelOpacity', 'dockPlateOpacity']
+const THEME_SURFACE_GLASS_KEYS = ['assistantBubbleGlass', 'userBubbleGlass', 'workBubbleGlass', 'headerPanelGlass', 'dockPlateGlass']
 const THEME_LEGACY_BACKGROUNDS = { dream: '123001', forest: '105901', feast: '105801' }
 const THEME_DEFAULT_BACKGROUND = 'self'
 const THEME_DEFAULTS = {
@@ -95,6 +99,22 @@ const THEME_DEFAULTS = {
   textColorPlateColor: 'inherit',
   assistantBubble: true,
   workBubble: true,
+  assistantBubbleColor: 'default',
+  userBubbleColor: 'default',
+  workBubbleColor: 'default',
+  headerPanelColor: 'default',
+  dockPlateColor: 'default',
+  assistantBubbleOpacity: null,
+  userBubbleOpacity: null,
+  workBubbleOpacity: null,
+  headerPanelOpacity: null,
+  dockPlateOpacity: null,
+  assistantBubbleGlass: false,
+  userBubbleGlass: false,
+  workBubbleGlass: false,
+  headerPanelGlass: false,
+  dockPlateGlass: false,
+  sidebarGlass: false,
   userAvatar: true,
   assistantAvatar: true,
   userAvatarImage: '',
@@ -312,6 +332,20 @@ export function normalizeTheme(raw) {
   if (typeof raw.dockPlate === 'boolean') out.dockPlate = raw.dockPlate
   if (typeof raw.assistantBubble === 'boolean') out.assistantBubble = raw.assistantBubble
   if (typeof raw.workBubble === 'boolean') out.workBubble = raw.workBubble
+  if (typeof raw.sidebarGlass === 'boolean') out.sidebarGlass = raw.sidebarGlass
+  for (const k of THEME_SURFACE_COLOR_KEYS) {
+    const v = raw[k]
+    if (v === 'default' || THEME_TEXT_COLORS.includes(v)) out[k] = v
+  }
+  for (const k of THEME_SURFACE_OPACITY_KEYS) {
+    const v = raw[k]
+    if (v === null || v === undefined || v === '') out[k] = null
+    else {
+      const n = Number(v)
+      out[k] = Number.isFinite(n) ? Math.min(100, Math.max(0, Math.round(n))) : null
+    }
+  }
+  for (const k of THEME_SURFACE_GLASS_KEYS) if (typeof raw[k] === 'boolean') out[k] = raw[k]
   if (typeof raw.userAvatar === 'boolean') out.userAvatar = raw.userAvatar
   if (typeof raw.assistantAvatar === 'boolean') out.assistantAvatar = raw.assistantAvatar
   out.userAvatarImage = normalizeUserAvatarImage(raw.userAvatarImage)
@@ -353,6 +387,18 @@ export function mergeTheme(current, patch) {
   if (typeof patch.dockPlate === 'boolean') out.dockPlate = patch.dockPlate
   if (typeof patch.assistantBubble === 'boolean') out.assistantBubble = patch.assistantBubble
   if (typeof patch.workBubble === 'boolean') out.workBubble = patch.workBubble
+  if (typeof patch.sidebarGlass === 'boolean') out.sidebarGlass = patch.sidebarGlass
+  for (const k of THEME_SURFACE_COLOR_KEYS) {
+    if (patch[k] === 'default' || THEME_TEXT_COLORS.includes(patch[k])) out[k] = patch[k]
+  }
+  for (const k of THEME_SURFACE_OPACITY_KEYS) {
+    if (patch[k] === null) out[k] = null
+    else if (patch[k] !== undefined && patch[k] !== '') {
+      const n = Number(patch[k])
+      if (Number.isFinite(n)) out[k] = Math.min(100, Math.max(0, Math.round(n)))
+    }
+  }
+  for (const k of THEME_SURFACE_GLASS_KEYS) if (typeof patch[k] === 'boolean') out[k] = patch[k]
   if (typeof patch.userAvatar === 'boolean') out.userAvatar = patch.userAvatar
   if (typeof patch.assistantAvatar === 'boolean') out.assistantAvatar = patch.assistantAvatar
   if (patch.userAvatarImage !== undefined) {
