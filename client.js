@@ -1021,6 +1021,7 @@ window.__ModuleLoader__.load({
       textColorChromeColor: 'inherit',
       textColorPlateColor: 'inherit',
       assistantBubble: true,
+      workBubble: true,
       userAvatar: true,
       assistantAvatar: true,
       headerPanel: true,
@@ -1648,6 +1649,7 @@ window.__ModuleLoader__.load({
       if (typeof raw.headerPanel === 'boolean') out.headerPanel = raw.headerPanel
       if (typeof raw.dockPlate === 'boolean') out.dockPlate = raw.dockPlate
       if (typeof raw.assistantBubble === 'boolean') out.assistantBubble = raw.assistantBubble
+      if (typeof raw.workBubble === 'boolean') out.workBubble = raw.workBubble
       if (typeof raw.userAvatar === 'boolean') out.userAvatar = raw.userAvatar
       if (typeof raw.assistantAvatar === 'boolean') out.assistantAvatar = raw.assistantAvatar
       out.overlay = themeNumber(raw.overlay, 0, 100, out.overlay)
@@ -1783,6 +1785,10 @@ window.__ModuleLoader__.load({
       '  inset: 0;',
       '  background: var(--pcr-overlay);',
       '  pointer-events: none;',
+      '}',
+      // 全局页面（插件页、自动化任务页等）固定 70% 遮罩：深色黑、浅色白，不跟会话窗的遮罩设置走。
+      ':root[data-pcr-theme]:has([data-global-panel]) #pcr-character-theme-bg::after {',
+      '  background: var(--pcr-overlay-global, var(--pcr-overlay));',
       '}',
       ':root[data-pcr-theme][data-pcr-background="none"] #pcr-character-theme-bg { display: none; }',
       ':root[data-pcr-theme] #root,',
@@ -2045,10 +2051,18 @@ window.__ModuleLoader__.load({
       '}',
       // Assistant replies are host flow rows, not bubbles. The host tags them
       // data-chat-flow-kind="assistant-step" (reasoning steps carry
-      // data-chat-group-part="reasoning"). Wrap each reply step in a translucent
-      // card so it reads as the counterpart to the user's bubble. Auto height
-      // keeps streaming growth from jittering.
-      ':root[data-pcr-theme]:not([data-pcr-tx-nobubble]) [data-chat-flow-kind="assistant-step"]:not([data-chat-group-part="reasoning"]) {',
+      // data-chat-group-part="reasoning"). Wrap each reply in a translucent
+      // card so it reads as the counterpart to the user's bubble. The whole
+      // work-steps display — the step group, the turn duration row and the
+      // flat process rows — shares the same card. Auto height keeps streaming
+      // growth from jittering.
+      ':root[data-pcr-theme]:not([data-pcr-tx-nobubble]) [data-chat-flow-kind="assistant-step"]:not([data-chat-group-part="reasoning"]):not([hidden]),',
+      // 工作步骤仍在运行（“已完成”还没出来，data-group-expanded-mode）时不画；
+      // 折叠收纳后仍留有一行摘要（data-chat-paging-anchor），这行要保留气泡。
+      ':root[data-pcr-theme]:not([data-pcr-tx-noworkbubble]) [data-step-process]:not([data-group-expanded-mode]):not([hidden]),',
+      ':root[data-pcr-theme]:not([data-pcr-tx-noworkbubble]) [data-chat-flow-kind="turn-process"]:not([hidden]):not(:has(> [data-slot="conversation.chat.node"]:empty)),',
+      // hidden="until-found" 只藏内容、盒子仍在，所有气泡规则都排除 [hidden] 的盒子，避免 padding 撑出空壳。
+      ':root[data-pcr-theme]:not([data-pcr-tx-noworkbubble]) [data-turn-process-member]:not([data-step-process] *):not([data-turn-process-hidden]):not([hidden]) {',
       '  background: rgb(var(--pcr-elevated-rgb) / 0.55);',
       '  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--dsw-alias-border-l2) 70%, transparent);',
       '  border-radius: 16px;',
@@ -2318,6 +2332,7 @@ window.__ModuleLoader__.load({
         if (values.elevatedAlpha !== undefined) decls.push('--pcr-elevated-alpha: ' + values.elevatedAlpha)
         if (values.blur !== undefined) decls.push('--pcr-bg-blur: ' + values.blur)
         if (values.overlay !== undefined) decls.push('--pcr-overlay: ' + values.overlay)
+        if (values.overlayGlobal !== undefined) decls.push('--pcr-overlay-global: ' + values.overlayGlobal)
         if (values.textColor) decls.push('--pcr-text-color: ' + values.textColor)
         if (values.textColorSide) decls.push('--pcr-text-color-side: ' + values.textColorSide)
         if (values.textColorUser) decls.push('--pcr-text-color-user: ' + values.textColorUser)
@@ -2707,6 +2722,7 @@ window.__ModuleLoader__.load({
           root.style.removeProperty('--pcr-elevated-alpha')
           root.style.removeProperty('--pcr-bg-blur')
           root.style.removeProperty('--pcr-overlay')
+          root.style.removeProperty('--pcr-overlay-global')
           root.style.removeProperty('--pcr-text-color')
           root.removeAttribute('data-pcr-text-custom')
           root.removeAttribute('data-pcr-tx-noside')
@@ -2716,6 +2732,7 @@ window.__ModuleLoader__.load({
           root.removeAttribute('data-pcr-tx-noheader')
           root.removeAttribute('data-pcr-tx-nodock')
           root.removeAttribute('data-pcr-tx-nobubble')
+          root.removeAttribute('data-pcr-tx-noworkbubble')
           root.removeAttribute('data-pcr-tx-nouseravatar')
           root.removeAttribute('data-pcr-tx-noassistantavatar')
           root.style.removeProperty('--pcr-assistant-avatar')
@@ -2744,6 +2761,7 @@ window.__ModuleLoader__.load({
         root.toggleAttribute('data-pcr-tx-noheader', config.headerPanel === false)
         root.toggleAttribute('data-pcr-tx-nodock', config.dockPlate === false)
         root.toggleAttribute('data-pcr-tx-nobubble', config.assistantBubble === false)
+        root.toggleAttribute('data-pcr-tx-noworkbubble', config.workBubble === false)
         root.toggleAttribute('data-pcr-tx-nouseravatar', config.userAvatar === false)
         // No portrait to show means the left indent must go too, otherwise the
         // reply sits in a hole when the character has no artwork.
@@ -2787,6 +2805,7 @@ window.__ModuleLoader__.load({
           elevatedAlpha: String(Math.min(1, alpha + 0.08)),
           blur: config.blur + 'px',
           overlay: 'rgba(' + overlayRgb + ', ' + config.overlay / 100 + ')',
+          overlayGlobal: 'rgba(' + (scheme === 'light' ? '255, 255, 255' : '0, 0, 0') + ', 0.7)',
           textColor: customTextColor,
           textColorSide: areaTextColor('textColorSidebarColor'),
           textColorUser: areaTextColor('textColorUserColor'),
@@ -5689,6 +5708,21 @@ window.__ModuleLoader__.load({
                   onChange: () => updateTheme({ assistantBubble: themeDraft.assistantBubble === false }),
                 }),
                 h('span', null, T('助手消息气泡', 'Assistant message bubble')),
+              ),
+              h(
+                'label',
+                {
+                  style: { ...S.row, gap: 6, cursor: 'pointer' },
+                  'data-ameth-text-toggle': 'workBubble',
+                },
+                h('input', {
+                  type: 'checkbox',
+                  style: S.check,
+                  checked: themeDraft.workBubble !== false,
+                  disabled: busy === 'save',
+                  onChange: () => updateTheme({ workBubble: themeDraft.workBubble === false }),
+                }),
+                h('span', null, T('工作步骤消息气泡', 'Work-step message bubble')),
               ),
               h(
                 'label',

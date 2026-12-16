@@ -94,6 +94,7 @@ const THEME_DEFAULTS = {
   textColorChromeColor: 'inherit',
   textColorPlateColor: 'inherit',
   assistantBubble: true,
+  workBubble: true,
   userAvatar: true,
   assistantAvatar: true,
   headerPanel: true,
@@ -300,6 +301,7 @@ export function normalizeTheme(raw) {
   if (typeof raw.headerPanel === 'boolean') out.headerPanel = raw.headerPanel
   if (typeof raw.dockPlate === 'boolean') out.dockPlate = raw.dockPlate
   if (typeof raw.assistantBubble === 'boolean') out.assistantBubble = raw.assistantBubble
+  if (typeof raw.workBubble === 'boolean') out.workBubble = raw.workBubble
   if (typeof raw.userAvatar === 'boolean') out.userAvatar = raw.userAvatar
   out.overlay = themeNumber(raw.overlay, 0, 100, out.overlay)
   out.blur = themeNumber(raw.blur, 0, 24, out.blur)
@@ -338,6 +340,7 @@ export function mergeTheme(current, patch) {
   if (typeof patch.headerPanel === 'boolean') out.headerPanel = patch.headerPanel
   if (typeof patch.dockPlate === 'boolean') out.dockPlate = patch.dockPlate
   if (typeof patch.assistantBubble === 'boolean') out.assistantBubble = patch.assistantBubble
+  if (typeof patch.workBubble === 'boolean') out.workBubble = patch.workBubble
   if (typeof patch.userAvatar === 'boolean') out.userAvatar = patch.userAvatar
   if (patch.overlay !== undefined) out.overlay = themeNumber(patch.overlay, 0, 100, out.overlay)
   if (patch.blur !== undefined) out.blur = themeNumber(patch.blur, 0, 24, out.blur)
