@@ -607,6 +607,24 @@ const RESOURCE_KINDS = {
   external: { zip: 'EXTERNAL.zip', dest: path.join(STATE_DIR, 'electron') },
 }
 const resourceTasks = new Map()
+// 外部模式运行时瘦身：只保留中文与英文语言包；Electron 默认壳 (default_app.asar) 用不上，
+// 启动时 host.js 总是把 board/external/app 目录显式传给 Electron。
+const EXTERNAL_KEEP_LOCALES = new Set(['zh-CN.pak', 'en-US.pak'])
+export function externalZipSkipEntry(entryName) {
+  const m = /^locales\/([^/]+\.pak)$/i.exec(entryName)
+  if (m) return !EXTERNAL_KEEP_LOCALES.has(m[1])
+  return entryName === 'resources/default_app.asar'
+}
+export async function trimExternalRuntime(dir) {
+  const locales = path.join(dir, 'locales')
+  let names = []
+  try { names = await diskFsp.readdir(locales) } catch { names = [] }
+  for (const name of names) {
+    if (!/\.pak$/i.test(name) || EXTERNAL_KEEP_LOCALES.has(name)) continue
+    try { await diskFsp.rm(path.join(locales, name), { force: true }) } catch { /* 被占用就下次再删 */ }
+  }
+  try { await diskFsp.rm(path.join(dir, 'resources', 'default_app.asar'), { force: true }) } catch { /* 锁定中 */ }
+}
 // 删除外部模式包前要拿到正在用的宿主实例把它停掉。
 let activeExternalHost = null
 
@@ -647,7 +665,7 @@ function resourceStatusPayload() {
 }
 
 // 不引第三方解压库：读 EOCD → 中央目录 → 逐项 inflateRaw 写到 dest。
-async function extractZipInto(zipFile, destDir, onEntry) {
+async function extractZipInto(zipFile, destDir, onEntry, skipEntry) {
   const fh = await fsp.open(zipFile, 'r')
   try {
     const size = (await fh.stat()).size
@@ -682,6 +700,7 @@ async function extractZipInto(zipFile, destDir, onEntry) {
       const outPath = path.join(destDir, ...entryName.split('/'))
       const relOut = path.relative(destDir, outPath)
       if (!relOut || relOut.startsWith('..') || path.isAbsolute(relOut)) throw new Error('zip 内路径越界: ' + entryName)
+      if (typeof skipEntry === 'function' && skipEntry(entryName)) continue
       const lh = Buffer.alloc(30)
       await fh.read(lh, 0, 30, localOff)
       if (lh.readUInt32LE(0) !== 0x04034b50) throw new Error('zip 局部头损坏: ' + entryName)
@@ -721,7 +740,8 @@ async function runResourceInstall(kind) {
     await extractZipInto(partFile, info.dest, (done, count) => {
       task.done = done
       task.entries = count
-    })
+    }, kind === 'external' ? externalZipSkipEntry : null)
+    if (kind === 'external') await trimExternalRuntime(info.dest)
     await fsp.unlink(partFile).catch(() => {})
     task.phase = 'done'
   } catch (err) {
@@ -1227,7 +1247,7 @@ const CHARACTER_META = {
     },
   },
   tia: {
-    name: '缇娅',
+    name: '缇雅',
     nameEn: 'Tia',
     dataFile: path.join(PLUGIN_DIR, 'lore', 'assets', 'Charactor', 'Charactor-Tia.md'),
     files: {
@@ -1350,7 +1370,7 @@ Object.assign(CHARACTER_META, {
     },
   },
   "u135501": {
-    name: "埃拉",
+    name: "艾伊拉",
     nameEn: "Aira",
     dataFile: path.join(PLUGIN_DIR, 'lore', 'assets', 'Charactor', "Charactor-Aira.md"),
     files: {
@@ -1370,7 +1390,7 @@ Object.assign(CHARACTER_META, {
     },
   },
   "u129601": {
-    name: "安涅默涅",
+    name: "银莲",
     nameEn: "Anemone",
     dataFile: path.join(PLUGIN_DIR, 'lore', 'assets', 'Charactor', "Charactor-Anemone.md"),
     files: {
@@ -1380,7 +1400,7 @@ Object.assign(CHARACTER_META, {
     },
   },
   "u136001": {
-    name: "阿剌克涅",
+    name: "阿拉克涅",
     nameEn: "Arachne",
     dataFile: path.join(PLUGIN_DIR, 'lore', 'assets', 'Charactor', "Charactor-Arachne.md"),
     files: {
@@ -1430,7 +1450,7 @@ Object.assign(CHARACTER_META, {
     },
   },
   "u129001": {
-    name: "厄莉丝",
+    name: "厄里斯",
     nameEn: "Eris",
     dataFile: path.join(PLUGIN_DIR, 'lore', 'assets', 'Charactor', "Charactor-Eris.md"),
     files: {
@@ -1450,7 +1470,7 @@ Object.assign(CHARACTER_META, {
     },
   },
   "u130201": {
-    name: "布武机",
+    name: "吹雪",
     nameEn: "Fubuki",
     dataFile: path.join(PLUGIN_DIR, 'lore', 'assets', 'Charactor', "Charactor-Fubuki.md"),
     files: {
@@ -1500,7 +1520,7 @@ Object.assign(CHARACTER_META, {
     },
   },
   "u134901": {
-    name: "华音",
+    name: "卡侬",
     nameEn: "Kanon",
     dataFile: path.join(PLUGIN_DIR, 'lore', 'assets', 'Charactor', "Charactor-Kanon.md"),
     files: {
@@ -1520,7 +1540,7 @@ Object.assign(CHARACTER_META, {
     },
   },
   "karin": {
-    name: "花凜",
+    name: "花凛",
     nameEn: "Karin",
     dataFile: path.join(PLUGIN_DIR, 'lore', 'assets', 'Charactor', "Charactor-Karin.md"),
     files: {
@@ -1530,7 +1550,7 @@ Object.assign(CHARACTER_META, {
     },
   },
   "u101401": {
-    name: "霞",
+    name: "香澄",
     nameEn: "Kasumi",
     dataFile: path.join(PLUGIN_DIR, 'lore', 'assets', 'Charactor', "Charactor-Kasumi.md"),
     files: {
@@ -1560,7 +1580,7 @@ Object.assign(CHARACTER_META, {
     },
   },
   "u106801": {
-    name: "拉比林斯达",
+    name: "菈比莉斯塔",
     nameEn: "Labyrista",
     dataFile: path.join(PLUGIN_DIR, 'lore', 'assets', 'Charactor', "Charactor-Labyrista.md"),
     files: {
@@ -1570,7 +1590,7 @@ Object.assign(CHARACTER_META, {
     },
   },
   "u125801": {
-    name: "莉莉（堕落）",
+    name: "莉莉（堕天使）",
     nameEn: "Riri (Fallen)",
     dataFile: path.join(PLUGIN_DIR, 'lore', 'assets', 'Charactor', "Charactor-Lily.md"),
     files: {
@@ -1600,7 +1620,7 @@ Object.assign(CHARACTER_META, {
     },
   },
   "u140401": {
-    name: "莉莎",
+    name: "黎萨",
     nameEn: "Liza",
     dataFile: path.join(PLUGIN_DIR, 'lore', 'assets', 'Charactor', "Charactor-Liza.md"),
     files: {
@@ -1660,7 +1680,7 @@ Object.assign(CHARACTER_META, {
     },
   },
   "u133601": {
-    name: "梅杜莎",
+    name: "美杜莎",
     nameEn: "Medusa",
     dataFile: path.join(PLUGIN_DIR, 'lore', 'assets', 'Charactor', "Charactor-Medusa.md"),
     files: {
@@ -1680,7 +1700,7 @@ Object.assign(CHARACTER_META, {
     },
   },
   "u136201": {
-    name: "拿娜",
+    name: "娜娜",
     nameEn: "Nana",
     dataFile: path.join(PLUGIN_DIR, 'lore', 'assets', 'Charactor', "Charactor-Nana.md"),
     files: {
@@ -1690,7 +1710,7 @@ Object.assign(CHARACTER_META, {
     },
   },
   "u123301": {
-    name: "涅娅",
+    name: "涅亚",
     nameEn: "Nea",
     dataFile: path.join(PLUGIN_DIR, 'lore', 'assets', 'Charactor', "Charactor-Nea.md"),
     files: {
@@ -1710,7 +1730,7 @@ Object.assign(CHARACTER_META, {
     },
   },
   "u129701": {
-    name: "涅妃·涅罗",
+    name: "涅妃＝涅菈",
     nameEn: "Nefi Nera",
     dataFile: path.join(PLUGIN_DIR, 'lore', 'assets', 'Charactor', "Charactor-Nephi.md"),
     files: {
@@ -1720,7 +1740,7 @@ Object.assign(CHARACTER_META, {
     },
   },
   "u126101": {
-    name: "普蕾西亚（堕落）",
+    name: "普雷西娅（堕天使）",
     nameEn: "Fallen Precia",
     dataFile: path.join(PLUGIN_DIR, 'lore', 'assets', 'Charactor', "Charactor-Precia.md"),
     files: {
@@ -1730,7 +1750,7 @@ Object.assign(CHARACTER_META, {
     },
   },
   "u126001": {
-    name: "可璃亚（堕落）",
+    name: "可璃亚（堕天使）",
     nameEn: "Fallen Quria",
     dataFile: path.join(PLUGIN_DIR, 'lore', 'assets', 'Charactor', "Charactor-Qlaria.md"),
     files: {
@@ -1770,7 +1790,7 @@ Object.assign(CHARACTER_META, {
     },
   },
   "u135901": {
-    name: "刹鬼",
+    name: "沙月",
     nameEn: "Satsuki",
     dataFile: path.join(PLUGIN_DIR, 'lore', 'assets', 'Charactor', "Charactor-Satsuki.md"),
     files: {
@@ -1840,7 +1860,7 @@ Object.assign(CHARACTER_META, {
     },
   },
   "u133101": {
-    name: "薇欧莉特",
+    name: "薇奥莉特",
     nameEn: "Violet",
     dataFile: path.join(PLUGIN_DIR, 'lore', 'assets', 'Charactor', "Charactor-Violet.md"),
     files: {
@@ -1860,7 +1880,7 @@ Object.assign(CHARACTER_META, {
     },
   },
   "u127801": {
-    name: "乌尔姆",
+    name: "维尔姆",
     nameEn: "Wurm",
     dataFile: path.join(PLUGIN_DIR, 'lore', 'assets', 'Charactor', "Charactor-Wurm.md"),
     files: {
@@ -1870,7 +1890,7 @@ Object.assign(CHARACTER_META, {
     },
   },
   "u130001": {
-    name: "倭",
+    name: "大和",
     nameEn: "Yamato",
     dataFile: path.join(PLUGIN_DIR, 'lore', 'assets', 'Charactor', "Charactor-Yamato.md"),
     files: {
@@ -1880,7 +1900,7 @@ Object.assign(CHARACTER_META, {
     },
   },
   "u103401": {
-    name: "优花梨",
+    name: "由加莉",
     nameEn: "Yukari",
     dataFile: path.join(PLUGIN_DIR, 'lore', 'assets', 'Charactor', "Charactor-Yukari.md"),
     files: {
@@ -1890,7 +1910,7 @@ Object.assign(CHARACTER_META, {
     },
   },
   "u135801": {
-    name: "雪野",
+    name: "雪乃",
     nameEn: "Yukino",
     dataFile: path.join(PLUGIN_DIR, 'lore', 'assets', 'Charactor', "Charactor-Yukino.md"),
     files: {
@@ -2240,7 +2260,7 @@ Object.assign(CHARACTER_META, {
     },
   },
   "u122301": {
-    name: "班比",
+    name: "斑比",
     nameEn: "Vampy",
     dataFile: path.join(PLUGIN_DIR, 'lore', 'assets', 'Charactor', "Charactor-Vampy.md"),
     files: {
@@ -2300,7 +2320,7 @@ Object.assign(CHARACTER_META, {
     },
   },
   "u132301": {
-    name: "露易丝玛莉",
+    name: "露易丝玛丽",
     nameEn: "LouiseMarie",
     dataFile: path.join(PLUGIN_DIR, 'lore', 'assets', 'Charactor', "Charactor-Louise.md"),
     files: {
@@ -2338,7 +2358,7 @@ Object.assign(CHARACTER_META, {
     files: { full: path.join(STATE_DIR, 'persona-u141101.md'), standard: path.join(STATE_DIR, 'persona-u141101-standard.md'), archive: path.join(STATE_DIR, 'persona-u141101-archive.md') },
   },
   "u141201": {
-    name: "幸运丁香", nameEn: "Lucky Lilac", dataFile: path.join(PLUGIN_DIR, 'lore', 'assets', 'Charactor', 'Charactor-Liza.md'),
+    name: "旺紫丁", nameEn: "Lucky Lilac", dataFile: path.join(PLUGIN_DIR, 'lore', 'assets', 'Charactor', 'Charactor-Liza.md'),
     files: { full: path.join(STATE_DIR, 'persona-u141201.md'), standard: path.join(STATE_DIR, 'persona-u141201-standard.md'), archive: path.join(STATE_DIR, 'persona-u141201-archive.md') },
   },
 })
@@ -2595,22 +2615,36 @@ function readEncounterFile() {
     if (!raw || typeof raw !== 'object') return
     for (const key of Object.keys(raw)) {
       const entry = raw[key]
+      if (!entry || typeof entry !== 'object') continue
       const enc = entry && entry.activeEncounter
-      if (!enc || typeof enc.character !== 'string' || !enc.character) continue
-      if (!(Number(enc.remaining) > 0) || !(Number(enc.total) > 0)) continue
+      const validEnc =
+        enc && typeof enc.character === 'string' && enc.character && Number(enc.remaining) > 0 && Number(enc.total) > 0
+      const turnCharacters = {}
+      if (entry.turnCharacters && typeof entry.turnCharacters === 'object' && !Array.isArray(entry.turnCharacters)) {
+        for (const turn of Object.keys(entry.turnCharacters)) {
+          const character = entry.turnCharacters[turn]
+          if (/^\d+$/.test(turn) && typeof character === 'string' && character) turnCharacters[turn] = character
+        }
+      }
+      const lastEffective = typeof entry.lastEffective === 'string' && entry.lastEffective ? entry.lastEffective : null
+      if (!validEnc && !Object.keys(turnCharacters).length && !lastEffective) continue
       encounterSessions.set(key, {
         randomPickCache: null,
-        activeEncounter: {
-          character: enc.character,
-          remaining: Number(enc.remaining),
-          total: Number(enc.total),
-          at: typeof enc.at === 'string' ? enc.at : new Date().toISOString(),
-          settled: enc.settled === true,
-        },
+        activeEncounter: validEnc
+          ? {
+              character: enc.character,
+              remaining: Number(enc.remaining),
+              total: Number(enc.total),
+              at: typeof enc.at === 'string' ? enc.at : new Date().toISOString(),
+              settled: enc.settled === true,
+            }
+          : null,
         encounterTurnUsed: false,
         lastCountedTurn: typeof entry.lastCountedTurn === 'number' ? entry.lastCountedTurn : null,
         turnCount: Number(entry.turnCount) > 0 ? Number(entry.turnCount) : 0,
         loreStartUsed: false,
+        turnCharacters,
+        lastEffective,
       })
     }
   } catch {
@@ -2618,12 +2652,32 @@ function readEncounterFile() {
   }
 }
 
+const TURN_CHARACTER_LIMIT = 300
+
+/** 轮号账只留最近的若干轮，别让状态文件越长越大 */
+function pruneTurnCharacters(map) {
+  const keys = Object.keys(map || {}).filter((key) => /^\d+$/.test(key))
+  if (keys.length <= TURN_CHARACTER_LIMIT) return map || {}
+  keys.sort((a, b) => Number(a) - Number(b))
+  const kept = {}
+  for (const key of keys.slice(keys.length - TURN_CHARACTER_LIMIT)) kept[key] = map[key]
+  return kept
+}
+
 function persistEncounters() {
   try {
     const out = {}
     for (const [key, state] of encounterSessions) {
-      if (!state || !state.activeEncounter) continue
-      out[key] = { activeEncounter: state.activeEncounter, lastCountedTurn: state.lastCountedTurn, turnCount: state.turnCount }
+      if (!state) continue
+      const turnCharacters = state.turnCharacters || {}
+      if (!state.activeEncounter && !Object.keys(turnCharacters).length && !state.lastEffective) continue
+      out[key] = {
+        activeEncounter: state.activeEncounter,
+        lastCountedTurn: state.lastCountedTurn,
+        turnCount: state.turnCount,
+        turnCharacters,
+        lastEffective: state.lastEffective || null,
+      }
     }
     fs.mkdirSync(STATE_DIR, { recursive: true })
     fs.writeFileSync(ENCOUNTER_FILE, JSON.stringify(out), 'utf8')
@@ -2660,6 +2714,8 @@ function encounterStateOf(sessionKey, create) {
       lastCountedTurn: null,
       turnCount: 0,
       loreStartUsed: false,
+      turnCharacters: {},
+      lastEffective: null,
     }
     encounterSessions.set(key, state)
   }
@@ -2707,6 +2763,19 @@ export function currentEncounter(sessionKey) {
     }
   }
   return latest ? { ...latest, sessionId: latestKey } : null
+}
+
+/** 前端换脸：轮号 → 这一轮实际生效的角色（含头像），首条回复与散场那句都靠它回正 */
+export function turnCharactersOf(config, sessionKey) {
+  const session = encounterStateOf(sessionKey, false)
+  const map = session && session.turnCharacters ? session.turnCharacters : {}
+  const out = {}
+  for (const turn of Object.keys(map)) {
+    const character = map[turn]
+    if (!/^\d+$/.test(turn) || typeof character !== 'string' || !character) continue
+    out[turn] = { character, avatarIcon: avatarIconOf(config, character) }
+  }
+  return out
 }
 
 /** 在 turnsMin–turnsMax 之间掷一个整数；区间相同时不必消耗随机数 */
@@ -2775,11 +2844,20 @@ export function endRandomTurn(payload) {
   // 否则偶遇轮数会被扣成两倍，告别提示词就会提前一轮出现。
   const turn = payload && typeof payload === 'object' && typeof payload.turn === 'number' ? payload.turn : null
   if (turn !== null && state.lastCountedTurn === turn) return
-  if (turn !== null) state.lastCountedTurn = turn
+  if (turn !== null) {
+    state.lastCountedTurn = turn
+    // 记下这一轮真正生效的角色：前端按轮号回贴头像和字色，首条回复、散场那轮都不会串。
+    if (state.lastEffective) {
+      state.turnCharacters = state.turnCharacters || {}
+      state.turnCharacters[String(turn)] = state.lastEffective
+      state.turnCharacters = pruneTurnCharacters(state.turnCharacters)
+    }
+  }
   state.turnCount = (state.turnCount || 0) + 1
   state.randomPickCache = null
   if (!state.activeEncounter || !state.encounterTurnUsed) {
     state.encounterTurnUsed = false
+    persistEncounters()
     return
   }
   state.encounterTurnUsed = false
@@ -2962,6 +3040,8 @@ export function composePrompt(config, sessionKey) {
   // 会话历史里贴过的旧设定只是过期快照；把当前生效角色的名字写进段尾，让模型有明确裁决依据。
   // 偶遇轮里真正生效的是 picked，段尾必须跟正文一致，不能写 current。
   const effectiveId = usingEncounter ? picked : current
+  const sessionState = encounterStateOf(key, true)
+  if (sessionState) sessionState.lastEffective = effectiveId
   const effectiveMeta = CHARACTER_META[effectiveId]
   const effectiveName = effectiveMeta ? effectiveMeta.name : effectiveId
   const latestNote = [
@@ -3097,7 +3177,7 @@ function statusPayload(state, sessionKey) {
     workVoice: state.config.workVoice === true,
     userName: userNameOf(state.config),
     character,
-    ...(sessionId ? { sessionId, sessionOverride, sessionCharacter: sessionOverride || character, sessionAsYuuki, sessionAsYuukiValue: sessionAsYuuki === null ? !!state.config.asYuuki : sessionAsYuuki } : {}),
+    ...(sessionId ? { sessionId, sessionOverride, sessionCharacter: sessionOverride || character, sessionAsYuuki, sessionAsYuukiValue: sessionAsYuuki === null ? !!state.config.asYuuki : sessionAsYuuki, turnCharacters: turnCharactersOf(state.config, sessionId) } : {}),
     randomSwitch: normalizeRandomSwitch(state.config.randomSwitch),
     theme: normalizeTheme(state.config.theme),
     themeDefaults: defaultTheme(),
@@ -3262,6 +3342,7 @@ export function apply(ctx, config) {
                   total: encounter ? encounter.total : 0,
                   at: encounter ? encounter.at : null,
                   avatarIcon: character ? avatarIconOf(state.config, character) : '',
+                  turnCharacters: sessionId ? turnCharactersOf(state.config, sessionId) : {},
                 })
               } catch (err) {
                 sendJson(res, 500, { error: String((err && err.message) || err) })
@@ -3812,6 +3893,10 @@ export function apply(ctx, config) {
   } catch (err) {
     mark(APPLY_MARK, { stage: 'board-loopback-error', error: String((err && err.message) || err) })
   }
+  // 已装好的外部模式运行时也瘦身一遍（旧安装升级后立即生效）
+  try {
+    if (externalRuntimeInstalled()) trimExternalRuntime(RESOURCE_KINDS.external.dest).catch(() => {})
+  } catch { /* 忽略 */ }
   if (stopBoardAssetLoopback || boardMetrics) {
     const disposeBoard = () => {
       if (stopBoardAssetLoopback) stopBoardAssetLoopback()

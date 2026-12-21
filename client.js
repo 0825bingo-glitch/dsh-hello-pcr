@@ -1182,7 +1182,7 @@ window.__ModuleLoader__.load({
       ),
       // 发色 #e8b878 / #f2d49b，衣服 #f7f1e8 / #c25a45
       tia: themePalette(
-        '缇娅',
+        '缇雅',
         'Tia',
         'linear-gradient(135deg, #e3a7df 0%, #b884e0 55%, #b568d9 100%)',
         {
@@ -2337,6 +2337,10 @@ window.__ModuleLoader__.load({
       // 最后一条回复可能在散场之后才挂上 DOM，提前换脸会让告别那句错戴主角的脸。
       encounterEnded: false,
       encounterUserBubble: null,
+      // 服务端按 DSH 轮号记下的「这一轮真正生效的角色」：换角色后的首条回复、
+      // 偶遇散场那轮都不会再记错簿。键是轮号字符串，值是 { character, avatarIcon }。
+      turnCharacters: {},
+      turnCharactersSig: '',
       // 偶遇查询的节流与在途标记：消息在流的时候 DOM 一直在变，不能每一帧都发请求。
       encounterAt: 0,
       encounterBusy: false,
@@ -2606,6 +2610,7 @@ window.__ModuleLoader__.load({
           const next = await callJson(API + '/status?session=' + encodeURIComponent(sid))
           // 中途又换了会话就丢弃这次结果。
           if (this.sessionId !== sid) return
+          this.setTurnCharacters(next && next.turnCharacters)
           this.sessionAvatarIcon = next && typeof next.avatarIcon === 'string' ? next.avatarIcon : ''
           this.sessionOverride = next && typeof next.sessionOverride === 'string' ? next.sessionOverride : ''
           this.sessionVoiceId =
@@ -2624,6 +2629,7 @@ window.__ModuleLoader__.load({
           // 刷新后 localStorage 里那些旧脸得靠这一趟才贴回历史消息。
           this.stampAvatars()
           this.settleAvatarMemo()
+          this.stampVoiceColors()
           // 刷新进来时偶遇可能已经开场了：立刻补一次，别等下一帧消息。
           void this.syncEncounter()
         } catch (error) {
@@ -2662,6 +2668,8 @@ window.__ModuleLoader__.load({
         if (bubble && bubble !== this.encounterUserBubble) {
           this.encounterEnded = false
           this.encounterUserBubble = bubble
+          this.encounterAvatar = ''
+          this.encounterCharacter = ''
           const base = avatarUrlOf(this.sessionAvatarIcon)
           if (base !== this.avatarUrl) {
             this.refreshAvatarMemo()
@@ -2702,15 +2710,18 @@ window.__ModuleLoader__.load({
         if (!url) {
           // 散场：这一轮已经说完的客人回复留着，之后的消息回到会话自己的脸。
           // 但最后一条回复可能还没挂上 DOM，先留着客人的脸，等下一轮用户消息再换。
+          // 已经在等下一轮了：再来一次 null 不能提前把客人脸换掉。
+          if (this.encounterEnded) return
           const guest = this.encounterAvatar
-          this.encounterAvatar = ''
           if (guest && this.avatarUrl === guest) {
             this.encounterEnded = true
             return
           }
-          this.encounterEnded = false
+          this.encounterAvatar = ''
+          this.encounterCharacter = ''
           const base = avatarUrlOf(this.sessionAvatarIcon)
           if (base === this.avatarUrl) return
+          this.refreshAvatarMemo()
           this.avatarUrl = base
           this.avatarSpeaker = this.sessionVoiceId || this.character || ''
           this.avatarUrlSession = this.sessionId
@@ -2747,6 +2758,10 @@ window.__ModuleLoader__.load({
         try {
           const next = await callJson(API + '/encounter?session=' + encodeURIComponent(sid))
           if (this.sessionId !== sid) return
+          if (this.setTurnCharacters(next && next.turnCharacters)) {
+            this.stampAvatars()
+            this.stampVoiceColors()
+          }
           this.applyEncounter(next)
         } catch {
           // 取不到就维持现状，等下一次消息变动再试。
@@ -3117,7 +3132,7 @@ window.__ModuleLoader__.load({
         for (const node of nodes) {
           const key = node.getAttribute('data-chat-node-key') || ''
           // 滚出视野的消息节点会被卸载，这里不删它的记忆，滚回来还是那张脸。
-          if (key && !memo.has(key)) memo.set(key, { u: this.avatarUrl, p: this.avatarSpeaker || '' })
+          if (key && !memo.has(key)) memo.set(key, this.memoRecordFor(node))
         }
         this.avatarMemoSave()
         return memo
@@ -3128,11 +3143,13 @@ window.__ModuleLoader__.load({
         if (typeof document === 'undefined' || !this.avatarUrl) return
         const memo = this.refreshAvatarMemo()
         if (!memo) return
+        this.rememberTurnCharacters(memo)
         const nodes = document.querySelectorAll('[data-chat-flow-kind="assistant-step"]:not([data-chat-group-part="reasoning"])')
         for (const node of nodes) {
           const key = node.getAttribute('data-chat-node-key') || ''
+          const forced = this.turnCharacterFor(node)
           const rec = avatarRecordOf(key ? memo.get(key) : '')
-          const paint = rec.u || this.avatarUrl
+          const paint = (forced && forced.avatarIcon ? avatarUrlOf(forced.avatarIcon) : '') || rec.u || this.avatarUrl
           if (node.style.getPropertyValue('--pcr-av') && node.getAttribute('data-pcr-av-url') === paint) continue
           node.setAttribute('data-pcr-av-url', paint)
           node.style.setProperty('--pcr-av', 'url("' + paint + '")')
@@ -3164,7 +3181,8 @@ window.__ModuleLoader__.load({
           if (!usesRole) { clear(node); continue }
           const key = node.getAttribute('data-chat-node-key') || ''
           const rec = key && memo ? avatarRecordOf(memo.get(key)) : null
-          const speaker = (rec && rec.p) || this.avatarSpeaker || ''
+          const forced = this.turnCharacterFor(node)
+          const speaker = (forced && forced.character) || (rec && rec.p) || this.avatarSpeaker || ''
           const palette = speaker && THEME_PALETTES[speaker]
           const hex = palette ? (scheme === 'light' ? palette.light.accent : palette.dark.accent) : ''
           if (!hex) { clear(node); continue }
@@ -3185,9 +3203,77 @@ window.__ModuleLoader__.load({
         const nodes = document.querySelectorAll('[data-chat-flow-kind="assistant-step"]:not([data-chat-group-part="reasoning"])')
         for (const node of nodes) {
           const key = node.getAttribute('data-chat-node-key') || ''
-          if (key && !memo.has(key)) memo.set(key, { u: this.avatarUrl, p: this.avatarSpeaker || '' })
+          if (!key) continue
+          const forced = this.turnCharacterFor(node)
+          const rec = forced && forced.avatarIcon ? { u: avatarUrlOf(forced.avatarIcon), p: forced.character } : null
+          if (rec) {
+            const cur = memo.get(key)
+            if (!cur || cur.u !== rec.u || cur.p !== rec.p) memo.set(key, rec)
+            continue
+          }
+          if (!memo.has(key)) memo.set(key, { u: this.avatarUrl, p: this.avatarSpeaker || '' })
         }
         this.avatarMemoSave()
+      },
+
+      // 服务端报来的「轮号 → 生效角色」：塞进主题状态，签名没变就不惊动 DOM。
+      setTurnCharacters(map) {
+        const next = {}
+        if (map && typeof map === 'object' && !Array.isArray(map)) {
+          for (const turn of Object.keys(map)) {
+            const rec = map[turn]
+            if (!/^\d+$/.test(turn) || !rec || typeof rec !== 'object') continue
+            if (typeof rec.character !== 'string' || !rec.character) continue
+            next[turn] = {
+              character: rec.character,
+              avatarIcon: typeof rec.avatarIcon === 'string' ? rec.avatarIcon : '',
+            }
+          }
+        }
+        const sig = JSON.stringify(next)
+        if (sig === (this.turnCharactersSig || '')) return false
+        this.turnCharacters = next
+        this.turnCharactersSig = sig
+        return true
+      },
+
+      // 一轮里真正生效的角色：节点 key（如 14:assistant-step5:1）里的轮号查服务端的账。
+      turnCharacterFor(node) {
+        if (!node) return null
+        const key = node.getAttribute('data-chat-node-key') || ''
+        const match = /assistant-step(\d+)/.exec(key)
+        if (!match) return null
+        const rec = this.turnCharacters && this.turnCharacters[match[1]]
+        return rec && rec.character ? rec : null
+      },
+
+      // 给节点记账用的那条记录：有服务端轮号账就照它写，否则用当前这张脸。
+      memoRecordFor(node) {
+        const forced = this.turnCharacterFor(node)
+        if (forced && forced.avatarIcon) return { u: avatarUrlOf(forced.avatarIcon), p: forced.character }
+        return { u: this.avatarUrl, p: this.avatarSpeaker || '' }
+      },
+
+      // 服务端的轮号账是权威：把对不上账的记账改过来（首条旧头像、散场那句错脸都靠它回正）。
+      rememberTurnCharacters(memo) {
+        if (typeof document === 'undefined') return memo || null
+        const map = memo || this.avatarMemoForSession()
+        let changed = false
+        const nodes = document.querySelectorAll('[data-chat-flow-kind="assistant-step"]:not([data-chat-group-part="reasoning"])')
+        for (const node of nodes) {
+          const forced = this.turnCharacterFor(node)
+          if (!forced || !forced.avatarIcon) continue
+          const key = node.getAttribute('data-chat-node-key') || ''
+          if (!key) continue
+          const url = avatarUrlOf(forced.avatarIcon)
+          const cur = map.get(key)
+          if (!cur || cur.u !== url || cur.p !== forced.character) {
+            map.set(key, { u: url, p: forced.character })
+            changed = true
+          }
+        }
+        if (changed) this.avatarMemoSave()
+        return map
       },
 
       // 换了会话就整屏换人，旧记忆作废。
@@ -3202,6 +3288,8 @@ window.__ModuleLoader__.load({
         this.sessionVoiceId = ''
         this.encounterEnded = false
         this.encounterUserBubble = null
+        this.turnCharacters = {}
+        this.turnCharactersSig = ''
         this.encounterAt = 0
         this.encounterBusy = false
         if (typeof document === 'undefined') return
@@ -4080,7 +4168,7 @@ window.__ModuleLoader__.load({
         if (found && typeof found === 'object') return T(found.name || found.id, found.nameEn || found.name || found.id)
         const fallback = {
           ameth: ['爱梅斯', 'Ameth'],
-          tia: ['缇娅', 'Tia'],
+          tia: ['缇雅', 'Tia'],
           kokkoro: ['可可萝', 'Kokkoro'],
           neneka: ['似似花', 'Neneka'],
           houou: ['凤凰', 'Houou'],
@@ -6833,7 +6921,7 @@ window.__ModuleLoader__.load({
             'div',
             { style: { display: 'flex', flexDirection: 'column', gap: 8 }, 'data-ameth-resource-card': '1' },
             resourceRow('still', T('完整立绘包（557 MB）', 'Complete still pack (557 MB)')),
-            resourceRow('external', T('外部模式包（下载 155 MB / 解压后 367 MB ）', 'External runtime pack (155 MB download / 367 MB extracted)')),
+            resourceRow('external', T('外部模式包（下载 155 MB / 解压后 320 MB ）', 'External runtime pack (155 MB download / 320 MB extracted)')),
             resourceError ? h('div', { style: { color: 'var(--dsw-alias-state-error-primary)', whiteSpace: 'pre-wrap' } }, resourceError) : null,
           ),
         ),
@@ -10118,7 +10206,7 @@ var TALK_LINES = {
       "麻烦你们来逮捕他～",
       "哎呀算了，等下次吧。",
       "拜托别这样好吗──？",
-      "你得好好感谢涅妃‧涅罗喔。",
+      "你得好好感谢涅妃＝涅菈喔。",
       "不过，可不用你帮我按摩肩膀哦。",
       "到两人独处时，就意外地还挺积极的耶？",
       "有像你这么健忘的学生──啊～不会吧。",
@@ -10369,7 +10457,7 @@ var TALK_LINES = {
       "心脏做好准备了吗？",
       "立刻躺进去休息看看吧！",
       "那么，一起来──呼──♪",
-      "话说回来，那女孩是叫日和吧。",
+      "话说回来，那女孩是叫日和莉吧。",
       "即使如此，我偶尔还是会想念他。",
       "你是……告诉我庭园事情的村人！？",
       "总觉得村子好像比平常还更混乱耶。",
@@ -11025,7 +11113,7 @@ var TALK_LINES = {
       "受伤了要马上告诉我。",
       "我和精灵一起帮你治疗吧？",
       "感觉自己，比平常更加积极…",
-      "和骑士先生及怜、日和一起！",
+      "和骑士先生及怜、日和莉一起！",
       "我一定要趁今天好好传达给他。",
       "要、要我抱平常心，扮演情侣…",
       "无力感让我只想一直缩在角落里…",
@@ -13894,7 +13982,7 @@ var TALK_LINES = {
       "明明如此美味…",
       "这个盒子里的蛋糕也…",
       "能零成本做出这种美味…",
-      "这就是优花梨在喝的麦酒吗？",
+      "这就是由加莉在喝的麦酒吗？",
       "这些是连我也不曾吃过的料理。",
       "那么，我们一起去吃饭吧。佑树。",
       "话说回来，这蛋糕做得真漂亮呢。",
@@ -14079,7 +14167,7 @@ var TALK_LINES = {
       "再来还有麻烦的工作──",
       "我今天已经不想动了～～！",
       "来吧，你也一起喝个痛快！",
-      "但是要保持平常心啊，优花梨！",
+      "但是要保持平常心啊，由加莉！",
       "稍微装模作样一下应该没关系吧…",
       "没事的～啦！我平常都是这样的――",
       "怎么见过你，你是最近才来这里的？",
@@ -18857,18 +18945,18 @@ var TALK_LINES = {
     "bill": [
       "好可爱♪",
       "呀～真开心！",
-      "班比很满足！",
+      "斑比很满足！",
       "你觉得开心吗？",
       "那是开心的意思吗？",
       "斑比也觉得很开心哦♪",
       "贝斯看到会很开心吧──♪",
       "好厉害喔～！星星闪闪发光的！",
       "有兄弟姐妹的话感觉会很开心呢！",
-      "在班比满足之前，你都要听班比的话！",
-      "班比也赞成！毕竟大家在一起也很开心！",
+      "在斑比满足之前，你都要听斑比的话！",
+      "斑比也赞成！毕竟大家在一起也很开心！",
       "呀！成功了♪",
-      "班比做到了哦！",
-      "夸夸班比吧♪",
+      "斑比做到了哦！",
+      "夸夸斑比吧♪",
       "这样就算赢了吧？"
     ],
     "approval": [
@@ -18878,15 +18966,15 @@ var TALK_LINES = {
       "什么都可以吗？",
       "大姐姐好像不太惊讶耶？",
       "要打扫的话，斑比也来帮忙♪",
-      "魅惑？班比只是拜托牠们而已唷？",
+      "魅惑？斑比只是拜托牠们而已唷？",
       "哇，谢谢──！仆从也一起吃吧♪",
       "竟然向幽灵问这种问题，你真奇怪…",
-      "仆从有帮忙吗？那班比也吃吃看吧！",
+      "仆从有帮忙吗？那斑比也吃吃看吧！",
       "奇怪？没想到你会这么轻易就放他走呢。",
-      "仆从，帮帮班比！",
+      "仆从，帮帮斑比！",
       "可以吗？那就谢谢啦♪",
-      "班比要拜托你一件事♪",
-      "借班比一下手，好吗？"
+      "斑比要拜托你一件事♪",
+      "借斑比一下手，好吗？"
     ],
     "failure": [
       "对不起。",
@@ -18894,16 +18982,16 @@ var TALK_LINES = {
       "所以，抱歉唷！",
       "抱歉啊，大家。",
       "你该不会是来不及逃走吧…",
-      "没办法了，班比挺身而出吧！",
-      "班比不在身边，会不会寂寞到哭呢？",
+      "没办法了，斑比挺身而出吧！",
+      "斑比不在身边，会不会寂寞到哭呢？",
       "嘿嘿，很帅吧～♪不过，擅自跑出来可不行喔～？",
       "哼──那么，你刚才欺负人，不向佑树说对不起吗？",
       "有哪里会痛吗？没有受伤吧？抱歉，让贝斯孤零零的！",
-      "仆从真是的──！把班比我们丢下自己走掉可不行哦！",
-      "呜哇，班比没办成啦……",
-      "班比明明很努力的。",
+      "仆从真是的──！把斑比我们丢下自己走掉可不行哦！",
+      "呜哇，斑比没办成啦……",
+      "斑比明明很努力的。",
       "怎么会这样啦！",
-      "下次班比一定行！"
+      "下次斑比一定行！"
     ],
     "idle": [
       "放心吧！",
@@ -18912,19 +19000,19 @@ var TALK_LINES = {
       "眷属你也快过来吧♪",
       "斑比状态超级好哦！",
       "和仆从一起待在学校…",
-      "班比马上就会完成工作！",
-      "咦？有事情要告诉班比？",
+      "斑比马上就会完成工作！",
+      "咦？有事情要告诉斑比？",
       "那就下次见啰，仆从～♪",
       "唉。今天先打扫完就回去吧。",
-      "所以班比，也决定要一直珍惜你！",
-      "独处一下吗？班比想努力回想看看。",
+      "所以斑比，也决定要一直珍惜你！",
+      "独处一下吗？斑比想努力回想看看。",
       "但是觉得没有和仆从见面时那么好玩。",
-      "不然班比来做吧，班比要帮仆从工作！",
-      "所以今天能一起散步，班比真的很开心！",
-      "在学校时，你一直对班比非常亲切对吧。",
-      "是仆从告诉班比的，说朋友在开可丽饼店。",
-      "所以班比来把那里整理干净，变成别墅如何？",
-      "从今天起你就是班比的伙伴了！请多指教唷♪",
+      "不然斑比来做吧，斑比要帮仆从工作！",
+      "所以今天能一起散步，斑比真的很开心！",
+      "在学校时，你一直对斑比非常亲切对吧。",
+      "是仆从告诉斑比的，说朋友在开可丽饼店。",
+      "所以斑比来把那里整理干净，变成别墅如何？",
+      "从今天起你就是斑比的伙伴了！请多指教唷♪",
       "仆从，你累不累呀？"
     ],
     "click": [
@@ -18932,33 +19020,33 @@ var TALK_LINES = {
       "仆从，你怎么了？",
       "仆从，怎么了──？",
       "咦？什么～？这块魔牌怎么了吗？",
-      "刚才班比也不小心说了你好像很美味…",
+      "刚才斑比也不小心说了你好像很美味…",
       "欢迎光临～！请问决定好要点什么了吗？",
-      "这是怎么回事～！？班比的家到处都是垃圾！",
-      "仆从！叫班比吗？",
-      "呀，吓到班比了！",
+      "这是怎么回事～！？斑比的家到处都是垃圾！",
+      "仆从！叫斑比吗？",
+      "呀，吓到斑比了！",
       "嗯？什么事呀？",
-      "班比在这里哦♪",
-      "别突然戳班比啦！",
+      "斑比在这里哦♪",
+      "别突然戳斑比啦！",
       "你回来啦，仆从♪",
-      "嗯？叫班比吗？",
+      "嗯？叫斑比吗？",
       "怎么啦～？"
     ],
     "warn": [
       "嗯～好好吃啊♪",
       "那孩子，肚子会不会饿了呢？",
       "却觉得仆从的血似乎很美味呢。",
-      "没错没错，班比看起来比较美味吧？",
+      "没错没错，斑比看起来比较美味吧？",
       "就连现在，也似乎比之前更美味了。",
       "虽然斑比不会做蛋糕，但会为你做美味的汤♪",
-      "仆从，好期待喔！你喜欢什么汤～？班比煮给你喝！",
+      "仆从，好期待喔！你喜欢什么汤～？斑比煮给你喝！",
       "啊！不过，虽然普通，但很好吃喔！对吧，仆从──？",
       "啊，马上就有人要点餐了。来了～！呐～呐～你想吃什么？",
-      "班比肚子饿了♪",
+      "斑比肚子饿了♪",
       "想吃点甜的！",
-      "仆从，班比渴了。",
+      "仆从，斑比渴了。",
       "走不动了啦……",
-      "班比的钱包空空的。",
+      "斑比的钱包空空的。",
       "好累，要抱一下才行。"
     ]
   },
@@ -19143,7 +19231,7 @@ var TALK_LINES = {
       "不、不对，对人家来说是很沉重，那个～",
       "怎么了，小冬……那边的柜子有什么吗……？",
       "哇！？吓、吓我一跳！",
-      "嗯？找碧卡拉有事吗？"
+      "嗯？找毗伽菈有事吗？"
     ],
     "warn": [
       "所以说，人家没有钱吃饭…",
@@ -19320,11 +19408,11 @@ var TALK_LINES = {
       "我们一起去找吧！",
       "随、随便说说的…",
       "我好担心，好担心。",
-      "……普蕾西亚，怎么样？",
+      "……普雷西娅，怎么样？",
       "连我自己也一直都搞不懂。",
       "哥哥你们也辛苦了♪呃，咦？",
       "只是稍微说个话，没关系的。",
-      "就差一点了，普蕾西亚♪加油！",
+      "就差一点了，普雷西娅♪加油！",
       "呵呵，听你这么说我就放心了。",
       "虽然我总是认为根本不需要什么理由…",
       "这样啊……真可惜。难得又见面的说……",
@@ -19356,7 +19444,7 @@ var TALK_LINES = {
     "warn": [
       "咦？小饭团跟著过去了。",
       "而且还有小饭团和小乐在。",
-      "──！普蕾西亚的肚子……！",
+      "──！普雷西娅的肚子……！",
       "吃饱后我们再一起去洗澡吧…",
       "哇……！这顿晚餐看起来好美味喔♪",
       "来吧，吃饭啰～希望这个合你胃口……",
@@ -19451,10 +19539,10 @@ var TALK_LINES = {
       "怎么了，哥？",
       "宴会。欢迎。",
       "……怎么了吗？",
-      "我叫普蕾西亚。",
+      "我叫普雷西娅。",
       "？有谁、叫我吗？",
       "是那里的，那个吗？",
-      "普蕾西亚。……我的名字。",
+      "普雷西娅。……我的名字。",
       "哥。早安。之前，救了、我，谢谢。",
       "不对。不是说那个。是我们，要变强。我们。",
       "……嗯？叫我？",
@@ -19473,7 +19561,7 @@ var TALK_LINES = {
       "类似肚子饿？之类的？",
       "♪好好吃。哥，啊～嗯。",
       "软绵绵的……好像很好吃……",
-      "肉包。好吃。我是。普蕾西亚。",
+      "肉包。好吃。我是。普雷西娅。",
       "那里，好大颗的可丽露。看起来好好吃。",
       "嗯。饿。很，饿。",
       "嗯。想，吃东西。",
@@ -20218,7 +20306,7 @@ var TALK_LINES = {
       "看。汝之主人来迎接汝了。",
       "还请原谅奴家未能迎接的无礼。",
       "今日初次见面，往后万事还请多相助。",
-      "奴家是皇女涅妃‧涅罗，诚挚欢迎两位到来。",
+      "奴家是皇女涅妃＝涅菈，诚挚欢迎两位到来。",
       "哦？恁唤奴家何事？",
       "哎呀，是恁啊。",
       "奴家正在思量事情。",
@@ -20488,7 +20576,7 @@ var TALK_LINES = {
       "咦～～！？怎么会这样～～～！",
       "那～换下个实验啰♡干嘛惊讶？",
       "为什么突然就要我做新型车辆的设计啊～？",
-      "噗噗ｗ杂碎哥哥，很厉害嘛♡居然能让倭姊动摇♡",
+      "噗噗ｗ杂碎哥哥，很厉害嘛♡居然能让大和姊动摇♡",
       "还又点了一杯～！？啊～居然直接丢掉！？真过分～！",
       "咿嘻嘻♡捕捉完毕～♡抓到杂碎哥哥了～♡是说真的假的？",
       "借我一点时间嘛～♡",
@@ -20537,7 +20625,7 @@ var TALK_LINES = {
     ],
     "click": [
       "哼，就算没有那个杂碎哥哥…",
-      "因为倭姊叫我要全力去做啊～",
+      "因为大和姊叫我要全力去做啊～",
       "咦，哥哥，你真打算接那个委托？",
       "不过以看门狗来说，你好像有点弱弱的～♡",
       "杂碎哥哥当时投影的那个，真的让人有够火大～！",
@@ -20560,7 +20648,7 @@ var TALK_LINES = {
       "一边吃甜点最棒了～♡欸欸，哥哥也想吃吗？",
       "啊～真是的～！我一辈子都不让牠们吃饭了～！！",
       "嗯呵呵♡这边的也超棒的～♡稍微酸甜点也不错呢。",
-      "好滋润干渴的喉咙～♡倭姊喝葡萄酒时也是这种感觉吗～？",
+      "滋润干渴的喉咙～♡大和姊喝葡萄酒时也是这种感觉吗～？",
       "肚子饿了～想吃甜点♡",
       "累死了～让我趴一下。",
       "没钱啦～哥哥请客嘛♡",
@@ -21215,7 +21303,7 @@ var TALK_LINES = {
       "还请你务必借给我们力量。",
       "──各位，今天真的非常感谢。",
       "竟然还将骑、骑士先生当成对象…",
-      "怎么会……连涅妃‧涅罗皇女都……",
+      "怎么会……连涅妃＝涅菈皇女都……",
       "就算我想要帮忙，反而会妨碍到他吧…",
       "那么骑士先生，我就心怀感谢地享用了。",
       "可以请您……帮我吗？",
@@ -21375,9 +21463,9 @@ var TALK_LINES = {
       "那、那个…",
       "抱歉吓到大家了。",
       "做、做什么？还有什么事──",
-      "反正涅妃‧涅罗也叫我待在这边嘛。",
+      "反正涅妃＝涅菈也叫我待在这边嘛。",
       "那个能和许多蛇接触的地方很棒耶！",
-      "如果对手是那个涅妃‧涅罗，说不定…",
+      "如果对手是那个涅妃＝涅菈，说不定…",
       "啊哈♪梅杜希亚娜也在对你说好久不见呢！",
       "啊！那个……三位，那个……我有个请求……",
       "唔！干、干嘛。",
@@ -21663,7 +21751,7 @@ var TALK_LINES = {
       "对不起。",
       "失败了！",
       "对不起唷～♪",
-      "抱歉哦日和。",
+      "抱歉哦日和莉。",
       "这次不行啊～！！",
       "无法原谅呢，真的…",
       "抱歉啊，吵醒你了～！",
@@ -21682,7 +21770,7 @@ var TALK_LINES = {
       "啊，对了对了！",
       "下次一定要成功！",
       "一直停在原地不前进。",
-      "话、话说回来，日和！",
+      "话、话说回来，日和莉！",
       "放心吧，不会害你的啦。",
       "下次也请大家为我加油～！",
       "大家一起的话马上就能做完的！",
@@ -21700,11 +21788,11 @@ var TALK_LINES = {
     ],
     "click": [
       "那个啊…",
-      "我叫埃拉。",
+      "我叫艾伊拉。",
       "早安，骑士先生。",
       "道别前得大家一起抱一下。",
       "住手！别再让我看见那个样子！",
-      "我吃我吃！还有，可以叫我埃拉就好啰♪",
+      "我吃我吃！还有，可以叫我艾伊拉就好啰♪",
       "哟，叫我啦？",
       "啊哈哈，吓我一跳！",
       "骑士先生，早啊♪",
@@ -21753,7 +21841,7 @@ var TALK_LINES = {
     ],
     "approval": [
       "谢谢你。",
-      "日和就拜托你了。",
+      "日和莉就拜托你了。",
       "谢谢你邀请我，佑树。",
       "我怎么可能什么也不做。",
       "没想到，世界整个都要被…",
@@ -22128,7 +22216,7 @@ var TALK_LINES = {
       "如果骑士先生感到不舒服的话，请告诉我。",
       "一直以来都只给您添麻烦，还没能好好道谢。",
       "只要是跟骑士先生在一起，到哪里我都愿意。",
-      "跟骑士先生、霞小姐和小拿他们一起，身在这里。",
+      "跟骑士先生、香澄小姐和小拿他们一起，身在这里。",
       "会的，小拿。还有……也可以邀请骑士先生一起吗？",
       "回想起来，骑士先生从第一次见面开始就对我很温柔。",
       "那么，要如何完成这项委托呢？我也会在一旁学习的……！",
@@ -22140,9 +22228,9 @@ var TALK_LINES = {
       "那么、那个…",
       "请住手！我叫各位住手！",
       "咦？我、我……吗？怎么了……？",
-      "那、那个……初次见面。我叫阿剌克涅。",
+      "那、那个……初次见面。我叫阿拉克涅。",
       "不，小拿，我觉得不用担心那个。不如说──",
-      "那、那个，我……叫做阿剌克涅。……应该。",
+      "那、那个，我……叫做阿拉克涅。……应该。",
       "啊……您回来了。",
       "请、请别吓我……",
       "有什么事吗，骑士先生？",
@@ -22242,33 +22330,33 @@ var TALK_LINES = {
       "好厉害，闪闪发光的…",
       "啊、这个圣代超级可爱～！",
       "哇，太棒了～♪甜点、甜点～！",
-      "拿娜是个柔弱又可爱的小兔子。",
+      "娜娜是个柔弱又可爱的小兔子。",
       "啊哈哈，这样不错耶♪抱紧～！",
       "嚼嚼，咬咬♪嗯～甜甜圈太棒了～♪",
-      "好厉害好厉害～！拿娜在空中飞耶～♪",
+      "好厉害好厉害～！娜娜在空中飞耶～♪",
       "是这样吗？这样啊……诶嘿，真开心呀♪",
       "成功了耶～♪",
       "哇，好厉害好厉害～！",
       "嘿嘿，做到了～♪",
       "太好了太好了～♪",
-      "拿娜好开心呀～♪"
+      "娜娜好开心呀～♪"
     ],
     "approval": [
       "谢、谢谢…",
       "怎么会～！？",
-      "拿娜也要拜托你们！",
+      "娜娜也要拜托你们！",
       "得去叫人来帮忙才行！",
       "小、小骑士，快来帮我～！",
       "哇～！小骑士，谢谢你～♪♪",
       "又大又强，而且竟然还会飞…",
       "小骑士，真的吗！？谢谢你～！",
       "啊哈哈哈！转啊转啊～♪哎呀呀……",
-      "小教练，谢谢你陪拿娜做了那么多特训！",
-      "咦，真的吗！？拿娜想要拿娜想要──！",
+      "小教练，谢谢你陪娜娜做了那么多特训！",
+      "咦，真的吗！？娜娜想要娜娜想要──！",
       "可以吗～？谢谢你♪",
       "拜托你啦～！",
       "真的谢谢你～♪",
-      "谢谢你帮拿娜～♪"
+      "谢谢你帮娜娜～♪"
     ],
     "failure": [
       "不行不行～！",
@@ -22281,7 +22369,7 @@ var TALK_LINES = {
       "哔咿咿！对、对不起──！",
       "怎么能在这种地方放弃呢～！",
       "…………对……对不起，小骑士……",
-      "拿娜，讨厌疼痛也讨厌难受的事情嘛。",
+      "娜娜，讨厌疼痛也讨厌难受的事情嘛。",
       "小骑士，要回兰德索尔了吗？好寂寞喔……",
       "呜～失败了啦…",
       "啊呜，没做好…",
@@ -22292,20 +22380,20 @@ var TALK_LINES = {
       "呃～平常是…",
       "休、休息一下吧…",
       "右手跟右脚一起出去…",
-      "再加油一下下，拿娜…",
-      "为什么要一直追拿娜啊！",
+      "再加油一下下，娜娜…",
+      "为什么要一直追娜娜啊！",
       "这样她就能打起精神了！",
       "明明最近，很少梦到了说…",
-      "那拿娜就连耳朵一起伸长！",
+      "那娜娜就连耳朵一起伸长！",
       "没事的、没关系、没关系！",
       "那，接下来一起去派对玩吧！",
-      "知、知道了啦！拿娜会加油的！",
-      "拿娜我们一起去泡了温泉喔～♪",
-      "一起订下目标，一直陪拿娜特训…",
+      "知、知道了啦！娜娜会加油的！",
+      "娜娜我们一起去泡了温泉喔～♪",
+      "一起订下目标，一直陪娜娜特训…",
       "攀登训练，要是当时有好好做就好了…",
       "啊，只剩一个了，等大家过来后再一起分吧。",
       "小骑士，休息一下吧～",
-      "拿娜陪着你哦～♪",
+      "娜娜陪着你哦～♪",
       "别太累啦～",
       "要不要一起玩～♪"
     ],
@@ -22313,17 +22401,17 @@ var TALK_LINES = {
       "怎么回事呢？",
       "那个……那个。",
       "那个，是在哪里买的呢？",
-      "咦～？小骑士找拿娜有事吗～♪",
+      "咦～？小骑士找娜娜有事吗～♪",
       "嗯……啊！接下来想坐那个！",
       "宝石是糖果……？咦咦？怎么回事？",
-      "跟操纵拿娜我们的，那个蜘蛛魔物…",
+      "跟操纵娜娜我们的，那个蜘蛛魔物…",
       "一看到那个丝线，双、双脚就发软了…",
       "啊，佑树早安呀♪一起吃早餐吧──♪",
       "咦？小骑士看著奇怪的方向，怎么了吗？",
       "啊，小骑士！欢迎回来，厕所上得真快呢。",
       "怎么啦～？",
-      "哇！吓拿娜一跳～",
-      "嗯？找拿娜吗～♪",
+      "哇！吓娜娜一跳～",
+      "嗯？找娜娜吗～♪",
       "哇！？吓我一跳～！"
     ],
     "warn": [
@@ -22332,14 +22420,14 @@ var TALK_LINES = {
       "还是她肚子又饿了呢。",
       "要、要吃甜甜圈对吧！",
       "一个人吃饭也不好吃啊。",
-      "拿娜要跟小骑士一起吃甜甜圈…",
+      "娜娜要跟小骑士一起吃甜甜圈…",
       "有很～多看起来很好吃的肉喔？",
       "只有一个甜甜圈，不够吃对不对？",
       "肚子好饿，甜甜圈、甜甜圈在哪啊…",
-      "啊哈哈，吃那么多拿娜会变胖的啦。",
+      "啊哈哈，吃那么多娜娜会变胖的啦。",
       "……说不定，比甜甜圈，还要好吃……",
-      "把小骑士给拿娜的甜甜圈吃掉好啦～…",
-      "拿娜肚子饿了～",
+      "把小骑士给娜娜的甜甜圈吃掉好啦～…",
+      "娜娜肚子饿了～",
       "甜甜圈～甜甜圈～♪",
       "一起吃点什么吧～♪"
     ]
