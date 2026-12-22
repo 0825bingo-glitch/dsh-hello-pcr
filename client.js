@@ -10185,7 +10185,7 @@ var TALK_LINES = {
     "bill": [
       "开心吗？",
       "太好了呢。",
-      "被说杂碎很开心吧？",
+      "被说杂鱼很开心吧？",
       "你的记性还不错嘛。",
       "也是为了可爱的妹妹呢。",
       "恭喜你咯，宅宅君♥嗯—？",
@@ -20576,9 +20576,9 @@ var TALK_LINES = {
       "咦～～！？怎么会这样～～～！",
       "那～换下个实验啰♡干嘛惊讶？",
       "为什么突然就要我做新型车辆的设计啊～？",
-      "噗噗ｗ杂碎哥哥，很厉害嘛♡居然能让大和姊动摇♡",
+      "噗噗ｗ杂鱼哥哥，很厉害嘛♡居然能让大和姊动摇♡",
       "还又点了一杯～！？啊～居然直接丢掉！？真过分～！",
-      "咿嘻嘻♡捕捉完毕～♡抓到杂碎哥哥了～♡是说真的假的？",
+      "咿嘻嘻♡捕捉完毕～♡抓到杂鱼哥哥了～♡是说真的假的？",
       "借我一点时间嘛～♡",
       "这点小事，可以吧？",
       "谢啦～这次算我欠你的♡",
@@ -20592,7 +20592,7 @@ var TALK_LINES = {
       "没办法，要不要帮帮你呢——",
       "那只杂毛鳄鱼真让人无法置信～！",
       "啊—都不行啦！真是的，不可以这样！",
-      "可以对杂碎哥哥做痛痛或糟糕的这样那样…",
+      "可以对杂鱼哥哥做痛痛或糟糕的这样那样…",
       "好痛喔！呜呜～不要用镰刀戳人家的屁股啦～",
       "唔耶！！？反、反对暴力～！哥哥救救我～！对不起啦～！",
       "咦～怎么这样～！",
@@ -20612,7 +20612,7 @@ var TALK_LINES = {
       "加油♡加油♡别输给什么魔物喔～♡",
       "讨厌～叔叔，你也太没脑袋了吧～♡",
       "啊，笨菜姊，我下次想吃蛋包饭～♡",
-      "我有确实准备好专属杂碎哥哥的工作喔♡",
+      "我有确实准备好专属杂鱼哥哥的工作喔♡",
       "不用担心～♡我才不会被那种蜥蜴干掉呢～！",
       "话说～送人家颈链，你知道是什么意思吗～？",
       "像是讨伐委托的事，一起约会时的事之类的～！",
@@ -20624,11 +20624,11 @@ var TALK_LINES = {
       "你看起来快睡着了哦？"
     ],
     "click": [
-      "哼，就算没有那个杂碎哥哥…",
+      "哼，就算没有那个杂鱼哥哥…",
       "因为大和姊叫我要全力去做啊～",
       "咦，哥哥，你真打算接那个委托？",
       "不过以看门狗来说，你好像有点弱弱的～♡",
-      "杂碎哥哥当时投影的那个，真的让人有够火大～！",
+      "杂鱼哥哥当时投影的那个，真的让人有够火大～！",
       "那个阴沉又土气的眼镜，召集了一群同伴就得意起来了。",
       "愣在那边是怎么了～难不成～是以为我真的会跟你亲亲？",
       "干嘛啦～突然戳！",
@@ -20644,7 +20644,7 @@ var TALK_LINES = {
       "好吃吗？",
       "我也来喝个饮料～吧♡",
       "是说，你衣服喝的饮料好像比脸还多。",
-      "是因为杂碎哥哥请客，才会觉得好吃？",
+      "是因为杂鱼哥哥请客，才会觉得好吃？",
       "一边吃甜点最棒了～♡欸欸，哥哥也想吃吗？",
       "啊～真是的～！我一辈子都不让牠们吃饭了～！！",
       "嗯呵呵♡这边的也超棒的～♡稍微酸甜点也不错呢。",
@@ -30943,12 +30943,13 @@ var QUESTION_WAIT_TEXT = '想听你的选择';
         }
       }, [sessionId])
 
-      const saveSession = React.useCallback(function (characterId, asYuuki) {
+      const saveSession = React.useCallback(function (characterId, asYuuki, mode) {
         if (!sessionId || busy) return Promise.resolve()
         setBusy(true)
         const body = { sessionId: sessionId }
         if (characterId !== undefined) body.characterId = characterId
         if (asYuuki !== undefined) body.asYuuki = asYuuki
+        if (mode !== undefined) body.mode = mode
         return callJson(API + '/session-save', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
@@ -31040,6 +31041,19 @@ var QUESTION_WAIT_TEXT = '想听你的选择';
         if (!status || busy) return
         void saveSession(undefined, sessionYuukiOverride === null ? !sessionYuuki : null)
       }
+      const sessionModeOverride = status && status.sessionMode ? status.sessionMode : null
+      const sessionModeValue = status && status.sessionModeValue ? status.sessionModeValue : ((status && status.mode) || 'full')
+      const sessionModeLabel = function (value) {
+        return value === 'archive' ? T('超大杯', 'Complete') : value === 'standard' ? T('中杯', 'Standard') : T('大杯', 'Advanced')
+      }
+      const toggleSessionMode = function () {
+        if (!status || busy) return
+        void saveSession(undefined, undefined, sessionModeOverride ? null : sessionModeValue)
+      }
+      const chooseSessionMode = function (value) {
+        if (busy || !sessionModeOverride) return
+        void saveSession(undefined, undefined, value)
+      }
 
       // 同一角色往往有好几套立绘（本体 / 夏日 / 枪手…）。这里只换「用哪一张
       // 当头像」，跟换角色走同一条 status 链路：服务端把它算成 avatarIcon 发下来，
@@ -31128,6 +31142,20 @@ var QUESTION_WAIT_TEXT = '想听你的选择';
           ? h('div', { style: S.themeNote, 'data-ameth-session-yuuki-hint': '1' },
               T('本会话已关闭，下面的聊天不会把用户当成佑树。', 'Off for this chat; conversations here will not treat the user as Yuuki.'))
           : null,
+        h('div', { style: { display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }, 'data-ameth-session-mode': '1' },
+          h('label', { style: { display: 'flex', alignItems: 'center', gap: 8, cursor: busy ? 'default' : 'pointer' } },
+            h('input', {
+              type: 'checkbox',
+              checked: !!sessionModeOverride,
+              disabled: !status || busy,
+              onChange: toggleSessionMode,
+              'data-ameth-session-mode-enable': '1',
+            }),
+            h('span', { style: S.label }, T('这个会话使用独立设定等级', 'Use a separate setting level in this chat')),
+            h('span', { style: S.badge(!!sessionModeOverride) }, sessionModeOverride ? sessionModeLabel(sessionModeValue) : T('跟随全局', 'Global'))),
+          h('button', { type: 'button', style: S.tab(!!sessionModeOverride && sessionModeValue === 'standard'), disabled: !status || busy || !sessionModeOverride, onClick: function () { chooseSessionMode('standard') }, 'data-ameth-session-mode-pick': 'standard' }, T('中杯', 'Standard')),
+          h('button', { type: 'button', style: S.tab(!!sessionModeOverride && sessionModeValue === 'full'), disabled: !status || busy || !sessionModeOverride, onClick: function () { chooseSessionMode('full') }, 'data-ameth-session-mode-pick': 'full' }, T('大杯', 'Advanced')),
+          h('button', { type: 'button', style: S.tab(!!sessionModeOverride && sessionModeValue === 'archive'), disabled: !status || busy || !sessionModeOverride, onClick: function () { chooseSessionMode('archive') }, 'data-ameth-session-mode-pick': 'archive' }, T('超大杯', 'Complete'))),
         avatarRow,
         h('input', {
           style: searchStyle,

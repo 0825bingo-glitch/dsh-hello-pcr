@@ -134,6 +134,7 @@ const DEFAULTS = {
   character: 'ameth',
   sessionCharacters: {},
   sessionAsYuuki: {},
+  sessionModes: {},
   avatarSelections: {},
   randomSwitch: {
     enabled: false,
@@ -1221,6 +1222,38 @@ export function sessionAsYuukiOverride(config, sessionKey) {
 export function sessionAsYuukiOf(config, sessionKey) {
   const override = sessionAsYuukiOverride(config, sessionKey)
   return override === null ? !!(config && config.asYuuki) : override
+}
+
+/** 三档设定等级：short 是旧名，按 standard 处理 */
+function modeValueOf(raw) {
+  if (raw === 'full' || raw === 'standard' || raw === 'archive') return raw
+  if (raw === 'short') return 'standard'
+  return null
+}
+
+/** 会话等级表只保留合法的会话 id 和三档值；坏数据不参与读取，也不会写回 */
+function normalizeSessionModes(raw) {
+  const out = {}
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return out
+  for (const key of Object.keys(raw)) {
+    if (typeof key !== 'string' || !key || key.length > 200) continue
+    const mode = modeValueOf(raw[key])
+    if (mode) out[key] = mode
+  }
+  return out
+}
+
+/** 这个会话显式选的设定等级；没有覆盖时返回 null，由 sessionModeOf 回落全局 */
+export function sessionModeOverride(config, sessionKey) {
+  const key = normalizeSessionKey(sessionKey)
+  const map = config && config.sessionModes
+  const value = map && typeof map === 'object' ? map[key] : null
+  return modeValueOf(value)
+}
+
+/** 当前会话实际使用的设定等级：会话覆盖优先，否则跟随全局 */
+export function sessionModeOf(config, sessionKey) {
+  return sessionModeOverride(config, sessionKey) || modeValueOf(config && config.mode) || 'full'
 }
 
 /** 内置默认正文丢失时的最小占位——不替角色编性格 */
@@ -3015,10 +3048,11 @@ export function composePrompt(config, sessionKey) {
   }
   const current = sessionCharacterOf(config, sessionKey)
   const picked = pickRandomForTurn(config, current, sessionKey)
-  let base = readPersonaForPrompt(current, config.mode)
+  const mode = sessionModeOf(config, sessionKey)
+  let base = readPersonaForPrompt(current, mode)
   let usingEncounter = false
   if (picked) {
-    const candidate = readPersonaWithFallback(picked, config.mode)
+    const candidate = readPersonaWithFallback(picked, mode)
     if (candidate) {
       base = candidate
       usingEncounter = true
@@ -3080,6 +3114,9 @@ export function pickConfig(raw) {
   }
   if (raw.sessionAsYuuki && typeof raw.sessionAsYuuki === 'object') {
     out.sessionAsYuuki = normalizeSessionFlags(raw.sessionAsYuuki)
+  }
+  if (raw.sessionModes && typeof raw.sessionModes === 'object') {
+    out.sessionModes = normalizeSessionModes(raw.sessionModes)
   }
   if (raw.avatarSelections && typeof raw.avatarSelections === 'object') {
     out.avatarSelections = normalizeAvatarSelections(raw.avatarSelections)
@@ -3164,20 +3201,17 @@ function statusPayload(state, sessionKey) {
   const sessionId = sessionKey === undefined || sessionKey === null || sessionKey === '' ? null : normalizeSessionKey(sessionKey)
   const sessionOverride = sessionId ? sessionCharacterOverride(state.config, sessionId) : null
   const sessionAsYuuki = sessionId ? sessionAsYuukiOverride(state.config, sessionId) : null
+  const sessionMode = sessionId ? sessionModeOverride(state.config, sessionId) : null
+  const mode = modeValueOf(state.config.mode) || 'full'
   return {
     enabled: !!state.config.enabled,
-    mode:
-      state.config.mode === 'short' || state.config.mode === 'standard'
-        ? 'standard'
-        : state.config.mode === 'archive'
-          ? 'archive'
-          : 'full',
+    mode,
     asYuuki: !!state.config.asYuuki,
     loreReadOnStart: state.config.loreReadOnStart === true,
     workVoice: state.config.workVoice === true,
     userName: userNameOf(state.config),
     character,
-    ...(sessionId ? { sessionId, sessionOverride, sessionCharacter: sessionOverride || character, sessionAsYuuki, sessionAsYuukiValue: sessionAsYuuki === null ? !!state.config.asYuuki : sessionAsYuuki, turnCharacters: turnCharactersOf(state.config, sessionId) } : {}),
+    ...(sessionId ? { sessionId, sessionOverride, sessionCharacter: sessionOverride || character, sessionAsYuuki, sessionAsYuukiValue: sessionAsYuuki === null ? !!state.config.asYuuki : sessionAsYuuki, sessionMode, sessionModeValue: sessionMode || mode, turnCharacters: turnCharactersOf(state.config, sessionId) } : {}),
     randomSwitch: normalizeRandomSwitch(state.config.randomSwitch),
     theme: normalizeTheme(state.config.theme),
     themeDefaults: defaultTheme(),
@@ -3721,6 +3755,17 @@ export function apply(ctx, config) {
                     return
                   }
                 }
+                const modeMap = { ...(state.config.sessionModes || {}) }
+                if ('mode' in body) {
+                  if (body.mode === null || body.mode === '') {
+                    delete modeMap[sessionId]
+                  } else if (modeValueOf(body.mode)) {
+                    modeMap[sessionId] = modeValueOf(body.mode)
+                  } else {
+                    sendJson(res, 400, { error: 'mode 必须是 standard / full / archive 或 null' })
+                    return
+                  }
+                }
                 const yuukiMap = { ...(state.config.sessionAsYuuki || {}) }
                 if ('asYuuki' in body) {
                   if (body.asYuuki === null) {
@@ -3732,7 +3777,7 @@ export function apply(ctx, config) {
                     return
                   }
                 }
-                const next = { ...state.config, sessionCharacters: map, sessionAsYuuki: yuukiMap }
+                const next = { ...state.config, sessionCharacters: map, sessionAsYuuki: yuukiMap, sessionModes: modeMap }
                 state.config = next
                 await writeJson(CONFIG_FILE, next)
                 resetRandomPick(sessionId)
